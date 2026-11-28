@@ -23,8 +23,9 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const router = useRouter();
   const toast = useToast();
   const visibleGroups = groups.filter((g) => !g.hidden);
-  const firstGroup = () => visibleGroups.find((g) => g.accounts.length)?.id ?? "";
-  const [groupId, setGroupId] = useState(firstGroup);
+  const firstGroup = () => { const id = visibleGroups.find((g) => g.accounts.length)?.id; return id ? [id] : []; };
+  // Several groups can be picked; each gets its own post with the same content.
+  const [groupIds, setGroupIds] = useState<string[]>(firstGroup);
   const [format, setFormat] = useState<Format | null>(null);
   const [media, setMedia] = useState<MediaDTO[]>([]);
   const [uploading, setUploading] = useState<Uploading[]>([]);
@@ -49,17 +50,18 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const group = groups.find((g) => g.id === groupId);
+  const chosen = groups.filter((g) => groupIds.includes(g.id));
+  const accounts = chosen.flatMap((g) => g.accounts);
   const mimes = media.map((m) => m.mime);
-  const previewAccount = group?.accounts.find((a) => a.platform === "instagram") ?? group?.accounts[0] ?? null;
-  const igAccount = group?.accounts.find((a) => a.platform === "instagram" && a.provider === "postiz");
-  const hasYouTube = group?.accounts.some((a) => a.platform === "youtube");
+  const previewAccount = accounts.find((a) => a.platform === "instagram") ?? accounts[0] ?? null;
+  const igAccount = accounts.find((a) => a.platform === "instagram" && a.provider === "postiz");
+  const hasYouTube = accounts.some((a) => a.platform === "youtube");
   const showMusic = format === "reel" && !!igAccount;
   const maxItems = format === "reel" ? 1 : CAROUSEL_MAX;
 
   const targetFits = useMemo(
-    () => (group?.accounts ?? []).map((a) => ({ account: a, fit: format && media.length ? supports(a.platform, format, mimes) : null })),
-    [group, format, media.length, mimes.join()], // eslint-disable-line react-hooks/exhaustive-deps
+    () => accounts.map((a) => ({ account: a, fit: format && media.length ? supports(a.platform, format, mimes) : null })),
+    [groupIds.join(), groups, format, media.length, mimes.join()], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const liveTargets = targetFits.filter((t) => !excluded.has(t.account.id) && (t.fit?.ok ?? true) && t.account.status === "connected");
 
@@ -79,7 +81,8 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
       const saved = JSON.parse(localStorage.getItem(STORE) || "null");
       if (saved) {
         const alive = new Set(library.map((m) => m.id));
-        if (visibleGroups.some((g) => g.id === saved.groupId)) setGroupId(saved.groupId);
+        const ids: string[] = (saved.groupIds ?? (saved.groupId ? [saved.groupId] : [])).filter((id: string) => visibleGroups.some((g) => g.id === id));
+        if (ids.length) setGroupIds(ids);
         setFormat(saved.format ?? null);
         setMedia((saved.media ?? []).filter((m: MediaDTO) => alive.has(m.id)));
         setCaption(saved.caption ?? "");
@@ -97,17 +100,19 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
 
   useEffect(() => {
     if (!restored) return;
-    localStorage.setItem(STORE, JSON.stringify({ groupId, format, media, caption, title, music, excluded: [...excluded], when, locked }));
-  }, [restored, groupId, format, media, caption, title, music, excluded, when, locked]);
+    localStorage.setItem(STORE, JSON.stringify({ groupIds, format, media, caption, title, music, excluded: [...excluded], when, locked }));
+  }, [restored, groupIds, format, media, caption, title, music, excluded, when, locked]);
 
   // A group hidden via Arrange can't stay selected.
   useEffect(() => {
-    if (restored && !visibleGroups.some((g) => g.id === groupId)) setGroupId(firstGroup());
+    if (!restored) return;
+    const keep = groupIds.filter((id) => visibleGroups.some((g) => g.id === id));
+    if (keep.length !== groupIds.length) setGroupIds(keep.length ? keep : firstGroup());
   }, [groups, restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function clearAll() {
     localStorage.removeItem(STORE);
-    setGroupId(firstGroup());
+    setGroupIds(firstGroup());
     setFormat(null);
     setMedia([]);
     setCaption("");
@@ -153,28 +158,40 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   }
 
   const problem =
-    !group ? "Pick a group" :
+    !chosen.length ? "Pick a group" :
     !format ? "Choose Reel or Carousel" :
     !media.length ? "Add media" :
     uploading.length ? "Wait for uploads to finish" :
     format === "carousel" && media.length < 2 ? "A carousel needs at least 2 items" :
-    !liveTargets.length ? "No channel in this group can take this post" : null;
+    !liveTargets.length ? "No selected channel can take this post" : null;
 
   async function submit(mode: "schedule" | "now" | "draft") {
     if (problem) return toast(problem, "error");
     if (mode === "schedule" && new Date(when).getTime() < Date.now()) return toast("Pick a time in the future", "error");
     setBusy(mode);
     try {
-      await api("/api/posts", {
-        method: "POST",
-        json: {
-          groupId, format, caption, title, music: showMusic ? music : null,
-          mediaIds: media.map((m) => m.id),
-          scheduledAt: mode === "now" ? null : new Date(when).toISOString(),
-          mode,
-          excludedAccountIds: [...excluded],
-        },
-      });
+      // One post per group, so each group keeps its own queue entry and status.
+      const done: string[] = [];
+      for (const g of chosen) {
+        if (!liveTargets.some((t) => g.accounts.some((a) => a.id === t.account.id))) continue;
+        try {
+          await api("/api/posts", {
+            method: "POST",
+            json: {
+              groupId: g.id, format, caption, title, music: showMusic ? music : null,
+              mediaIds: media.map((m) => m.id),
+              scheduledAt: mode === "now" ? null : new Date(when).toISOString(),
+              mode,
+              excludedAccountIds: [...excluded],
+            },
+          });
+          done.push(g.id);
+        } catch (e) {
+          // Keep only the groups that failed selected, so a retry doesn't double-post.
+          if (done.length) setGroupIds(groupIds.filter((id) => !done.includes(id)));
+          throw new Error(`${g.name}: ${(e as Error).message}${done.length ? ` (${done.length} other group${done.length > 1 ? "s" : ""} already sent)` : ""}`);
+        }
+      }
       localStorage.removeItem(STORE);
       toast(mode === "now" ? `Publishing to ${liveTargets.length} channels` : mode === "draft" ? "Saved as draft" : `Scheduled on ${liveTargets.length} channels`);
       router.push("/queue");
@@ -203,7 +220,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
         title="Create"
-        sub="One post, every channel in the group. Your work is saved on this device until you post it."
+        sub="Pick one or more groups; every channel in them gets the post. Your work is saved on this device until you post it."
         actions={
           <Button size="sm" variant="ghost" onClick={() => confirm("Clear the group, media, caption and settings?") && clearAll()}>
             <RotateCcw className="size-3.5" /> Clear all
@@ -229,7 +246,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         <div className={`min-w-0 space-y-10 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
           {/* Group */}
           <Section
-            title="Send to"
+            title={groupIds.length > 1 ? `Send to · ${groupIds.length} groups` : "Send to"}
             aside={
               <span className="flex items-center gap-1">
                 {!locked && (
@@ -249,7 +266,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
               </span>
             }
           >
-            {(locked ? [{ key: "locked", label: "", list: visibleGroups.filter((g) => g.id === groupId) }] : [
+            {(locked ? [{ key: "locked", label: "", list: visibleGroups.filter((g) => groupIds.includes(g.id)) }] : [
               ...folders.map((f) => ({ key: f.id, label: f.name, list: visibleGroups.filter((g) => g.folderId === f.id) })),
               { key: "none", label: folders.length ? "Ungrouped" : "", list: visibleGroups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
             ]).filter((b) => b.list.length).map((b) => (
@@ -257,11 +274,11 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
             {b.label && <div className="mb-1.5 text-[11.5px] font-semibold text-faint">{b.label}</div>}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {b.list.map((g) => {
-                const on = g.id === groupId;
+                const on = groupIds.includes(g.id);
                 return (
                   <button
                     key={g.id}
-                    onClick={() => { if (!locked) { setGroupId(g.id); setExcluded(new Set()); } }}
+                    onClick={() => { if (!locked) setGroupIds((ids) => (on ? ids.filter((id) => id !== g.id) : [...ids, g.id])); }}
                     disabled={!g.accounts.length}
                     aria-pressed={on}
                     className={`flex min-h-11 min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,background] duration-200 disabled:opacity-40 sm:pr-3 ${

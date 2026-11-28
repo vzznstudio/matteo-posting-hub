@@ -80,25 +80,28 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   font-variant-numeric: tabular-nums;
 }
 
-.field {
-  width: 100%;
-  background: var(--color-elev);
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  padding: 11px 14px;
-  color: var(--color-ink);
-  transition: border-color 0.2s var(--ease-out-expo), background 0.2s;
-}
-.field::placeholder {
-  color: var(--color-faint);
-}
-.field:hover {
-  border-color: var(--color-line-strong);
-}
-.field:focus {
-  outline: none;
-  border-color: var(--color-muted);
-  background: var(--color-elev2);
+/* In a layer so utilities like pl-10 can override it. */
+@layer components {
+  .field {
+    width: 100%;
+    background: var(--color-elev);
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    padding: 11px 14px;
+    color: var(--color-ink);
+    transition: border-color 0.2s var(--ease-out-expo), background 0.2s;
+  }
+  .field::placeholder {
+    color: var(--color-faint);
+  }
+  .field:hover {
+    border-color: var(--color-line-strong);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-muted);
+    background: var(--color-elev2);
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
