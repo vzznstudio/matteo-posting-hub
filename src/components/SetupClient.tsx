@@ -50,19 +50,6 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
     }
   }
 
-  async function connectTikTok() {
-    setBusy("connect");
-    try {
-      const { url } = await api<{ url: string }>("/api/accounts?connect=tiktok", { method: "POST" });
-      window.open(url, "_blank", "noopener");
-      toast("Finish the TikTok login in the new tab, then press Refresh");
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function createGroup(e: React.FormEvent) {
     e.preventDefault();
     if (!newName.trim()) return;
@@ -201,14 +188,9 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
           <h2 id="accounts-h" className="text-[13px] font-semibold text-muted">
             Connected accounts <span className="tabular text-faint">· {accounts.length}</span>
           </h2>
-          <div className="flex gap-2">
-            <Button size="sm" onClick={connectTikTok} loading={busy === "connect"}>
-              <Link2 className="size-3.5" /> Connect TikTok
-            </Button>
-            <Button size="sm" onClick={refresh} loading={busy === "refresh"}>
-              {busy !== "refresh" && <RefreshCw className="size-3.5" />} Refresh
-            </Button>
-          </div>
+          <Button size="sm" onClick={refresh} loading={busy === "refresh"}>
+            {busy !== "refresh" && <RefreshCw className="size-3.5" />} Refresh
+          </Button>
         </div>
         <div className="overflow-hidden rounded-2xl border border-line">
           {accounts.length === 0 && <p className="px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>}
@@ -237,7 +219,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
           })}
         </div>
         <p className="mt-3 text-[12.5px] text-faint">
-          Instagram, Facebook and YouTube channels are managed by your admin. Facebook pages have no link in the API: use the link button to set one.
+          Refresh pulls Instagram, Facebook and YouTube from Postiz and TikTok from Postforme. Facebook pages have no link in the API: use the link button to set one.
         </p>
       </section>
 

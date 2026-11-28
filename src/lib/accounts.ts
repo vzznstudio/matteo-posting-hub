@@ -33,11 +33,13 @@ export async function syncAccounts() {
     const { data } = await postforme.accounts();
     for (const a of data) {
       if (a.platform !== "tiktok") continue;
+      // username may be a display name; the feed's post URL carries the real @handle.
+      const handle = (await postforme.handleFromFeed(a.id).catch(() => null)) ?? a.username;
       const row = {
         provider: "postforme",
         platform: "tiktok",
         name: a.username ?? "TikTok",
-        handle: a.username,
+        handle,
         avatar: a.profile_photo_url,
         status: a.status === "connected" ? "connected" : "disconnected",
         lastSyncedAt: new Date(),

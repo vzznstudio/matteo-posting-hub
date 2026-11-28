@@ -16,8 +16,11 @@ export type PfmAccount = { id: string; platform: string; username: string | null
 
 export const postforme = {
   accounts: () => call<{ data: PfmAccount[] }>("/social-accounts?limit=100"),
-  authUrl: (platform: string) =>
-    call<{ url: string }>("/social-accounts/auth-url", { method: "POST", body: JSON.stringify({ platform }) }),
+  /** Real @handle from the latest post's URL (username can be a display name with spaces). */
+  async handleFromFeed(accountId: string) {
+    const { data } = await call<{ data: { platform_url?: string }[] }>(`/social-account-feeds/${accountId}?limit=1`);
+    return data[0]?.platform_url?.match(/tiktok\.com\/@([A-Za-z0-9_.]+)/)?.[1] ?? null;
+  },
   createPost: (body: unknown) => call<{ id: string }>("/social-posts", { method: "POST", body: JSON.stringify(body) }),
   updatePost: (id: string, body: unknown) =>
     call<{ id: string }>(`/social-posts/${id}`, { method: "PUT", body: JSON.stringify(body) }),
