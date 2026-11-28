@@ -37,6 +37,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Safety net: nothing may widen the phone viewport. clip (not hidden) keeps sticky headers working. */
+body {
+  overflow-x: clip;
+}
+
 ::selection {
   background: color-mix(in oklab, var(--color-accent) 45%, transparent);
   color: #fff;

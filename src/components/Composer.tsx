@@ -221,8 +221,8 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         ))}
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-16">
-        <div className={`space-y-10 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-16">
+        <div className={`min-w-0 space-y-10 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
           {/* Group */}
           <Section
             title="Send to"
@@ -428,7 +428,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
           </div>
         </div>
 
-        <aside className={`${mobileTab === "edit" ? "hidden lg:block" : ""}`}>
+        <aside className={`min-w-0 ${mobileTab === "edit" ? "hidden lg:block" : ""}`}>
           <div className="lg:sticky lg:top-10">
             <PhonePreview format={format ?? "reel"} media={media} account={previewAccount} caption={caption} music={showMusic ? music : null} />
             <p className="mt-4 text-center text-[12px] text-faint">Instagram preview{previewAccount ? ` · ${previewAccount.name}` : ""}</p>
