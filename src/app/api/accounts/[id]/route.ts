@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { fetchAccountLink } from "@/lib/accounts";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,4 +13,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   await db.account.update({ where: { id }, data: { profileUrl: raw || null } });
   return NextResponse.json({ ok: true });
+}
+
+// Fetch the link automatically from the account's provider (Postiz / Postforme / Postiz DB for Facebook).
+export async function POST(_: Request, { params }: Ctx) {
+  const { id } = await params;
+  try {
+    return NextResponse.json({ url: await fetchAccountLink(id) });
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+  }
 }

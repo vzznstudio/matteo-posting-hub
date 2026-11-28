@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, Folder as FolderIcon, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
+import Link from "next/link";
 import { api, Avatar, Button, PageHeader, useEscape, useFinePointer, useToast } from "./ui";
 
 export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[]; accounts: AccountDTO[]; folders: FolderDTO[] }) {
@@ -137,7 +138,17 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
-        title="Setup"
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            Setup
+            <Link
+              href="/setup/links"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] font-medium tracking-normal text-muted transition-colors hover:border-line-strong hover:text-ink"
+            >
+              <Link2 className="size-3.5" /> Setup links
+            </Link>
+          </span>
+        }
         sub={`Put each brand's channels in one group, and related groups in a folder. ${fine ? "Drag a group onto a folder to move it." : "Tap a group to open its profiles or move it to a folder."}`}
         actions={
           <form onSubmit={createFolder} className="flex w-full gap-2 sm:w-auto">
@@ -236,9 +247,19 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
             {busy !== "refresh" && <RefreshCw className="size-3.5" />} Refresh
           </Button>
         </div>
-        {!collapsed.has("accounts") && <div className="overflow-hidden rounded-2xl border border-line">
-          {accounts.length === 0 && <p className="px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>}
-          {accounts.map((a) => {
+        {!collapsed.has("accounts") && accounts.length === 0 && (
+          <p className="rounded-2xl border border-line px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>
+        )}
+        {!collapsed.has("accounts") && PLATFORM_ORDER.map((p) => {
+          const list = accounts.filter((a) => a.platform === p);
+          if (!list.length) return null;
+          return (
+        <div key={p} className="mb-3">
+        <div className="mb-1.5 px-1 text-[12px] font-semibold text-faint">
+          {PLATFORM_LABEL[p]} <span className="tabular font-normal">{list.length}</span>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-line">
+          {list.map((a) => {
             const link = profileLink(a);
             return (
               <div key={a.id} className="flex items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0">
@@ -246,8 +267,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{a.name}</div>
                   <div className="truncate text-[12.5px] text-muted">
-                    {PLATFORM_LABEL[a.platform] ?? a.platform}
-                    {a.handle ? ` · ${a.handle}` : ""}
+                    {a.handle || PLATFORM_LABEL[a.platform] || a.platform}
                     {membership.get(a.id) ? ` · in ${membership.get(a.id)!.join(", ")}` : ""}
                   </div>
                 </div>
@@ -261,9 +281,12 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
               </div>
             );
           })}
-        </div>}
+        </div>
+        </div>
+          );
+        })}
         <p className="mt-3 text-[12.5px] text-faint">
-          Refresh pulls Instagram, Facebook and YouTube from Postiz and TikTok from Postforme. Facebook pages have no link in the API: use the link button to set one.
+          Refresh pulls Instagram, Facebook and YouTube from Postiz and TikTok from Postforme. Manage every link in Setup links.
         </p>
       </section>
 

@@ -52,23 +52,13 @@ export async function syncAccounts() {
     errors.push((e as Error).message);
   }
 
-  // Postiz's API gives no Facebook page link, but its DB stores the page id. Optional, read-only.
   if (process.env.POSTIZ_DATABASE_URL) {
-    const pz = new PrismaClient({ datasourceUrl: process.env.POSTIZ_DATABASE_URL });
     try {
-      const rows = await pz.$queryRaw<{ id: string; internalId: string }[]>`
-        SELECT id, "internalId" FROM "Integration"
-        WHERE "providerIdentifier" = 'facebook' AND "deletedAt" IS NULL AND "internalId" IS NOT NULL`;
-      for (const r of rows) {
-        await db.account.updateMany({
-          where: { externalId: r.id, profileUrl: null },
-          data: { profileUrl: `https://www.facebook.com/${encodeURIComponent(r.internalId)}` },
-        });
+      for (const [id, pageId] of await facebookPageIds()) {
+        await db.account.updateMany({ where: { externalId: id, profileUrl: null }, data: { profileUrl: facebookUrl(pageId) } });
       }
     } catch (e) {
       errors.push(`Facebook page links: ${(e as Error).message.split("\n")[0]}`);
-    } finally {
-      await pz.$disconnect();
     }
   }
 
@@ -77,4 +67,48 @@ export async function syncAccounts() {
     await db.account.updateMany({ where: { externalId: { notIn: [...seen] } }, data: { status: "disconnected" } });
   }
   return { count: seen.size, errors };
+}
+
+const facebookUrl = (pageId: string) => `https://www.facebook.com/${encodeURIComponent(pageId)}`;
+
+/** Postiz's API gives no Facebook page link, but its DB stores the page id. Optional, read-only. Map: Postiz integration id -> page id. */
+async function facebookPageIds() {
+  const pz = new PrismaClient({ datasourceUrl: process.env.POSTIZ_DATABASE_URL });
+  try {
+    const rows = await pz.$queryRaw<{ id: string; internalId: string }[]>`
+      SELECT id, "internalId" FROM "Integration"
+      WHERE "providerIdentifier" = 'facebook' AND "deletedAt" IS NULL AND "internalId" IS NOT NULL`;
+    return new Map(rows.map((r) => [r.id, r.internalId]));
+  } finally {
+    await pz.$disconnect();
+  }
+}
+
+/** Re-read one account's handle / page id from its provider and store the direct link. Returns the link. */
+export async function fetchAccountLink(accountId: string) {
+  const a = await db.account.findUnique({ where: { id: accountId } });
+  if (!a) throw new Error("Account not found");
+  let handle = a.handle;
+  let url: string | null = null;
+
+  if (a.platform === "tiktok") {
+    handle = (await postforme.handleFromFeed(a.externalId)) ?? handle;
+    if (handle && /^[A-Za-z0-9_.]+$/.test(handle)) url = `https://www.tiktok.com/@${handle}`;
+    else throw new Error("No posts yet, so TikTok has no handle to read. Paste the link instead.");
+  } else if (a.platform === "facebook") {
+    if (!process.env.POSTIZ_DATABASE_URL) throw new Error("Add POSTIZ_DATABASE_URL to the env to fetch Facebook page links");
+    const pageId = (await facebookPageIds()).get(a.externalId);
+    if (!pageId) throw new Error("Postiz has no page id for this Facebook page");
+    url = facebookUrl(pageId);
+  } else {
+    const i = (await postiz.integrations()).find((x) => x.id === a.externalId);
+    if (!i) throw new Error("This channel is no longer in Postiz");
+    handle = i.profile || handle;
+    const h = (handle ?? "").replace(/^@/, "");
+    if (!h) throw new Error("Postiz has no handle for this channel. Paste the link instead.");
+    url = a.platform === "youtube" ? `https://www.youtube.com/@${encodeURIComponent(h)}` : `https://www.instagram.com/${h}/`;
+  }
+
+  await db.account.update({ where: { id: a.id }, data: { handle, profileUrl: url } });
+  return url;
 }
