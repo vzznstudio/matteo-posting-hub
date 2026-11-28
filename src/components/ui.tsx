@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
 import type { AccountDTO } from "@/lib/types";
 
 /* ---------- fetch helper ---------- */
@@ -247,3 +247,32 @@ export const STATUS_STYLE: Record<string, { label: string; dot: string; text: st
   failed: { label: "Failed", dot: "bg-danger", text: "text-danger" },
   skipped: { label: "Skipped", dot: "bg-line-strong", text: "text-faint" },
 };
+
+/* ---------- modal: centred card on desktop, bottom sheet on phones ---------- */
+export function Modal({ title, onClose, children, footer }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
+  useEscape(onClose);
+  return (
+    <>
+      <motion.div className="fixed inset-0 z-40 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[460px] rounded-t-[24px] border border-line bg-surface sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-[24px]"
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 30 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+          <div className="min-w-0 text-[16px] font-semibold">{title}</div>
+          <button onClick={onClose} aria-label="Close" className="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-elev">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="px-5 py-4">{children}</div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      </motion.div>
+    </>
+  );
+}

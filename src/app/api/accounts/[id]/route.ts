@@ -24,3 +24,13 @@ export async function POST(_: Request, { params }: Ctx) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }
 }
+
+// Remove an account the providers no longer serve. Connected accounts can't be deleted here.
+export async function DELETE(_: Request, { params }: Ctx) {
+  const { id } = await params;
+  const a = await db.account.findUnique({ where: { id } });
+  if (!a) return NextResponse.json({ ok: true });
+  if (a.status === "connected") return NextResponse.json({ error: "Only disconnected accounts can be removed" }, { status: 400 });
+  await db.account.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
+}

@@ -52,6 +52,9 @@ export async function syncAccounts() {
     errors.push((e as Error).message);
   }
 
+  // Both providers answered: safe to clean up accounts they no longer list.
+  const providersOk = errors.length === 0;
+
   if (process.env.POSTIZ_DATABASE_URL) {
     try {
       for (const [id, pageId] of await facebookPageIds()) {
@@ -62,11 +65,24 @@ export async function syncAccounts() {
     }
   }
 
-  // Only mark missing when both providers answered, so an outage never hides accounts.
-  if (!errors.length) {
-    await db.account.updateMany({ where: { externalId: { notIn: [...seen] } }, data: { status: "disconnected" } });
+  // Accounts the providers no longer list are deleted, unless a scheduled post still targets them
+  // (those stay as "Reconnect needed" so the post isn't silently lost). Skipped if a provider failed.
+  let removed = 0;
+  if (providersOk) {
+    const gone = await db.account.findMany({
+      where: { externalId: { notIn: [...seen] } },
+      include: { targets: { where: { status: "scheduled" }, select: { id: true } } },
+    });
+    for (const a of gone) {
+      if (a.targets.length) {
+        await db.account.update({ where: { id: a.id }, data: { status: "disconnected" } });
+      } else {
+        await db.account.delete({ where: { id: a.id } });
+        removed++;
+      }
+    }
   }
-  return { count: seen.size, errors };
+  return { count: seen.size, removed, errors };
 }
 
 const facebookUrl = (pageId: string) => `https://www.facebook.com/${encodeURIComponent(pageId)}`;

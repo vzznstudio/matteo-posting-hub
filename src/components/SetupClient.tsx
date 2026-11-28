@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, Folder as 
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import Link from "next/link";
-import { api, Avatar, Button, PageHeader, useEscape, useFinePointer, useToast } from "./ui";
+import { api, Avatar, Button, Modal, PageHeader, useEscape, useFinePointer, useToast } from "./ui";
 
 export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[]; accounts: AccountDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
@@ -17,6 +17,8 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   const [folderName, setFolderName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [dropOver, setDropOver] = useState<string | null>(null);
+  const [linkFor, setLinkFor] = useState<AccountDTO | null>(null);
+  const [deleting, setDeleting] = useState<AccountDTO | null>(null);
   const fine = useFinePointer();
   // Collapsed folders/sections, remembered on this device.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -57,9 +59,9 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   async function refresh() {
     setBusy("refresh");
     try {
-      const r = await api<{ count: number; errors: string[] }>("/api/accounts", { method: "POST" });
+      const r = await api<{ count: number; removed?: number; errors: string[] }>("/api/accounts", { method: "POST" });
       if (r.errors.length) toast(`Refreshed with problems: ${r.errors[0]}`, "error");
-      else toast(`${r.count} accounts up to date`);
+      else toast(`${r.count} accounts up to date${r.removed ? `, ${r.removed} removed` : ""}`);
       router.refresh();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -109,8 +111,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   }
 
   function setLink(a: AccountDTO) {
-    const v = prompt(`Profile link for ${a.name} (${PLATFORM_LABEL[a.platform]}). Leave empty to use the automatic one.`, a.profileUrl ?? "");
-    if (v !== null) run("link", () => api(`/api/accounts/${a.id}`, { method: "PATCH", json: { profileUrl: v } }), "Link saved");
+    setLinkFor(a);
   }
 
   // Drop zone props shared by folder sections and "Ungrouped".
@@ -271,7 +272,19 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
                     {membership.get(a.id) ? ` · in ${membership.get(a.id)!.join(", ")}` : ""}
                   </div>
                 </div>
-                {a.status !== "connected" && <span className="rounded-full bg-danger/12 px-2.5 py-1 text-[12px] text-danger">Reconnect needed</span>}
+                {a.status !== "connected" && (
+                  <>
+                    <span className="hidden rounded-full bg-danger/12 px-2.5 py-1 text-[12px] text-danger sm:inline">Reconnect needed</span>
+                    <button
+                      onClick={() => setDeleting(a)}
+                      aria-label={`Remove ${a.name}`}
+                      title="Remove this account"
+                      className="flex size-11 shrink-0 items-center justify-center rounded-xl text-danger hover:bg-danger/12"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </>
+                )}
                 {membership.has(a.id) ? (
                   <span role="img" aria-label="In a group" title={`In ${membership.get(a.id)!.join(", ")}`} className="size-2 shrink-0 rounded-full bg-ok shadow-[0_0_6px_rgba(88,195,34,0.6)]" />
                 ) : (
@@ -294,6 +307,38 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
           Refresh pulls Instagram, Facebook and YouTube from Postiz and TikTok from Postforme. Manage every link in Setup links.
         </p>
       </section>
+
+      <AnimatePresence>{linkFor && <LinkDialog account={linkFor} onClose={() => setLinkFor(null)} />}</AnimatePresence>
+      <AnimatePresence>
+        {deleting && (
+          <Modal
+            title={`Remove ${deleting.name}?`}
+            onClose={() => setDeleting(null)}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+                <Button
+                  variant="danger"
+                  loading={busy === "delacc"}
+                  onClick={() =>
+                    run("delacc", () => api(`/api/accounts/${deleting.id}`, { method: "DELETE" }), `${deleting.name} removed`).then(() => setDeleting(null))
+                  }
+                >
+                  <Trash2 className="size-4" /> Remove
+                </Button>
+              </>
+            }
+          >
+            <div className="flex items-center gap-3">
+              <Avatar account={deleting} size={40} />
+              <p className="text-[13.5px] text-muted">
+                This {PLATFORM_LABEL[deleting.platform]} account needs reconnecting. Removing it takes it out of its group
+                {membership.get(deleting.id) ? ` (${membership.get(deleting.id)!.join(", ")})` : ""} and from the hub. If you reconnect it later, Refresh brings it back.
+              </p>
+            </div>
+          </Modal>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {editing && (
@@ -584,5 +629,78 @@ function ProfileAvatar({ account, size }: { account: AccountDTO; size: number })
     >
       <Avatar account={account} size={size} />
     </a>
+  );
+}
+
+/** Popup to view, paste, fetch or reset an account's profile link. */
+function LinkDialog({ account, onClose }: { account: AccountDTO; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const auto = profileLink({ ...account, profileUrl: null });
+  const [value, setValue] = useState(account.profileUrl ?? "");
+  const [busy, setBusy] = useState<null | "save" | "fetch" | "reset">(null);
+
+  async function go(kind: "save" | "fetch" | "reset") {
+    setBusy(kind);
+    try {
+      if (kind === "fetch") {
+        const { url } = await api<{ url: string }>(`/api/accounts/${account.id}`, { method: "POST" });
+        toast(`Link fetched: ${url}`);
+      } else {
+        await api(`/api/accounts/${account.id}`, { method: "PATCH", json: { profileUrl: kind === "reset" ? "" : value } });
+        toast(kind === "reset" ? "Using the automatic link" : "Link saved");
+      }
+      router.refresh();
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Modal
+      title={
+        <span className="flex items-center gap-2.5">
+          <Avatar account={account} size={28} ring={false} />
+          <span className="truncate">{account.name}</span>
+        </span>
+      }
+      onClose={onClose}
+      footer={
+        <>
+          {account.profileUrl && (
+            <Button variant="ghost" onClick={() => go("reset")} loading={busy === "reset"} disabled={!!busy} className="mr-auto">
+              Use automatic
+            </Button>
+          )}
+          <Button onClick={() => go("fetch")} loading={busy === "fetch"} disabled={!!busy}>
+            <RefreshCw className="size-4" /> Fetch automatically
+          </Button>
+          <Button variant="primary" onClick={() => go("save")} loading={busy === "save"} disabled={!!busy || !value.trim() || value.trim() === (account.profileUrl ?? "")}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) go("save"); }}>
+        <label className="block">
+          <span className="mb-2 block text-[13px] text-muted">{PLATFORM_LABEL[account.platform]} profile link</span>
+          <input
+            autoFocus
+            type="url"
+            inputMode="url"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={auto.direct ? auto.url : "https://…"}
+            className="field"
+          />
+        </label>
+      </form>
+      <p className="mt-3 text-[12.5px] text-faint">
+        {auto.direct ? <>Automatic: <span className="break-all text-muted">{auto.url}</span></> : "No automatic link yet. Fetch it or paste one."}
+      </p>
+    </Modal>
   );
 }
