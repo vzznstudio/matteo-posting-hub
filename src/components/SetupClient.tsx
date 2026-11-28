@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, ExternalLink, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, Folder as FolderIcon, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import { api, Avatar, Button, PageHeader, useEscape, useFinePointer, useToast } from "./ui";
@@ -17,6 +17,22 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   const [busy, setBusy] = useState<string | null>(null);
   const [dropOver, setDropOver] = useState<string | null>(null);
   const fine = useFinePointer();
+  // Collapsed folders/sections, remembered on this device.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      setCollapsed(new Set(JSON.parse(localStorage.getItem("hub:setup:collapsed") || "[]")));
+    } catch {}
+  }, []);
+  function toggleSection(key: string) {
+    setCollapsed((c) => {
+      const n = new Set(c);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      localStorage.setItem("hub:setup:collapsed", JSON.stringify([...n]));
+      return n;
+    });
+  }
 
   const membership = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -133,73 +149,100 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
         }
       />
 
-      {sections.map(({ key, folder, list }) => (
-        <section
-          key={key}
-          {...dropZone(key, folder?.id ?? null)}
-          className={`mb-10 rounded-[32px] transition-[background,box-shadow] duration-200 ${
-            dropOver === key ? "bg-accent/6 shadow-[0_0_0_2px_var(--color-accent)]" : ""
-          } ${folder ? "border border-line p-4 md:p-6" : ""}`}
-        >
-          <div className="mb-4 flex items-center gap-2">
-            <h2 className={folder ? "text-[17px] font-semibold" : "text-[13px] font-semibold text-muted"}>
-              {folder ? folder.name : folders.length ? "Ungrouped" : "Groups"}
-              <span className="tabular ml-2 text-[13px] font-normal text-faint">{list.length}</span>
-            </h2>
-            {folder && (
-              <span className="ml-auto flex gap-1">
-                <button onClick={() => renameFolder(folder)} aria-label={`Rename ${folder.name}`} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev hover:text-ink">
-                  <Pencil className="size-4" />
-                </button>
-                <button onClick={() => deleteFolder(folder)} aria-label={`Delete ${folder.name}`} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev hover:text-danger">
-                  <Trash2 className="size-4" />
-                </button>
-              </span>
-            )}
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 md:gap-5">
-            {list.map((g, i) => (
-              <GroupBox key={g.id} group={g} index={i} folders={folders} onEdit={() => setEditing(g)} onMove={(f) => moveGroup(g.id, f)} />
-            ))}
-            {folder && !list.length && (
-              <p className="col-span-full rounded-[24px] border border-dashed border-line-strong px-6 py-10 text-center text-muted">
-                {fine ? "Drag groups here, or tap a group name and pick this folder." : "Tap a group and choose Move to folder."}
-              </p>
-            )}
-            {!folder && (
-              <form
-                onSubmit={createGroup}
-                className="flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-[28px] border border-dashed border-line-strong p-6"
+      {sections.map(({ key, folder, list }) => {
+        const open = !collapsed.has(key);
+        return (
+          <section
+            key={key}
+            {...dropZone(key, folder?.id ?? null)}
+            className={`mb-3 rounded-2xl border transition-[background,border-color] duration-200 ${
+              dropOver === key ? "border-accent bg-accent/6" : "border-line"
+            }`}
+          >
+            <div className="flex items-center gap-1 pr-1">
+              <button
+                onClick={() => toggleSection(key)}
+                aria-expanded={open}
+                className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 text-left"
               >
-                <span className="font-display text-[20px] text-muted">New group</span>
-                <div className="flex w-full max-w-sm gap-2">
-                  <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. GTA Dreamin" className="field" aria-label="New group name" />
-                  <Button variant="primary" loading={busy === "create"} disabled={!newName.trim()}>
-                    <Plus className="size-4" /> Create
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        </section>
-      ))}
+                <ChevronRight className={`size-4 shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+                {folder ? <FolderIcon className="size-4 shrink-0 text-muted" /> : null}
+                <span className="truncate text-[15px] font-semibold">{folder ? folder.name : folders.length ? "Ungrouped" : "Groups"}</span>
+                <span className="tabular text-[13px] text-faint">{list.length}</span>
+                {!open && (
+                  <span className="ml-1 flex min-w-0 overflow-hidden">
+                    {list.flatMap((g) => g.accounts).slice(0, 8).map((a, i) => (
+                      <span key={a.id + i} className={i ? "-ml-1.5" : ""}>
+                        <Avatar account={a} size={22} ring={false} badge={false} />
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </button>
+              {folder && (
+                <>
+                  <button onClick={() => renameFolder(folder)} aria-label={`Rename ${folder.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev hover:text-ink">
+                    <Pencil className="size-4" />
+                  </button>
+                  <button onClick={() => deleteFolder(folder)} aria-label={`Delete ${folder.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev hover:text-danger">
+                    <Trash2 className="size-4" />
+                  </button>
+                </>
+              )}
+            </div>
+            <AnimatePresence initial={false}>
+              {open && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] items-start gap-2 px-2 pb-2">
+                    {list.map((g) => (
+                      <GroupBox key={g.id} group={g} folders={folders} draggable={fine} onEdit={() => setEditing(g)} onMove={(f) => moveGroup(g.id, f)} />
+                    ))}
+                    {folder && !list.length && (
+                      <p className="col-span-full rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-muted">
+                        {fine ? "Drag groups here, or open a group and pick this folder." : "Open a group and choose Move to folder."}
+                      </p>
+                    )}
+                    {!folder && (
+                      <form onSubmit={createGroup} className="flex min-h-[60px] items-center gap-2 rounded-xl border border-dashed border-line-strong p-2">
+                        <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New group name" className="field h-10 min-w-0 flex-1 py-1.5" aria-label="New group name" />
+                        <Button size="sm" variant="primary" className="h-10" loading={busy === "create"} disabled={!newName.trim()}>
+                          <Plus className="size-4" /> Add
+                        </Button>
+                      </form>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })}
 
-      <section aria-labelledby="accounts-h" className="mt-16">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="accounts-h" className="text-[13px] font-semibold text-muted">
-            Connected accounts <span className="tabular text-faint">· {accounts.length}</span>
-          </h2>
+      <section aria-labelledby="accounts-h" className="mt-8">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <button onClick={() => toggleSection("accounts")} aria-expanded={!collapsed.has("accounts")} className="flex min-h-11 items-center gap-2.5 rounded-xl px-1">
+            <ChevronRight className={`size-4 text-muted transition-transform duration-200 ${collapsed.has("accounts") ? "" : "rotate-90"}`} />
+            <h2 id="accounts-h" className="text-[15px] font-semibold">
+              Connected accounts <span className="tabular text-[13px] font-normal text-faint">{accounts.length}</span>
+            </h2>
+          </button>
           <Button size="sm" onClick={refresh} loading={busy === "refresh"}>
             {busy !== "refresh" && <RefreshCw className="size-3.5" />} Refresh
           </Button>
         </div>
-        <div className="overflow-hidden rounded-2xl border border-line">
+        {!collapsed.has("accounts") && <div className="overflow-hidden rounded-2xl border border-line">
           {accounts.length === 0 && <p className="px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>}
           {accounts.map((a) => {
             const link = profileLink(a);
             return (
-              <div key={a.id} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 md:px-5">
-                <Avatar account={a} size={44} />
+              <div key={a.id} className="flex items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0">
+                <Avatar account={a} size={34} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{a.name}</div>
                   <div className="truncate text-[12.5px] text-muted">
@@ -218,7 +261,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
               </div>
             );
           })}
-        </div>
+        </div>}
         <p className="mt-3 text-[12.5px] text-faint">
           Refresh pulls Instagram, Facebook and YouTube from Postiz and TikTok from Postforme. Facebook pages have no link in the API: use the link button to set one.
         </p>
@@ -231,6 +274,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
             group={groups.find((g) => g.id === editing.id) ?? editing}
             accounts={accounts}
             folders={folders}
+            takenIds={new Set(groups.filter((g) => g.id !== editing.id).flatMap((g) => g.accounts.map((a) => a.id)))}
             onClose={() => setEditing(null)}
           />
         )}
@@ -239,162 +283,50 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
   );
 }
 
-/* The group box: overlapping profile circles over a name plate.
-   Mouse: hover fans the circles and shows a popover, drag to move into a folder.
-   Touch (iPad/phone): one tap opens a bottom sheet with profiles, move-to-folder and edit. */
-function GroupBox({ group, index, folders, onEdit, onMove }: {
-  group: GroupDTO; index: number; folders: FolderDTO[]; onEdit: () => void; onMove: (folderId: string | null) => void;
+/* Compact group card: avatar stack + name. Tap to expand its profiles, move-to-folder and edit inline. */
+function GroupBox({ group, folders, draggable, onEdit, onMove }: {
+  group: GroupDTO; folders: FolderDTO[]; draggable: boolean; onEdit: () => void; onMove: (folderId: string | null) => void;
 }) {
-  const fine = useFinePointer();
-  const [hover, setHover] = useState(false);
   const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const shown = group.accounts.slice(0, 5);
-
-  const later = (fn: () => void, ms: number) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(fn, ms);
-  };
-
-  useEffect(() => {
-    if (!open || !fine) return; // the touch sheet closes via its own backdrop
-    const outside = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", outside);
-    window.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open, fine]);
-
-  const menu = (
-    <GroupMenu
-      group={group}
-      folders={folders}
-      onEdit={() => { setOpen(false); onEdit(); }}
-      onMove={(f) => { setOpen(false); onMove(f); }}
-    />
-  );
-
   return (
     <motion.div
-      ref={box}
-      draggable={fine}
+      layout="position"
+      draggable={draggable}
       onDragStart={(e) => {
         const ev = e as unknown as React.DragEvent;
         ev.dataTransfer.setData("text/group", group.id);
         ev.dataTransfer.effectAllowed = "move";
-        setOpen(false);
       }}
-      onMouseEnter={fine ? () => { setHover(true); if (group.accounts.length) later(() => setOpen(true), 350); } : undefined}
-      onMouseLeave={fine ? () => { setHover(false); later(() => setOpen(false), 200); } : undefined}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay: index * 0.06, ease: [0.16, 1, 0.3, 1] }}
-      className={`group relative flex min-h-[240px] flex-col items-center justify-center gap-6 rounded-[28px] border border-line bg-surface px-4 py-7 transition-colors hover:border-line-strong md:min-h-[260px] md:gap-7 ${
-        fine ? "cursor-grab active:cursor-grabbing" : ""
-      } ${open && fine ? "z-30" : ""}`}
+      className={`overflow-hidden rounded-xl border bg-surface transition-colors ${open ? "border-line-strong" : "border-line hover:border-line-strong"} ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
-      <button
-        onClick={onEdit}
-        aria-label={`Edit group ${group.name}`}
-        className={`absolute top-3 right-3 flex size-11 items-center justify-center rounded-xl text-faint transition hover:bg-elev hover:text-ink ${fine ? "opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : ""}`}
-      >
-        <Pencil className="size-[18px]" />
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-[60px] w-full items-center gap-3 px-3 py-2 text-left">
+        <span className="flex shrink-0">
+          {group.accounts.length === 0 && <span className="size-9 rounded-full border border-dashed border-line-strong" />}
+          {group.accounts.slice(0, 5).map((a, i) => (
+            <span key={a.id} className={i ? "-ml-2.5" : ""} style={{ zIndex: 5 - i }}>
+              <Avatar account={a} size={36} />
+            </span>
+          ))}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{group.name}</span>
+        {group.accounts.length > 5 && <span className="tabular text-[12px] text-faint">+{group.accounts.length - 5}</span>}
+        <ChevronDown className={`size-4 shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
-
-      <button
-        onClick={fine ? onEdit : () => setOpen(true)}
-        aria-label={fine ? `Edit group ${group.name}` : `Open ${group.name}`}
-        className="flex max-w-full items-center justify-center rounded-full"
-      >
-        {shown.length === 0 && (
-          <span className="flex">
-            {[0, 1, 2, 3].map((i) => (
-              <span key={i} className="-ml-4 size-[64px] rounded-full border border-dashed border-line-strong bg-bg first:ml-0 sm:size-[76px]" />
-            ))}
-          </span>
-        )}
-        {shown.map((a, i) => (
-          <motion.span
-            key={a.id}
-            className="relative"
-            style={{ zIndex: shown.length - i }}
-            animate={{ marginLeft: i === 0 ? 0 : hover ? 2 : -18, y: hover ? (i % 2 ? -6 : 4) : 0 }}
-            transition={{ type: "spring", stiffness: 260, damping: 22, delay: hover ? i * 0.025 : 0 }}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden border-t border-line"
           >
-            <Avatar account={a} size={fine ? 76 : 68} />
-          </motion.span>
-        ))}
-        {group.accounts.length > 5 && (
-          <span className="-ml-3 flex size-[48px] items-center justify-center rounded-full bg-elev2 text-[13px] font-semibold text-muted">
-            +{group.accounts.length - 5}
-          </span>
+            <div className="p-1">
+              <GroupMenu group={group} folders={folders} onEdit={onEdit} onMove={onMove} />
+            </div>
+          </motion.div>
         )}
-      </button>
-
-      <div className="relative">
-        <button
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          aria-haspopup="true"
-          className="min-h-11 rounded-full border border-line bg-elev px-7 py-2.5 font-display text-[18px] leading-none transition-colors hover:bg-elev2"
-        >
-          {group.name}
-        </button>
-        {fine && (
-          <AnimatePresence>
-            {open && (
-              <motion.div
-                role="menu"
-                initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                onMouseEnter={() => timer.current && clearTimeout(timer.current)}
-                className="absolute top-full left-1/2 z-40 mt-3 w-[300px] -translate-x-1/2 overflow-hidden rounded-2xl border border-line-strong bg-elev2 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95)]"
-              >
-                {menu}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        )}
-      </div>
-
-      {!fine && (
-        <AnimatePresence>
-          {open && (
-            <>
-              <motion.div className="fixed inset-0 z-40 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
-              <motion.div
-                role="dialog"
-                aria-label={group.name}
-                initial={{ y: "100%" }}
-                animate={{ y: 0 }}
-                exit={{ y: "100%" }}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                drag="y"
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0, bottom: 0.6 }}
-                onDragEnd={(_, info) => info.offset.y > 90 && setOpen(false)}
-                className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-[28px] border border-line bg-elev2 px-2 pt-2"
-                style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
-              >
-                <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line-strong" />
-                <div className="flex items-center justify-between px-3 pb-1">
-                  <span className="text-[18px] font-semibold">{group.name}</span>
-                  <button onClick={() => setOpen(false)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full hover:bg-elev">
-                    <X className="size-5" />
-                  </button>
-                </div>
-                {menu}
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
-      )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -404,7 +336,7 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
   const targets = [...folders.map((f) => ({ id: f.id as string | null, name: f.name })), { id: null, name: "No folder" }];
   return (
     <>
-      <div className="px-3 pt-2 pb-1.5 text-[12px] font-semibold text-faint">Open a profile</div>
+      <div className="px-2 pt-1.5 pb-1 text-[11.5px] font-semibold text-faint">Open a profile</div>
       {group.accounts.length === 0 && <p className="px-3 pb-3 text-[13px] text-muted">No profiles in this group yet.</p>}
       {group.accounts.map((a) => {
         const link = profileLink(a);
@@ -416,11 +348,11 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
             target="_blank"
             rel="noreferrer"
             draggable={false}
-            className="flex min-h-[52px] items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-[#2a2a2a] active:bg-[#2a2a2a]"
+            className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-elev active:bg-elev"
           >
-            <Avatar account={a} size={36} ring={false} />
+            <Avatar account={a} size={28} ring={false} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-medium">{a.name}</span>
+              <span className="block truncate text-[13px] font-medium">{a.name}</span>
               <span className="block truncate text-[12.5px] text-muted">
                 {PLATFORM_LABEL[a.platform]} · {link.direct ? a.handle || "profile" : "search"}
               </span>
@@ -432,8 +364,8 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
 
       {folders.length > 0 && (
         <>
-          <div className="mt-2 border-t border-line px-3 pt-3 pb-2 text-[12px] font-semibold text-faint">Move to folder</div>
-          <div className="flex flex-wrap gap-2 px-3 pb-2">
+          <div className="mt-1 border-t border-line px-2 pt-2 pb-1.5 text-[11.5px] font-semibold text-faint">Move to folder</div>
+          <div className="flex flex-wrap gap-1.5 px-2 pb-1.5">
             {targets.map((t) => {
               const here = (group.folderId ?? null) === t.id;
               return (
@@ -441,7 +373,7 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
                   key={t.id ?? "none"}
                   onClick={() => !here && onMove(t.id)}
                   aria-pressed={here}
-                  className={`min-h-10 rounded-full border px-4 text-[13px] font-medium transition-colors ${
+                  className={`min-h-9 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
                     here ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:bg-elev active:bg-elev"
                   }`}
                 >
@@ -453,8 +385,8 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
         </>
       )}
 
-      <div className="mt-1 border-t border-line p-1.5">
-        <button onClick={onEdit} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium hover:bg-[#2a2a2a] active:bg-[#2a2a2a]">
+      <div className="mt-1 border-t border-line pt-1">
+        <button onClick={onEdit} className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] font-medium hover:bg-elev active:bg-elev">
           <Pencil className="size-4 text-muted" /> Edit group
         </button>
       </div>
@@ -462,14 +394,15 @@ function GroupMenu({ group, folders, onEdit, onMove }: { group: GroupDTO; folder
   );
 }
 
-function GroupEditor({ group, accounts, folders, onClose }: { group: GroupDTO; accounts: AccountDTO[]; folders: FolderDTO[]; onClose: () => void }) {
+function GroupEditor({ group, accounts, folders, takenIds, onClose }: { group: GroupDTO; accounts: AccountDTO[]; folders: FolderDTO[]; takenIds: Set<string>; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [name, setName] = useState(group.name);
   const [folderId, setFolderId] = useState(group.folderId ?? "");
   const [members, setMembers] = useState<AccountDTO[]>(group.accounts);
   const [saving, setSaving] = useState(false);
-  const available = accounts.filter((a) => !members.some((m) => m.id === a.id));
+  // One account belongs to one group: accounts used elsewhere are not offered.
+  const available = accounts.filter((a) => !members.some((m) => m.id === a.id) && !takenIds.has(a.id));
   useEscape(onClose);
 
   function move(i: number, d: number) {
@@ -553,7 +486,7 @@ function GroupEditor({ group, accounts, folders, onClose }: { group: GroupDTO; a
                     exit={{ opacity: 0, scale: 0.96 }}
                     className="flex items-center gap-3 rounded-xl bg-elev px-3 py-2"
                   >
-                    <Avatar account={a} size={36} />
+                    <ProfileAvatar account={a} size={36} />
                     <span className="min-w-0 flex-1 truncate">
                       {a.name} <span className="text-[12px] text-muted">· {PLATFORM_LABEL[a.platform]}</span>
                     </span>
@@ -582,11 +515,13 @@ function GroupEditor({ group, accounts, folders, onClose }: { group: GroupDTO; a
                   <div className="mb-1.5 text-[12px] font-semibold text-faint">{PLATFORM_LABEL[p]}</div>
                   <div className="space-y-1">
                     {list.map((a) => (
-                      <button key={a.id} onClick={() => setMembers((m) => [...m, a])} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-elev">
-                        <Avatar account={a} size={32} badge={false} />
-                        <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                        <Plus className="size-4 text-accent" />
-                      </button>
+                      <div key={a.id} className="flex items-center gap-1 rounded-xl pl-1.5 transition-colors hover:bg-elev">
+                        <ProfileAvatar account={a} size={32} />
+                        <button onClick={() => setMembers((m) => [...m, a])} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 text-left" aria-label={`Add ${a.name}`}>
+                          <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                          <Plus className="size-4 shrink-0 text-accent" />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -604,5 +539,22 @@ function GroupEditor({ group, accounts, folders, onClose }: { group: GroupDTO; a
         </div>
       </motion.aside>
     </>
+  );
+}
+
+/** Avatar that opens the profile in a new tab. */
+function ProfileAvatar({ account, size }: { account: AccountDTO; size: number }) {
+  const link = profileLink(account);
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Open ${account.name} on ${PLATFORM_LABEL[account.platform] ?? account.platform}`}
+      title={link.direct ? "Open profile" : "Search for this profile"}
+      className="shrink-0 rounded-full transition-transform hover:scale-105 active:scale-95"
+    >
+      <Avatar account={account} size={size} />
+    </a>
   );
 }

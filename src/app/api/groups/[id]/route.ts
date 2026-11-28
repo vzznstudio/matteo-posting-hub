@@ -10,6 +10,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
   }
+  // One account belongs to one group.
+  if (Array.isArray(accountIds) && accountIds.length) {
+    const clash = await db.groupAccount.findFirst({
+      where: { accountId: { in: accountIds }, groupId: { not: id } },
+      include: { account: true, group: true },
+    });
+    if (clash) {
+      return NextResponse.json({ error: `${clash.account.name} is already in "${clash.group.name}". Remove it there first.` }, { status: 409 });
+    }
+  }
   await db.$transaction(async (tx) => {
     if (folderId !== undefined) await tx.group.update({ where: { id }, data: { folderId: folderId || null } });
     if (typeof name === "string" && name.trim()) {
