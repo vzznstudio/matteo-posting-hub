@@ -272,6 +272,11 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
                   </div>
                 </div>
                 {a.status !== "connected" && <span className="rounded-full bg-danger/12 px-2.5 py-1 text-[12px] text-danger">Reconnect needed</span>}
+                {membership.has(a.id) ? (
+                  <span role="img" aria-label="In a group" title={`In ${membership.get(a.id)!.join(", ")}`} className="size-2 shrink-0 rounded-full bg-ok shadow-[0_0_6px_rgba(88,195,34,0.6)]" />
+                ) : (
+                  <span className="size-2 shrink-0" aria-hidden />
+                )}
                 <button onClick={() => setLink(a)} aria-label={`Set profile link for ${a.name}`} title="Set profile link" className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev hover:text-ink">
                   <Link2 className="size-4" />
                 </button>
