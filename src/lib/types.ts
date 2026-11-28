@@ -7,9 +7,29 @@ export type AccountDTO = {
   handle: string | null;
   avatar: string | null;
   status: string;
+  profileUrl: string | null;
 };
 
-export type GroupDTO = { id: string; name: string; accounts: AccountDTO[] };
+export type GroupDTO = { id: string; name: string; folderId: string | null; accounts: AccountDTO[] };
+export type FolderDTO = { id: string; name: string };
+
+/** Where "open profile" goes. direct=false means it's a search, not the exact page. */
+export function profileLink(a: Pick<AccountDTO, "platform" | "handle" | "name" | "profileUrl">): { url: string; direct: boolean } {
+  if (a.profileUrl) return { url: a.profileUrl, direct: true };
+  const h = (a.handle ?? "").replace(/^@/, "").trim();
+  const q = encodeURIComponent(a.name);
+  const valid = /^[A-Za-z0-9_.]+$/.test(h);
+  switch (a.platform) {
+    case "instagram":
+      return valid ? { url: `https://www.instagram.com/${h}/`, direct: true } : { url: `https://www.instagram.com/explore/search/keyword/?q=${q}`, direct: false };
+    case "youtube":
+      return h ? { url: `https://www.youtube.com/@${encodeURIComponent(h)}`, direct: true } : { url: `https://www.youtube.com/results?search_query=${q}`, direct: false };
+    case "tiktok":
+      return valid ? { url: `https://www.tiktok.com/@${h}`, direct: true } : { url: `https://www.tiktok.com/search/user?q=${q}`, direct: false };
+    default:
+      return { url: `https://www.facebook.com/search/pages/?q=${q}`, direct: false };
+  }
+}
 
 export type MediaDTO = {
   id: string;

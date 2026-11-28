@@ -18,15 +18,26 @@ model Account {
   handle       String?
   avatar       String?
   status       String         @default("connected") // connected | disconnected
+  profileUrl   String? // manual override; Postiz gives no Facebook page link
   lastSyncedAt DateTime       @default(now())
   groups       GroupAccount[]
   targets      PostTarget[]
+}
+
+/// A folder of groups, e.g. "GTA 6" holding every GTA 6 clipping group.
+model Folder {
+  id       String  @id @default(cuid())
+  name     String
+  position Int     @default(0)
+  groups   Group[]
 }
 
 model Group {
   id        String         @id @default(cuid())
   name      String
   position  Int            @default(0)
+  folderId  String?
+  folder    Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt DateTime       @default(now())
   accounts  GroupAccount[]
   posts     Post[]

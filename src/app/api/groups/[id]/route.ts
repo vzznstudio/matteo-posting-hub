@@ -6,8 +6,12 @@ type Ctx = { params: Promise<{ id: string }> };
 // Body: { name?, accountIds? } — accountIds is the full ordered membership.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const { name, accountIds } = await req.json();
+  const { name, accountIds, folderId } = await req.json();
+  if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
+    return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
+  }
   await db.$transaction(async (tx) => {
+    if (folderId !== undefined) await tx.group.update({ where: { id }, data: { folderId: folderId || null } });
     if (typeof name === "string" && name.trim()) {
       await tx.group.update({ where: { id }, data: { name: name.trim().slice(0, 60) } });
     }

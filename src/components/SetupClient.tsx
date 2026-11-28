@@ -1,25 +1,40 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, Link2, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import type { AccountDTO, GroupDTO } from "@/lib/types";
-import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/types";
+import { ArrowDown, ArrowUp, ExternalLink, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
+import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import { api, Avatar, Button, PageHeader, useEscape, useToast } from "./ui";
 
-export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts: AccountDTO[] }) {
+export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[]; accounts: AccountDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState<GroupDTO | null>(null);
   const [newName, setNewName] = useState("");
+  const [folderName, setFolderName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [dropOver, setDropOver] = useState<string | null>(null);
 
   const membership = useMemo(() => {
     const m = new Map<string, string[]>();
     for (const g of groups) for (const a of g.accounts) m.set(a.id, [...(m.get(a.id) ?? []), g.name]);
     return m;
   }, [groups]);
+
+  async function run(label: string, fn: () => Promise<unknown>, ok?: string) {
+    setBusy(label);
+    try {
+      await fn();
+      if (ok) toast(ok);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function refresh() {
     setBusy("refresh");
@@ -56,7 +71,7 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
       const g = await api<{ id: string; name: string }>("/api/groups", { method: "POST", json: { name: newName } });
       setNewName("");
       router.refresh();
-      setEditing({ id: g.id, name: g.name, accounts: [] });
+      setEditing({ id: g.id, name: g.name, folderId: null, accounts: [] });
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -64,36 +79,122 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
     }
   }
 
+  function createFolder(e: React.FormEvent) {
+    e.preventDefault();
+    if (!folderName.trim()) return;
+    run("folder", () => api("/api/folders", { method: "POST", json: { name: folderName } }), `Folder "${folderName.trim()}" created. Drag groups into it`);
+    setFolderName("");
+  }
+
+  function moveGroup(groupId: string, folderId: string | null) {
+    const g = groups.find((x) => x.id === groupId);
+    if (!g || g.folderId === folderId) return;
+    run("move", () => api(`/api/groups/${groupId}`, { method: "PATCH", json: { folderId } }), `${g.name} moved`);
+  }
+
+  function renameFolder(f: FolderDTO) {
+    const name = prompt("Rename folder", f.name)?.trim();
+    if (name && name !== f.name) run("rename", () => api(`/api/folders/${f.id}`, { method: "PATCH", json: { name } }), "Folder renamed");
+  }
+
+  function deleteFolder(f: FolderDTO) {
+    if (confirm(`Delete the folder "${f.name}"? Its groups are kept and move to Ungrouped.`)) {
+      run("delfolder", () => api(`/api/folders/${f.id}`, { method: "DELETE" }), "Folder deleted");
+    }
+  }
+
+  function setLink(a: AccountDTO) {
+    const v = prompt(`Profile link for ${a.name} (${PLATFORM_LABEL[a.platform]}). Leave empty to use the automatic one.`, a.profileUrl ?? "");
+    if (v !== null) run("link", () => api(`/api/accounts/${a.id}`, { method: "PATCH", json: { profileUrl: v } }), "Link saved");
+  }
+
+  // Drop zone props shared by folder sections and "Ungrouped".
+  const dropZone = (key: string, folderId: string | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDropOver(key);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOver(null);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDropOver(null);
+      const id = e.dataTransfer.getData("text/group");
+      if (id) moveGroup(id, folderId);
+    },
+  });
+
+  const sections: { key: string; folder: FolderDTO | null; list: GroupDTO[] }[] = [
+    ...folders.map((f) => ({ key: f.id, folder: f, list: groups.filter((g) => g.folderId === f.id) })),
+    { key: "none", folder: null, list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
+  ];
+
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
-      <PageHeader title="Setup" sub="Put each brand's channels in one group. A post sent to a group goes out on every channel in it." />
-
-      <section aria-labelledby="groups-h">
-        <h2 id="groups-h" className="mb-4 text-[13px] font-semibold text-muted">Groups</h2>
-        <div className="grid gap-5 lg:grid-cols-2">
-          {groups.map((g, i) => (
-            <GroupBox key={g.id} group={g} index={i} onOpen={() => setEditing(g)} />
-          ))}
-          <form
-            onSubmit={createGroup}
-            className="flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-[28px] border border-dashed border-line-strong p-6"
-          >
-            <span className="font-display text-[20px]  text-muted">New group</span>
-            <div className="flex w-full max-w-sm gap-2">
-              <input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. GTA Dreamin"
-                className="field"
-                aria-label="New group name"
-              />
-              <Button variant="primary" loading={busy === "create"} disabled={!newName.trim()}>
-                <Plus className="size-4" /> Create
-              </Button>
-            </div>
+      <PageHeader
+        title="Setup"
+        sub="Put each brand's channels in one group, and related groups in a folder. Drag a group onto a folder to move it."
+        actions={
+          <form onSubmit={createFolder} className="flex gap-2">
+            <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="New folder, e.g. GTA 6" className="field h-9 w-[190px] py-1.5" aria-label="New folder name" />
+            <Button size="sm" className="h-9" disabled={!folderName.trim()} loading={busy === "folder"}>
+              <FolderPlus className="size-3.5" /> Add folder
+            </Button>
           </form>
-        </div>
-      </section>
+        }
+      />
+
+      {sections.map(({ key, folder, list }) => (
+        <section
+          key={key}
+          {...dropZone(key, folder?.id ?? null)}
+          className={`mb-10 rounded-[32px] transition-[background,box-shadow] duration-200 ${
+            dropOver === key ? "bg-accent/6 shadow-[0_0_0_2px_var(--color-accent)]" : ""
+          } ${folder ? "border border-line p-4 md:p-6" : ""}`}
+        >
+          <div className="mb-4 flex items-center gap-2">
+            <h2 className={folder ? "text-[17px] font-semibold" : "text-[13px] font-semibold text-muted"}>
+              {folder ? folder.name : folders.length ? "Ungrouped" : "Groups"}
+              <span className="tabular ml-2 text-[13px] font-normal text-faint">{list.length}</span>
+            </h2>
+            {folder && (
+              <span className="ml-auto flex gap-1">
+                <button onClick={() => renameFolder(folder)} aria-label={`Rename ${folder.name}`} className="rounded-lg p-2 text-muted hover:bg-elev hover:text-ink">
+                  <Pencil className="size-4" />
+                </button>
+                <button onClick={() => deleteFolder(folder)} aria-label={`Delete ${folder.name}`} className="rounded-lg p-2 text-muted hover:bg-elev hover:text-danger">
+                  <Trash2 className="size-4" />
+                </button>
+              </span>
+            )}
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            {list.map((g, i) => (
+              <GroupBox key={g.id} group={g} index={i} onEdit={() => setEditing(g)} />
+            ))}
+            {folder && !list.length && (
+              <p className="col-span-full rounded-[24px] border border-dashed border-line-strong px-6 py-10 text-center text-muted">
+                Drag groups here, or pick this folder when editing a group.
+              </p>
+            )}
+            {!folder && (
+              <form
+                onSubmit={createGroup}
+                className="flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-[28px] border border-dashed border-line-strong p-6"
+              >
+                <span className="font-display text-[20px] text-muted">New group</span>
+                <div className="flex w-full max-w-sm gap-2">
+                  <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. GTA Dreamin" className="field" aria-label="New group name" />
+                  <Button variant="primary" loading={busy === "create"} disabled={!newName.trim()}>
+                    <Plus className="size-4" /> Create
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </section>
+      ))}
 
       <section aria-labelledby="accounts-h" className="mt-16">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -110,30 +211,33 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
           </div>
         </div>
         <div className="overflow-hidden rounded-2xl border border-line">
-          {accounts.length === 0 && (
-            <p className="px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>
-          )}
-          {accounts.map((a) => (
-            <div key={a.id} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 md:px-5">
-              <Avatar account={a} size={44} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{a.name}</div>
-                <div className="truncate text-[12.5px] text-muted">
-                  {PLATFORM_LABEL[a.platform] ?? a.platform}
-                  {a.handle ? ` · ${a.handle}` : ""}
-                  {membership.get(a.id) ? ` · in ${membership.get(a.id)!.join(", ")}` : ""}
+          {accounts.length === 0 && <p className="px-5 py-10 text-center text-muted">No accounts yet. Press Refresh to pull them from your connectors.</p>}
+          {accounts.map((a) => {
+            const link = profileLink(a);
+            return (
+              <div key={a.id} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 md:px-5">
+                <Avatar account={a} size={44} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{a.name}</div>
+                  <div className="truncate text-[12.5px] text-muted">
+                    {PLATFORM_LABEL[a.platform] ?? a.platform}
+                    {a.handle ? ` · ${a.handle}` : ""}
+                    {membership.get(a.id) ? ` · in ${membership.get(a.id)!.join(", ")}` : ""}
+                  </div>
                 </div>
+                {a.status !== "connected" && <span className="rounded-full bg-danger/12 px-2.5 py-1 text-[12px] text-danger">Reconnect needed</span>}
+                <button onClick={() => setLink(a)} aria-label={`Set profile link for ${a.name}`} title="Set profile link" className="rounded-lg p-2 text-muted hover:bg-elev hover:text-ink">
+                  <Link2 className="size-4" />
+                </button>
+                <a href={link.url} target="_blank" rel="noreferrer" aria-label={`Open ${a.name}`} title={link.direct ? "Open profile" : "Search (set a link for a direct one)"} className="rounded-lg p-2 text-muted hover:bg-elev hover:text-ink">
+                  {link.direct ? <ExternalLink className="size-4" /> : <Search className="size-4" />}
+                </a>
               </div>
-              {a.status === "connected" ? (
-                <span className="hidden text-[12px] text-ok sm:inline">Connected</span>
-              ) : (
-                <span className="rounded-full bg-danger/12 px-2.5 py-1 text-[12px] text-danger">Reconnect needed</span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
         <p className="mt-3 text-[12.5px] text-faint">
-          Instagram, Facebook and YouTube channels are managed by your admin. New ones appear here after a refresh.
+          Instagram, Facebook and YouTube channels are managed by your admin. Facebook pages have no link in the API: use the link button to set one.
         </p>
       </section>
 
@@ -143,6 +247,7 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
             key={editing.id}
             group={groups.find((g) => g.id === editing.id) ?? editing}
             accounts={accounts}
+            folders={folders}
             onClose={() => setEditing(null)}
           />
         )}
@@ -151,38 +256,74 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
   );
 }
 
-/* The group box: overlapping profile circles over a name plate. Hover fans the circles apart. */
-function GroupBox({ group, index, onOpen }: { group: GroupDTO; index: number; onOpen: () => void }) {
+/* The group box: overlapping profile circles over a name plate. Hover fans the circles and shows the profiles popover. */
+function GroupBox({ group, index, onEdit }: { group: GroupDTO; index: number; onEdit: () => void }) {
   const [hover, setHover] = useState(false);
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const shown = group.accounts.slice(0, 5);
+
+  const later = (fn: () => void, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(fn, ms);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent | TouchEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("touchstart", outside);
+    window.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("touchstart", outside);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
   return (
-    <motion.button
-      type="button"
-      onClick={onOpen}
-      onHoverStart={() => setHover(true)}
-      onHoverEnd={() => setHover(false)}
-      onFocus={() => setHover(true)}
-      onBlur={() => setHover(false)}
+    <motion.div
+      ref={box}
+      draggable
+      onDragStart={(e) => {
+        const ev = e as unknown as React.DragEvent;
+        ev.dataTransfer.setData("text/group", group.id);
+        ev.dataTransfer.effectAllowed = "move";
+        setOpen(false);
+      }}
+      onMouseEnter={() => {
+        setHover(true);
+        if (group.accounts.length) later(() => setOpen(true), 350);
+      }}
+      onMouseLeave={() => {
+        setHover(false);
+        later(() => setOpen(false), 200);
+      }}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, delay: index * 0.06, ease: [0.16, 1, 0.3, 1] }}
-      className="group relative flex min-h-[260px] flex-col items-center justify-center gap-7 overflow-hidden rounded-[28px] border border-line bg-surface px-5 py-8 text-left transition-colors hover:border-line-strong"
-      aria-label={`Edit group ${group.name}`}
+      className={`group relative flex min-h-[260px] cursor-grab flex-col items-center justify-center gap-7 rounded-[28px] border border-line bg-surface px-5 py-8 transition-colors hover:border-line-strong active:cursor-grabbing ${open ? "z-30" : ""}`}
     >
-      <div className="flex items-center justify-center">
+      <button onClick={onEdit} aria-label={`Edit group ${group.name}`} className="absolute top-4 right-4 rounded-lg p-2 text-faint transition hover:bg-elev hover:text-ink md:opacity-0 md:group-hover:opacity-100">
+        <Pencil className="size-4" />
+      </button>
+
+      <button onClick={onEdit} aria-label={`Edit group ${group.name}`} className="flex items-center justify-center rounded-full">
         {shown.length === 0 && (
-          <div className="flex">
+          <span className="flex">
             {[0, 1, 2, 3].map((i) => (
               <span key={i} className="-ml-4 size-[76px] rounded-full border border-dashed border-line-strong bg-bg first:ml-0" />
             ))}
-          </div>
+          </span>
         )}
         {shown.map((a, i) => (
           <motion.span
             key={a.id}
             className="relative"
             style={{ zIndex: shown.length - i }}
-            animate={{ marginLeft: i === 0 ? 0 : hover ? 10 : -22, y: hover ? (i % 2 ? -6 : 4) : 0 }}
+            animate={{ marginLeft: i === 0 ? 0 : hover ? 2 : -22, y: hover ? (i % 2 ? -6 : 4) : 0 }}
             transition={{ type: "spring", stiffness: 260, damping: 22, delay: hover ? i * 0.025 : 0 }}
           >
             <Avatar account={a} size={76} />
@@ -193,18 +334,66 @@ function GroupBox({ group, index, onOpen }: { group: GroupDTO; index: number; on
             +{group.accounts.length - 5}
           </span>
         )}
+      </button>
+
+      <div className="relative">
+        <button
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="true"
+          className="rounded-full border border-line bg-elev px-7 py-2.5 font-display text-[18px] leading-none transition-colors hover:bg-elev2"
+        >
+          {group.name}
+        </button>
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              role="menu"
+              initial={{ opacity: 0, y: -6, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              onMouseEnter={() => timer.current && clearTimeout(timer.current)}
+              className="absolute top-full left-1/2 z-40 mt-3 w-[290px] -translate-x-1/2 overflow-hidden rounded-2xl border border-line-strong bg-elev2 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95)]"
+            >
+              <div className="px-3 pt-2 pb-1.5 text-[12px] font-semibold text-faint">Open a profile</div>
+              {group.accounts.length === 0 && <p className="px-3 pb-3 text-[13px] text-muted">No profiles in this group yet.</p>}
+              {group.accounts.map((a) => {
+                const link = profileLink(a);
+                return (
+                  <a
+                    key={a.id}
+                    role="menuitem"
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    draggable={false}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-[#2a2a2a]"
+                  >
+                    <Avatar account={a} size={32} ring={false} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-medium">{a.name}</span>
+                      <span className="block truncate text-[12px] text-muted">
+                        {PLATFORM_LABEL[a.platform]} · {link.direct ? a.handle || "profile" : "search"}
+                      </span>
+                    </span>
+                    {link.direct ? <ExternalLink className="size-4 text-muted" /> : <Search className="size-4 text-muted" />}
+                  </a>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-      <span className="rounded-full border border-line bg-elev px-7 py-2.5 font-display text-[18px] leading-none  transition-colors group-hover:bg-elev2">
-        {group.name}
-      </span>
-    </motion.button>
+    </motion.div>
   );
 }
 
-function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: AccountDTO[]; onClose: () => void }) {
+function GroupEditor({ group, accounts, folders, onClose }: { group: GroupDTO; accounts: AccountDTO[]; folders: FolderDTO[]; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [name, setName] = useState(group.name);
+  const [folderId, setFolderId] = useState(group.folderId ?? "");
   const [members, setMembers] = useState<AccountDTO[]>(group.accounts);
   const [saving, setSaving] = useState(false);
   const available = accounts.filter((a) => !members.some((m) => m.id === a.id));
@@ -223,7 +412,7 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
   async function save() {
     setSaving(true);
     try {
-      await api(`/api/groups/${group.id}`, { method: "PATCH", json: { name, accountIds: members.map((m) => m.id) } });
+      await api(`/api/groups/${group.id}`, { method: "PATCH", json: { name, folderId: folderId || null, accountIds: members.map((m) => m.id) } });
       toast(`${name} saved`);
       router.refresh();
       onClose();
@@ -244,13 +433,7 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
 
   return (
     <>
-      <motion.div
-        className="fixed inset-0 z-40 bg-black/70"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-      />
+      <motion.div className="fixed inset-0 z-40 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
       <motion.aside
         role="dialog"
         aria-label={`Edit ${group.name}`}
@@ -261,16 +444,27 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
         transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <span className="font-display text-[18px] ">Edit group</span>
+          <span className="font-display text-[18px]">Edit group</span>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-elev">
             <X className="size-5" />
           </button>
         </div>
         <div className="flex-1 space-y-7 overflow-y-auto px-6 py-6">
-          <label className="block">
-            <span className="mb-2 block text-[13px] text-muted">Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} className="field" />
-          </label>
+          <div className="grid gap-4 sm:grid-cols-[1fr_170px]">
+            <label className="block">
+              <span className="mb-2 block text-[13px] text-muted">Name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} className="field" />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-[13px] text-muted">Folder</span>
+              <select value={folderId} onChange={(e) => setFolderId(e.target.value)} className="field">
+                <option value="" className="bg-elev">No folder</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id} className="bg-elev">{f.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           <div>
             <span className="mb-2 block text-[13px] text-muted">In this group · {members.length}</span>
@@ -296,11 +490,7 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
                     <button aria-label="Move down" onClick={() => move(i, 1)} className="rounded-lg p-1.5 text-muted hover:bg-elev2 hover:text-ink">
                       <ArrowDown className="size-4" />
                     </button>
-                    <button
-                      aria-label={`Remove ${a.name}`}
-                      onClick={() => setMembers((m) => m.filter((x) => x.id !== a.id))}
-                      className="rounded-lg p-1.5 text-muted hover:bg-elev2 hover:text-danger"
-                    >
+                    <button aria-label={`Remove ${a.name}`} onClick={() => setMembers((m) => m.filter((x) => x.id !== a.id))} className="rounded-lg p-1.5 text-muted hover:bg-elev2 hover:text-danger">
                       <X className="size-4" />
                     </button>
                   </motion.li>
@@ -319,11 +509,7 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
                   <div className="mb-1.5 text-[12px] font-semibold text-faint">{PLATFORM_LABEL[p]}</div>
                   <div className="space-y-1">
                     {list.map((a) => (
-                      <button
-                        key={a.id}
-                        onClick={() => setMembers((m) => [...m, a])}
-                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-elev"
-                      >
+                      <button key={a.id} onClick={() => setMembers((m) => [...m, a])} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-elev">
                         <Avatar account={a} size={32} badge={false} />
                         <span className="min-w-0 flex-1 truncate">{a.name}</span>
                         <Plus className="size-4 text-accent" />

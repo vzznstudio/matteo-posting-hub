@@ -2,10 +2,13 @@ import "server-only";
 import { db } from "./db";
 import { mediaUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 
-type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string };
+type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
 const toAccount = (a: AccountRow): AccountDTO => ({
   id: a.id, provider: a.provider, platform: a.platform, name: a.name, handle: a.handle, avatar: a.avatar, status: a.status,
+  profileUrl: a.profileUrl,
 });
+
+export const getFolders = () => db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true } });
 
 type MediaRow = {
   id: string; fileName: string; mime: string; originalName: string; size: bigint; width: number | null; height: number | null;
@@ -29,7 +32,7 @@ export async function getGroups(): Promise<GroupDTO[]> {
     orderBy: { position: "asc" },
     include: { accounts: { include: { account: true }, orderBy: { position: "asc" } } },
   });
-  return groups.map((g) => ({ id: g.id, name: g.name, accounts: g.accounts.map((ga) => toAccount(ga.account)) }));
+  return groups.map((g) => ({ id: g.id, name: g.name, folderId: g.folderId, accounts: g.accounts.map((ga) => toAccount(ga.account)) }));
 }
 
 export async function getMedia(trashed: boolean) {

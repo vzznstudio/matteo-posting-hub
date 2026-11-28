@@ -28,3 +28,12 @@ test("aggregate status", () => {
   assert.equal(aggregateStatus([{ enabled: true, status: "published" }, { enabled: true, status: "failed" }], true), "partial");
   assert.equal(aggregateStatus([{ enabled: true, status: "scheduled" }], false), "draft");
 });
+
+import { profileLink } from "./types.ts";
+test("profile links: direct when handle is usable, search otherwise", () => {
+  assert.deepEqual(profileLink({ platform: "instagram", handle: "gtadreamin", name: "GTA", profileUrl: null }), { url: "https://www.instagram.com/gtadreamin/", direct: true });
+  assert.equal(profileLink({ platform: "youtube", handle: "@dreamingta", name: "d", profileUrl: null }).url, "https://www.youtube.com/@dreamingta");
+  assert.equal(profileLink({ platform: "tiktok", handle: "GTA Dreamin", name: "GTA Dreamin", profileUrl: null }).direct, false);
+  assert.equal(profileLink({ platform: "facebook", handle: null, name: "GTA", profileUrl: null }).direct, false);
+  assert.deepEqual(profileLink({ platform: "facebook", handle: null, name: "GTA", profileUrl: "https://facebook.com/x" }), { url: "https://facebook.com/x", direct: true });
+});

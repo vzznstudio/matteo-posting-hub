@@ -7,7 +7,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Check, Clapperboard, GalleryHorizontalEnd, ImagePlus, Images, Music2, Search, Send, Upload, X } from "lucide-react";
-import type { GroupDTO, MediaDTO, Track } from "@/lib/types";
+import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
 import { api, Avatar, Button, PageHeader, Toggle, toLocalInput, useToast } from "./ui";
@@ -16,7 +16,7 @@ import { ACCEPT, uploadFile } from "./upload";
 
 type Uploading = { key: string; name: string; pct: number };
 
-export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[]; library: MediaDTO[]; defaultTime: string }) {
+export function Composer({ groups, folders, library, defaultTime }: { groups: GroupDTO[]; folders: FolderDTO[]; library: MediaDTO[]; defaultTime: string }) {
   const router = useRouter();
   const toast = useToast();
   const [groupId, setGroupId] = useState(groups.find((g) => g.accounts.length)?.id ?? "");
@@ -162,8 +162,14 @@ export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[];
         <div className={`space-y-10 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
           {/* Group */}
           <Section title="Send to">
+            {[
+              ...folders.map((f) => ({ key: f.id, label: f.name, list: groups.filter((g) => g.folderId === f.id) })),
+              { key: "none", label: folders.length ? "Ungrouped" : "", list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
+            ].filter((b) => b.list.length).map((b) => (
+            <div key={b.key} className="mb-4 last:mb-0">
+            {b.label && <div className="mb-2 text-[12px] font-semibold text-faint">{b.label}</div>}
             <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
-              {groups.map((g) => {
+              {b.list.map((g) => {
                 const on = g.id === groupId;
                 return (
                   <button
@@ -187,6 +193,8 @@ export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[];
                 );
               })}
             </div>
+            </div>
+            ))}
           </Section>
 
           {/* Format: asked before anything else about the post */}

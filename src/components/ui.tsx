@@ -75,7 +75,7 @@ export function Button({ variant = "secondary", size = "md", loading, className 
     <button
       {...rest}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 font-medium transition-[background,transform,opacity] duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 ${v} ${s} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background,transform,opacity] duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 ${v} ${s} ${className}`}
     >
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
@@ -151,6 +151,7 @@ const BADGE_BG: Record<string, string> = {
 /* ---------- avatar with story ring + platform badge ---------- */
 export function Avatar({ account, size = 56, ring = true, badge = true }: { account: AccountDTO; size?: number; ring?: boolean; badge?: boolean }) {
   const off = account.status !== "connected";
+  const [broken, setBroken] = useState(false);
   const initials = account.name.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const badgeSize = Math.max(16, Math.round(size * 0.34));
   return (
@@ -160,9 +161,9 @@ export function Avatar({ account, size = 56, ring = true, badge = true }: { acco
         style={{ background: ring && !off ? (account.platform === "instagram" ? "var(--ring-ig)" : "#3a3a3a") : "#262626", padding: Math.max(2, size * 0.04) }}
       >
         <span className="block size-full rounded-full bg-bg p-[2px]">
-          {account.avatar ? (
+          {account.avatar && !broken ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={account.avatar} alt="" className={`size-full rounded-full object-cover ${off ? "opacity-40 grayscale" : ""}`} loading="lazy" />
+            <img src={account.avatar} alt="" onError={() => setBroken(true)} className={`size-full rounded-full object-cover ${off ? "opacity-40 grayscale" : ""}`} loading="lazy" />
           ) : (
             <span className="flex size-full items-center justify-center rounded-full bg-elev2 font-semibold text-muted" style={{ fontSize: size * 0.3 }}>
               {initials}
