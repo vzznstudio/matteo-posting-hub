@@ -78,7 +78,7 @@ export function SetupClient({ groups, accounts }: { groups: GroupDTO[]; accounts
             onSubmit={createGroup}
             className="flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-[28px] border border-dashed border-line-strong p-6"
           >
-            <span className="font-display text-[26px] italic text-muted">New group</span>
+            <span className="font-display text-[20px]  text-muted">New group</span>
             <div className="flex w-full max-w-sm gap-2">
               <input
                 value={newName}
@@ -194,7 +194,7 @@ function GroupBox({ group, index, onOpen }: { group: GroupDTO; index: number; on
           </span>
         )}
       </div>
-      <span className="rounded-full border border-line bg-elev px-7 py-2.5 font-display text-[24px] leading-none italic transition-colors group-hover:bg-elev2">
+      <span className="rounded-full border border-line bg-elev px-7 py-2.5 font-display text-[18px] leading-none  transition-colors group-hover:bg-elev2">
         {group.name}
       </span>
     </motion.button>
@@ -261,7 +261,7 @@ function GroupEditor({ group, accounts, onClose }: { group: GroupDTO; accounts: 
         transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <span className="font-display text-[24px] italic">Edit group</span>
+          <span className="font-display text-[18px] ">Edit group</span>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-elev">
             <X className="size-5" />
           </button>

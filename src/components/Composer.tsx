@@ -132,7 +132,7 @@ export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[];
       <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
         <PageHeader title="Create" />
         <div className="rounded-[28px] border border-line bg-surface px-6 py-16 text-center">
-          <p className="font-display text-[28px] italic">Start with a group</p>
+          <p className="font-display text-[20px] ">Start with a group</p>
           <p className="mx-auto mt-2 max-w-[44ch] text-muted">Groups bundle a brand&rsquo;s Instagram, YouTube, Facebook and TikTok so one post reaches all of them.</p>
           <Button variant="primary" className="mt-6" onClick={() => router.push("/setup")}>Set up groups</Button>
         </div>
@@ -181,7 +181,7 @@ export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[];
                         </span>
                       ))}
                     </span>
-                    <span className="font-display text-[18px] italic">{g.name}</span>
+                    <span className="font-display text-[15px] ">{g.name}</span>
                     {on && <Check className="size-4 text-accent" />}
                   </button>
                 );
@@ -208,7 +208,7 @@ export function Composer({ groups, library, defaultTime }: { groups: GroupDTO[];
                   >
                     <Icon className="size-7" strokeWidth={1.6} />
                     <span>
-                      <span className="block font-display text-[26px] leading-none">{label}</span>
+                      <span className="block font-display text-[20px] leading-none">{label}</span>
                       <span className="mt-1.5 block text-[13px] text-muted">{hint}</span>
                     </span>
                     {on && (
@@ -505,7 +505,7 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
         transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <span className="font-display text-[24px] italic">Gallery</span>
+          <span className="font-display text-[18px] ">Gallery</span>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-elev"><X className="size-5" /></button>
         </div>
         <div className="grid flex-1 grid-cols-3 gap-1.5 overflow-y-auto p-4 sm:grid-cols-4">

@@ -65,17 +65,17 @@ type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 export function Button({ variant = "secondary", size = "md", loading, className = "", children, disabled, ...rest }: BtnProps) {
   const v = {
-    primary: "bg-accent text-white hover:bg-accent-hover",
+    primary: "bg-accent text-white shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)] hover:bg-accent-hover",
     secondary: "bg-elev2 text-ink hover:bg-[#262626]",
     ghost: "text-ink hover:bg-elev",
     danger: "bg-danger/12 text-danger hover:bg-danger/20",
   }[variant];
-  const s = size === "sm" ? "h-8 px-3 text-[13px] rounded-lg" : "h-10 px-4 text-[14px] rounded-xl";
+  const s = size === "sm" ? "h-8 px-3 text-[13px] rounded-md" : "h-10 px-4 text-[14px] rounded-lg";
   return (
     <button
       {...rest}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 font-semibold transition-[background,transform,opacity] duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 ${v} ${s} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-medium transition-[background,transform,opacity] duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 ${v} ${s} ${className}`}
     >
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
@@ -196,7 +196,7 @@ export function PageHeader({ title, sub, actions }: { title: React.ReactNode; su
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10">
       <div>
-        <h1 className="font-display text-[34px] leading-[1.05] tracking-[-0.015em] text-balance md:text-[44px]">{title}</h1>
+        <h1 className="font-display text-[20px] leading-[1.1] tracking-[-0.015em] text-balance md:text-[32px]">{title}</h1>
         {sub && <p className="mt-2 max-w-[60ch] text-[14.5px] text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

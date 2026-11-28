@@ -32,10 +32,10 @@ export default function LoginPage() {
         transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
         className="w-full max-w-[360px]"
       >
-        <h1 className="font-display text-[48px] leading-[0.98] tracking-[-0.02em]">
+        <h1 className="font-display text-[34px] leading-[0.98] tracking-[-0.02em]">
           Matteo&rsquo;s
           <br />
-          <em className="italic">Posting Hub</em>
+          Posting Hub
         </h1>
         <p className="mt-4 text-muted">Post once, publish everywhere.</p>
         <label className="mt-10 block">

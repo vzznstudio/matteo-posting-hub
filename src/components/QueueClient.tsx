@@ -112,7 +112,7 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
       <h2 className="mb-3 text-[13px] font-semibold text-muted">Up next <span className="tabular text-faint">· {sortedUpcoming.length}</span></h2>
       {sortedUpcoming.length === 0 ? (
         <div className="rounded-[24px] border border-line px-6 py-14 text-center">
-          <p className="font-display text-[26px] italic">Nothing queued</p>
+          <p className="font-display text-[20px] ">Nothing queued</p>
           <p className="mt-1 text-muted">Scheduled posts line up here.</p>
         </div>
       ) : (
@@ -238,7 +238,7 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
         transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <span className="font-display text-[24px] italic">{post.format === "reel" ? "Reel" : "Carousel"}{post.groupName ? ` · ${post.groupName}` : ""}</span>
+          <span className="font-display text-[18px] ">{post.format === "reel" ? "Reel" : "Carousel"}{post.groupName ? ` · ${post.groupName}` : ""}</span>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-elev"><X className="size-5" /></button>
         </div>
         <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">

@@ -116,7 +116,7 @@ export function GalleryClient({ library, bin, autoTrashDays, purgeDays }: { libr
 
       {list.length === 0 ? (
         <div className="rounded-[24px] border border-line px-6 py-16 text-center">
-          <p className="font-display text-[26px] italic">{tab === "bin" ? "The bin is empty" : "No files yet"}</p>
+          <p className="font-display text-[20px] ">{tab === "bin" ? "The bin is empty" : "No files yet"}</p>
           <p className="mt-1 text-muted">{tab === "bin" ? "Deleted files wait here before they're gone for good." : "Drop photos and videos anywhere on this page."}</p>
         </div>
       ) : (

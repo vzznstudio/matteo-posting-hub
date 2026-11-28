@@ -74,7 +74,7 @@ export function SettingsClient({ settings, stats }: { settings: S; stats: { acco
           {Object.entries(stats).map(([k, v]) => (
             <div key={k} className="bg-surface px-4 py-3">
               <dt className="text-[12px] text-muted capitalize">{k}</dt>
-              <dd className="tabular mt-0.5 font-display text-[26px]">{v}</dd>
+              <dd className="tabular mt-0.5 font-display text-[20px]">{v}</dd>
             </div>
           ))}
         </dl>
@@ -90,7 +90,7 @@ export function SettingsClient({ settings, stats }: { settings: S; stats: { acco
 function Block({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="mb-10">
-      <h2 className="mb-3 font-display text-[22px] italic">{title}</h2>
+      <h2 className="mb-3 font-display text-[17px] ">{title}</h2>
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">{children}</div>
       {note && <p className="mt-2 text-[12.5px] text-faint">{note}</p>}
     </section>

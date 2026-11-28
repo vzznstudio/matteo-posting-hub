@@ -1,27 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
-const editorial = localFont({
-  variable: "--font-editorial",
-  display: "swap",
-  src: [
-    { path: "./fonts/EditorialToday-Regular.ttf", weight: "400", style: "normal" },
-    { path: "./fonts/EditorialToday-Italic.ttf", weight: "400", style: "italic" },
-    { path: "./fonts/EditorialToday-SemiBold.ttf", weight: "600", style: "normal" },
-  ],
-});
-
-const xenon = localFont({
-  variable: "--font-xenon",
-  display: "swap",
-  src: [
-    { path: "./fonts/XenonNue-Regular.woff2", weight: "400" },
-    { path: "./fonts/XenonNue-Medium.woff2", weight: "500" },
-    { path: "./fonts/XenonNue-SemiBold.woff2", weight: "600" },
-    { path: "./fonts/XenonNue-Bold.woff2", weight: "700" },
-  ],
-});
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Matteo's Posting Hub",
@@ -37,7 +18,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${editorial.variable} ${xenon.variable}`}>
+    <html lang="en" className={inter.variable}>
       <body className="min-h-dvh">{children}</body>
     </html>
   );

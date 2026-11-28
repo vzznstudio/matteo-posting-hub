@@ -31,10 +31,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {/* Desktop rail */}
           <aside className="hidden md:flex sticky top-0 h-dvh w-[244px] shrink-0 flex-col border-r border-line px-3 pt-8 pb-5 xl:w-[272px]">
             <Link href="/" className="mb-10 block px-3">
-              <span className="font-display text-[26px] leading-[1.05] tracking-[-0.01em]">
+              <span className="font-display text-[20px] leading-[1.05] tracking-[-0.01em]">
                 Matteo&rsquo;s
                 <br />
-                <em className="italic">Posting Hub</em>
+                Posting Hub
               </span>
             </Link>
             <nav className="flex flex-1 flex-col gap-1">
@@ -72,8 +72,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
           {/* Mobile top bar */}
           <header className="sticky top-0 z-30 flex h-14 items-center border-b border-line bg-bg/90 px-4 backdrop-blur-md md:hidden">
-            <span className="font-display text-[21px] tracking-[-0.01em]">
-              Matteo&rsquo;s <em className="italic">Posting Hub</em>
+            <span className="font-display text-[17px] tracking-[-0.01em]">
+              Matteo&rsquo;s Posting Hub
             </span>
           </header>
 
