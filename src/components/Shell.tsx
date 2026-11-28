@@ -29,9 +29,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <ToastProvider>
         <div className="md:flex">
           {/* Desktop rail */}
-          <aside className="hidden md:flex sticky top-0 h-dvh w-[244px] shrink-0 flex-col border-r border-line px-3 pt-8 pb-5 xl:w-[272px]">
-            <Link href="/" className="mb-10 block px-3">
-              <span className="font-display text-[20px] leading-[1.05] tracking-[-0.01em]">
+          <aside className="hidden md:flex sticky top-0 h-dvh w-[76px] shrink-0 flex-col border-r border-line px-3 pt-8 pb-5 lg:w-[244px] xl:w-[272px]">
+            <Link href="/" aria-label="Matteo's Posting Hub" className="mb-10 block px-3">
+              <span className="font-display text-[20px] lg:hidden">M</span>
+              <span className="hidden font-display text-[20px] leading-[1.05] tracking-[-0.01em] lg:inline">
                 Matteo&rsquo;s
                 <br />
                 Posting Hub
@@ -42,7 +43,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={href}
                   href={href}
-                  className={`group relative flex items-center gap-4 rounded-xl px-3 py-3 text-[15px] transition-colors hover:bg-elev ${
+                  title={label}
+                  className={`group relative flex min-h-12 items-center gap-4 rounded-xl px-3 py-3 text-[15px] transition-colors hover:bg-elev ${
                     active(href) ? "font-semibold text-ink" : "text-ink/85"
                   }`}
                 >
@@ -57,16 +59,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     className="relative size-[22px] transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover:scale-110"
                     strokeWidth={active(href) ? 2.4 : 1.8}
                   />
-                  <span className="relative">{label}</span>
+                  <span className="relative hidden lg:inline">{label}</span>
                 </Link>
               ))}
             </nav>
             <button
               onClick={signOut}
-              className="flex items-center gap-4 rounded-xl px-3 py-3 text-[15px] text-muted transition-colors hover:bg-elev hover:text-ink"
+              title="Sign out"
+              className="flex min-h-12 items-center gap-4 rounded-xl px-3 py-3 text-[15px] text-muted transition-colors hover:bg-elev hover:text-ink"
             >
               <LogOut className="size-[22px]" strokeWidth={1.8} />
-              Sign out
+              <span className="hidden lg:inline">Sign out</span>
             </button>
           </aside>
 

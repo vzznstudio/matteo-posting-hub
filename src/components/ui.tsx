@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import type { AccountDTO } from "@/lib/types";
@@ -184,6 +184,20 @@ export function Avatar({ account, size = 56, ring = true, badge = true }: { acco
 }
 
 /** Close drawers and dialogs with Escape. */
+/** True only for mouse/trackpad devices; iPad and phones get false, so hover/drag UI stays off there. */
+const FINE = "(hover: hover) and (pointer: fine)";
+export function useFinePointer() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(FINE);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => matchMedia(FINE).matches,
+    () => false,
+  );
+}
+
 export function useEscape(onClose: () => void) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
