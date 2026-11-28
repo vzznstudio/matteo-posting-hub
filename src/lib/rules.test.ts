@@ -14,10 +14,10 @@ test("carousel rules per platform", () => {
   assert.equal(supports("youtube", "carousel", ["image/png", "image/png"]).ok, false);
   assert.equal(supports("instagram", "carousel", ["image/png"]).ok, false);
 });
-test("music only on instagram carousels", () => {
-  assert.equal(musicApplies("instagram", "carousel"), true);
-  assert.equal(musicApplies("instagram", "reel"), false);
-  assert.equal(musicApplies("tiktok", "carousel"), false);
+test("music only on instagram reels", () => {
+  assert.equal(musicApplies("instagram", "reel"), true);
+  assert.equal(musicApplies("instagram", "carousel"), false);
+  assert.equal(musicApplies("tiktok", "reel"), false);
 });
 test("reorder keeps slots, permutes posts", () => {
   const r = reassignSlots([{ id: "b", at: 200 }, { id: "a", at: 100 }]);

@@ -4,22 +4,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, Clapperboard, GalleryHorizontalEnd, ImagePlus, Images, Music2, Search, Send, Upload, X } from "lucide-react";
+import { ArrowUpDown, Check, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Search, Send, Upload, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
-import { api, Avatar, Button, PageHeader, Toggle, toLocalInput, useToast } from "./ui";
+import { api, Avatar, Button, PageHeader, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 import { ACCEPT, uploadFile } from "./upload";
 
 type Uploading = { key: string; name: string; pct: number };
 
+// Unsent work survives reloads on this device.
+const STORE = "hub:compose:v1";
+
 export function Composer({ groups, folders, library, defaultTime }: { groups: GroupDTO[]; folders: FolderDTO[]; library: MediaDTO[]; defaultTime: string }) {
   const router = useRouter();
   const toast = useToast();
-  const [groupId, setGroupId] = useState(groups.find((g) => g.accounts.length)?.id ?? "");
+  const visibleGroups = groups.filter((g) => !g.hidden);
+  const firstGroup = () => visibleGroups.find((g) => g.accounts.length)?.id ?? "";
+  const [groupId, setGroupId] = useState(firstGroup);
   const [format, setFormat] = useState<Format | null>(null);
   const [media, setMedia] = useState<MediaDTO[]>([]);
   const [uploading, setUploading] = useState<Uploading[]>([]);
@@ -27,12 +32,16 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const [title, setTitle] = useState("");
   const [music, setMusic] = useState<Track | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [when, setWhen] = useState(() => {
+  const defaultWhen = () => {
     const d = new Date(Date.now() + 864e5);
     const [h, m] = defaultTime.split(":").map(Number);
     d.setHours(h || 18, m || 0, 0, 0);
     return toLocalInput(d);
-  });
+  };
+  const [when, setWhen] = useState(defaultWhen);
+  const [uploaded, setUploaded] = useState<MediaDTO[]>([]);
+  const [restored, setRestored] = useState(false);
+  const [arranging, setArranging] = useState(false);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
@@ -43,7 +52,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const previewAccount = group?.accounts.find((a) => a.platform === "instagram") ?? group?.accounts[0] ?? null;
   const igAccount = group?.accounts.find((a) => a.platform === "instagram" && a.provider === "postiz");
   const hasYouTube = group?.accounts.some((a) => a.platform === "youtube");
-  const showMusic = format === "carousel" && !!igAccount;
+  const showMusic = format === "reel" && !!igAccount;
   const maxItems = format === "reel" ? 1 : CAROUSEL_MAX;
 
   const targetFits = useMemo(
@@ -59,8 +68,52 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
       setMedia(firstVideo ? [firstVideo] : []);
       toast("A reel holds one video, so extra items were removed");
     }
-    if (format !== "carousel") setMusic(null);
+    if (format !== "reel") setMusic(null);
   }, [format]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Restore after the format effect above, so restored music is not wiped on mount.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (saved) {
+        const alive = new Set(library.map((m) => m.id));
+        if (visibleGroups.some((g) => g.id === saved.groupId)) setGroupId(saved.groupId);
+        setFormat(saved.format ?? null);
+        setMedia((saved.media ?? []).filter((m: MediaDTO) => alive.has(m.id)));
+        setCaption(saved.caption ?? "");
+        setTitle(saved.title ?? "");
+        setMusic(saved.music ?? null);
+        setExcluded(new Set(saved.excluded ?? []));
+        if (saved.when) setWhen(saved.when);
+      }
+    } catch {
+      localStorage.removeItem(STORE);
+    }
+    setRestored(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!restored) return;
+    localStorage.setItem(STORE, JSON.stringify({ groupId, format, media, caption, title, music, excluded: [...excluded], when }));
+  }, [restored, groupId, format, media, caption, title, music, excluded, when]);
+
+  // A group hidden via Arrange can't stay selected.
+  useEffect(() => {
+    if (restored && !visibleGroups.some((g) => g.id === groupId)) setGroupId(firstGroup());
+  }, [groups, restored]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function clearAll() {
+    localStorage.removeItem(STORE);
+    setGroupId(firstGroup());
+    setFormat(null);
+    setMedia([]);
+    setCaption("");
+    setTitle("");
+    setMusic(null);
+    setExcluded(new Set());
+    setWhen(defaultWhen());
+    toast("Cleared");
+  }
 
   function addMedia(items: MediaDTO[]) {
     setMedia((cur) => {
@@ -80,6 +133,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
       try {
         const m = await uploadFile(file, (pct) => setUploading((u) => u.map((x) => (x.key === key ? { ...x, pct } : x))));
         addMedia([m]);
+        setUploaded((u) => [m, ...u]);
       } catch (e) {
         toast(`${file.name}: ${(e as Error).message}`, "error");
       } finally {
@@ -117,6 +171,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
           excludedAccountIds: [...excluded],
         },
       });
+      localStorage.removeItem(STORE);
       toast(mode === "now" ? `Publishing to ${liveTargets.length} channels` : mode === "draft" ? "Saved as draft" : `Scheduled on ${liveTargets.length} channels`);
       router.push("/queue");
       router.refresh();
@@ -142,7 +197,15 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
 
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
-      <PageHeader title="Create" sub="One post, every channel in the group." />
+      <PageHeader
+        title="Create"
+        sub="One post, every channel in the group. Your work is saved on this device until you post it."
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => confirm("Clear the group, media, caption and settings?") && clearAll()}>
+            <RotateCcw className="size-3.5" /> Clear all
+          </Button>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 rounded-xl bg-elev p-1 lg:hidden" role="tablist">
         {(["edit", "preview"] as const).map((t) => (
@@ -161,10 +224,17 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-16">
         <div className={`space-y-10 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
           {/* Group */}
-          <Section title="Send to">
+          <Section
+            title="Send to"
+            aside={
+              <button onClick={() => setArranging(true)} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-elev hover:text-ink">
+                <ArrowUpDown className="size-3.5" /> Arrange
+              </button>
+            }
+          >
             {[
-              ...folders.map((f) => ({ key: f.id, label: f.name, list: groups.filter((g) => g.folderId === f.id) })),
-              { key: "none", label: folders.length ? "Ungrouped" : "", list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
+              ...folders.map((f) => ({ key: f.id, label: f.name, list: visibleGroups.filter((g) => g.folderId === f.id) })),
+              { key: "none", label: folders.length ? "Ungrouped" : "", list: visibleGroups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
             ].filter((b) => b.list.length).map((b) => (
             <div key={b.key} className="mb-4 last:mb-0">
             {b.label && <div className="mb-2 text-[12px] font-semibold text-faint">{b.label}</div>}
@@ -366,10 +436,12 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         </aside>
       </div>
 
+      <AnimatePresence>{arranging && <GroupArranger groups={groups} folders={folders} onClose={() => setArranging(false)} />}</AnimatePresence>
+
       <AnimatePresence>
         {picker && (
           <GalleryPicker
-            library={library}
+            library={[...uploaded, ...library.filter((m) => !uploaded.some((u) => u.id === m.id))]}
             selected={media.map((m) => m.id)}
             filter={format === "reel" ? "video" : null}
             onClose={() => setPicker(false)}
@@ -549,5 +621,116 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
         </div>
       </motion.div>
     </>
+  );
+}
+
+/** Drag to set group order, eye to hide a group from the Create page. Works with touch via the grip handle. */
+function GroupArranger({ groups, folders, onClose }: { groups: GroupDTO[]; folders: FolderDTO[]; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [order, setOrder] = useState(groups);
+  const [hidden, setHidden] = useState<Set<string>>(new Set(groups.filter((g) => g.hidden).map((g) => g.id)));
+  const [saving, setSaving] = useState(false);
+  useEscape(onClose);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const folderName = (id: string | null) => folders.find((f) => f.id === id)?.name;
+
+  function onDragEnd(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return;
+    setOrder((o) => arrayMove(o, o.findIndex((g) => g.id === e.active.id), o.findIndex((g) => g.id === e.over!.id)));
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api("/api/groups/order", { method: "POST", json: { ids: order.map((g) => g.id), hidden: [...hidden] } });
+      toast("Groups arranged");
+      router.refresh();
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <motion.div className="fixed inset-0 z-40 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        role="dialog"
+        aria-label="Arrange groups"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-[28px] border border-line bg-surface md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-[28px]"
+        initial={{ opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 40 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <div>
+            <div className="text-[17px] font-semibold">Arrange groups</div>
+            <div className="text-[12.5px] text-muted">Drag to reorder. Hidden groups don&rsquo;t show on Create.</div>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full hover:bg-elev">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-3">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={order.map((g) => g.id)} strategy={verticalListSortingStrategy}>
+              <ul className="space-y-1.5">
+                {order.map((g) => (
+                  <ArrangeRow
+                    key={g.id}
+                    group={g}
+                    folder={folderName(g.folderId)}
+                    hidden={hidden.has(g.id)}
+                    onToggle={() => setHidden((h) => { const n = new Set(h); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })}
+                  />
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line px-5 py-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={save} loading={saving}>Save</Button>
+        </div>
+      </motion.div>
+    </>
+  );
+}
+
+function ArrangeRow({ group, folder, hidden, onToggle }: { group: GroupDTO; folder?: string; hidden: boolean; onToggle: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: group.id });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`flex items-center gap-2 rounded-2xl border bg-elev py-1.5 pr-1.5 pl-1 ${isDragging ? "relative z-10 border-line-strong shadow-[0_16px_32px_-8px_rgba(0,0,0,0.9)]" : "border-transparent"}`}
+    >
+      <button {...attributes} {...listeners} aria-label={`Drag ${group.name}`} className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-faint active:cursor-grabbing">
+        <GripVertical className="size-5" />
+      </button>
+      <span className={`flex ${hidden ? "opacity-35" : ""}`}>
+        {group.accounts.slice(0, 4).map((a, i) => (
+          <span key={a.id} className={i ? "-ml-2" : ""} style={{ zIndex: 4 - i }}>
+            <Avatar account={a} size={28} badge={false} />
+          </span>
+        ))}
+      </span>
+      <span className={`min-w-0 flex-1 ${hidden ? "text-faint" : ""}`}>
+        <span className="block truncate font-medium">{group.name}</span>
+        {folder && <span className="block truncate text-[12px] text-faint">{folder}</span>}
+      </span>
+      <button
+        onClick={onToggle}
+        aria-pressed={!hidden}
+        aria-label={hidden ? `Show ${group.name} on Create` : `Hide ${group.name} from Create`}
+        className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-elev2 hover:text-ink"
+      >
+        {hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+      </button>
+    </li>
   );
 }

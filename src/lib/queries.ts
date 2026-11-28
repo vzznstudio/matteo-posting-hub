@@ -32,7 +32,7 @@ export async function getGroups(): Promise<GroupDTO[]> {
     orderBy: { position: "asc" },
     include: { accounts: { include: { account: true }, orderBy: { position: "asc" } } },
   });
-  return groups.map((g) => ({ id: g.id, name: g.name, folderId: g.folderId, accounts: g.accounts.map((ga) => toAccount(ga.account)) }));
+  return groups.map((g) => ({ id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, accounts: g.accounts.map((ga) => toAccount(ga.account)) }));
 }
 
 export async function getMedia(trashed: boolean) {

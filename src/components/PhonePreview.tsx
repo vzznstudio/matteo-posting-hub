@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Bookmark, Camera, ChevronLeft, ChevronRight, Clapperboard, Heart, Home, ImageOff, MessageCircle,
-  MoreHorizontal, Music2, PlusSquare, Search, Send,
+  MoreHorizontal, Music2, PlusSquare, Search, Send, Volume2, VolumeX,
 } from "lucide-react";
 import type { AccountDTO, MediaDTO, Track } from "@/lib/types";
 
@@ -18,15 +18,17 @@ type Props = {
 
 /** Instagram-style preview inside a phone at a real ~9:19.5 screen ratio. */
 export function PhonePreview({ format, media, account, caption, music }: Props) {
+  const [muted, setMuted] = useState(true);
+  const toggle = () => setMuted((m) => !m);
   return (
     <div className="mx-auto w-full max-w-[320px]">
       <div className="relative rounded-[50px] bg-[#1b1b1b] p-[9px] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9),inset_0_0_0_1px_#2e2e2e]">
         <div className="relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[42px] bg-black">
           <StatusBar />
           {format === "reel" ? (
-            <ReelScreen media={media[0]} account={account} caption={caption} music={music} />
+            <ReelScreen media={media[0]} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
           ) : (
-            <FeedScreen media={media} account={account} caption={caption} music={music} />
+            <FeedScreen media={media} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
           )}
           <BottomNav active={format === "reel" ? "reels" : "home"} />
         </div>
@@ -54,7 +56,7 @@ function StatusBar() {
   );
 }
 
-function MediaView({ m, cover = true }: { m?: MediaDTO; cover?: boolean }) {
+function MediaView({ m, cover = true, muted = true }: { m?: MediaDTO; cover?: boolean; muted?: boolean }) {
   if (!m) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 bg-[#0e0e0e] text-[11px] text-faint">
@@ -65,7 +67,7 @@ function MediaView({ m, cover = true }: { m?: MediaDTO; cover?: boolean }) {
   }
   const cls = `size-full ${cover ? "object-cover" : "object-contain"}`;
   return m.mime.startsWith("video/") ? (
-    <video key={m.id} src={m.url} className={cls} autoPlay muted loop playsInline />
+    <video key={m.id} src={m.url} className={cls} autoPlay muted={muted} loop playsInline />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={m.url} alt="" className={cls} />
@@ -89,51 +91,65 @@ function MiniAvatar({ account, size = 28 }: { account?: AccountDTO | null; size?
   );
 }
 
-function ReelScreen({ media, account, caption, music }: Omit<Props, "format" | "media"> & { media?: MediaDTO }) {
+function ReelScreen({ media, account, caption, music, muted, onToggleSound }: Omit<Props, "format" | "media"> & { media?: MediaDTO; muted: boolean; onToggleSound: () => void }) {
+  const isVideo = media?.mime.startsWith("video/");
   return (
-    <div className="relative -mt-[38px] flex flex-1 flex-col">
-      {/* 9:16 reel area under the status bar */}
-      <div className="relative aspect-[9/16] w-full overflow-hidden bg-[#0e0e0e]">
-        <MediaView m={media} />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.35)_0%,transparent_18%,transparent_60%,rgba(0,0,0,0.65)_100%)]" />
-        <div className="absolute top-[44px] right-4 left-4 flex items-center justify-between text-white">
-          <span className="text-[17px] font-bold tracking-tight">Reels</span>
-          <Camera className="size-5" />
-        </div>
-        <div className="absolute right-3 bottom-4 flex flex-col items-center gap-4 text-white">
-          {[Heart, MessageCircle, Send].map((I, i) => (
-            <span key={i} className="flex flex-col items-center gap-0.5 text-[10px]">
-              <I className="size-[22px]" strokeWidth={1.8} />
-              {["1.2K", "84", "31"][i]}
-            </span>
-          ))}
-          <MoreHorizontal className="size-5" />
-          <span className="size-6 overflow-hidden rounded-md border-2 border-white bg-[#333]">
-            {account?.avatar && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={account.avatar} alt="" className="size-full object-cover" />
-            )}
+    // Fills the screen from the top edge (status bar floats over it) down to the nav bar, like Instagram.
+    <div className="relative -mt-[38px] flex-1 overflow-hidden bg-black">
+      <button type="button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={onToggleSound} disabled={!isVideo} className="absolute inset-0 flex items-center justify-center">
+        <MediaView m={media} cover={false} muted={muted} />
+      </button>
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.4)_0%,transparent_16%,transparent_62%,rgba(0,0,0,0.7)_100%)]" />
+      <div className="pointer-events-none absolute top-[44px] right-4 left-4 flex items-center justify-between text-white">
+        <span className="text-[17px] font-bold tracking-tight">Reels</span>
+        <Camera className="size-5" />
+      </div>
+      {isVideo && <SoundButton muted={muted} onClick={onToggleSound} className="top-[78px] right-3" />}
+      <div className="pointer-events-none absolute right-3 bottom-4 flex flex-col items-center gap-4 text-white">
+        {[Heart, MessageCircle, Send].map((I, i) => (
+          <span key={i} className="flex flex-col items-center gap-0.5 text-[10px]">
+            <I className="size-[22px]" strokeWidth={1.8} />
+            {["1.2K", "84", "31"][i]}
           </span>
+        ))}
+        <MoreHorizontal className="size-5" />
+        <span className="size-6 overflow-hidden rounded-md border-2 border-white bg-[#333]">
+          {account?.avatar && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={account.avatar} alt="" className="size-full object-cover" />
+          )}
+        </span>
+      </div>
+      <div className="pointer-events-none absolute right-14 bottom-4 left-3 text-white">
+        <div className="flex items-center gap-2 text-[12px] font-semibold">
+          <MiniAvatar account={account} size={26} />
+          <Handle account={account} />
+          <span className="rounded-md border border-white/70 px-2 py-[1px] text-[11px]">Follow</span>
         </div>
-        <div className="absolute right-14 bottom-4 left-3 text-white">
-          <div className="flex items-center gap-2 text-[12px] font-semibold">
-            <MiniAvatar account={account} size={26} />
-            <Handle account={account} />
-            <span className="rounded-md border border-white/70 px-2 py-[1px] text-[11px]">Follow</span>
-          </div>
-          {caption && <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug whitespace-pre-line text-white/95">{caption}</p>}
-          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-white/90">
-            <Music2 className="size-3" />
-            <span className="truncate">{music ? `${music.artist} · ${music.title}` : "Original audio"}</span>
-          </div>
+        {caption && <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug whitespace-pre-line text-white/95">{caption}</p>}
+        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-white/90">
+          <Music2 className="size-3" />
+          <span className="truncate">{music ? `${music.artist} · ${music.title}` : "Original audio"}</span>
         </div>
       </div>
-      <div className="flex-1 bg-black" />
     </div>
   );
 }
 
-function FeedScreen({ media, account, caption, music }: Omit<Props, "format">) {
+function SoundButton({ muted, onClick, className }: { muted: boolean; onClick: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={muted ? "Turn sound on" : "Turn sound off"}
+      className={`absolute z-10 flex size-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm ${className}`}
+    >
+      {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+    </button>
+  );
+}
+
+function FeedScreen({ media, account, caption, music, muted, onToggleSound }: Omit<Props, "format"> & { muted: boolean; onToggleSound: () => void }) {
   const [[index, dir], setIndex] = useState<[number, number]>([0, 0]);
   const count = Math.max(media.length, 1);
   useEffect(() => {
@@ -172,9 +188,10 @@ function FeedScreen({ media, account, caption, music }: Omit<Props, "format">) {
             exit={{ x: dir >= 0 ? "-100%" : "100%" }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
           >
-            <MediaView m={media[index]} />
+            <MediaView m={media[index]} muted={muted} />
           </motion.div>
         </AnimatePresence>
+        {media[index]?.mime.startsWith("video/") && <SoundButton muted={muted} onClick={onToggleSound} className="bottom-2.5 right-2.5" />}
         {count > 1 && (
           <>
             <span className="tabular absolute top-2.5 right-2.5 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium">

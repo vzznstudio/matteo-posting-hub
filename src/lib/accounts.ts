@@ -1,3 +1,4 @@
+import { PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postiz } from "./postiz";
 import { postforme } from "./postforme";
@@ -49,6 +50,26 @@ export async function syncAccounts() {
     }
   } catch (e) {
     errors.push((e as Error).message);
+  }
+
+  // Postiz's API gives no Facebook page link, but its DB stores the page id. Optional, read-only.
+  if (process.env.POSTIZ_DATABASE_URL) {
+    const pz = new PrismaClient({ datasourceUrl: process.env.POSTIZ_DATABASE_URL });
+    try {
+      const rows = await pz.$queryRaw<{ id: string; internalId: string }[]>`
+        SELECT id, "internalId" FROM "Integration"
+        WHERE "providerIdentifier" = 'facebook' AND "deletedAt" IS NULL AND "internalId" IS NOT NULL`;
+      for (const r of rows) {
+        await db.account.updateMany({
+          where: { externalId: r.id, profileUrl: null },
+          data: { profileUrl: `https://www.facebook.com/${encodeURIComponent(r.internalId)}` },
+        });
+      }
+    } catch (e) {
+      errors.push(`Facebook page links: ${(e as Error).message.split("\n")[0]}`);
+    } finally {
+      await pz.$disconnect();
+    }
   }
 
   // Only mark missing when both providers answered, so an outage never hides accounts.

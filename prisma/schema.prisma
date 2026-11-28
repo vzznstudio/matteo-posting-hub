@@ -38,6 +38,7 @@ model Group {
   position  Int            @default(0)
   folderId  String?
   folder    Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  hidden    Boolean        @default(false) // hidden from the Create page
   createdAt DateTime       @default(now())
   accounts  GroupAccount[]
   posts     Post[]

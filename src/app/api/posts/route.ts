@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       format: b.format,
       caption: String(b.caption ?? "").slice(0, 5000),
       title: String(b.title ?? "").slice(0, 100),
-      music: b.format === "carousel" && b.music ? b.music : undefined,
+      music: b.format === "reel" && b.music ? b.music : undefined,
       scheduledAt,
       enabled: b.mode !== "draft",
       media: { create: mediaIds.map((mediaId, position) => ({ mediaId, position })) },

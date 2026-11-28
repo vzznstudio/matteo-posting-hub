@@ -10,7 +10,7 @@ import { ACCEPT, uploadFile } from "./upload";
 
 const DAY = 864e5;
 
-export function GalleryClient({ library, bin, autoTrashDays, purgeDays }: { library: MediaDTO[]; bin: MediaDTO[]; autoTrashDays: number; purgeDays: number }) {
+export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purgeDays }: { library: MediaDTO[]; bin: MediaDTO[]; autoTrashDays: number; purgeDays: number }) {
   const router = useRouter();
   const toast = useToast();
   const [tab, setTab] = useState<"library" | "bin">("library");
@@ -21,6 +21,9 @@ export function GalleryClient({ library, bin, autoTrashDays, purgeDays }: { libr
   const [uploads, setUploads] = useState<{ key: string; name: string; pct: number }[]>([]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setSelected([]), [tab, kind]);
+  // Fresh uploads show instantly; the server list takes over once refresh brings them in.
+  const [fresh, setFresh] = useState<MediaDTO[]>([]);
+  const library = [...fresh.filter((f) => !serverLibrary.some((m) => m.id === f.id) && !bin.some((m) => m.id === f.id)), ...serverLibrary];
 
   const list = (tab === "library" ? library : bin).filter((m) => kind === "all" || m.mime.startsWith(kind));
   const totalSize = library.reduce((s, m) => s + m.size, 0);
@@ -57,7 +60,9 @@ export function GalleryClient({ library, bin, autoTrashDays, purgeDays }: { libr
       const key = `${file.name}-${Math.random()}`;
       setUploads((u) => [...u, { key, name: file.name, pct: 0 }]);
       try {
-        await uploadFile(file, (pct) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, pct } : x))));
+        const m = await uploadFile(file, (pct) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, pct } : x))));
+        setFresh((f) => [m, ...f]);
+        if (tab !== "library") setTab("library");
       } catch (e) {
         toast(`${file.name}: ${(e as Error).message}`, "error");
       } finally {

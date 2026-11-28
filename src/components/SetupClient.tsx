@@ -59,7 +59,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
       const g = await api<{ id: string; name: string }>("/api/groups", { method: "POST", json: { name: newName } });
       setNewName("");
       router.refresh();
-      setEditing({ id: g.id, name: g.name, folderId: null, accounts: [] });
+      setEditing({ id: g.id, name: g.name, folderId: null, hidden: false, accounts: [] });
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {

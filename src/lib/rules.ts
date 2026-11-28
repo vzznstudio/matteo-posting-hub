@@ -19,8 +19,8 @@ export function supports(platform: string, format: Format, mimes: string[]): Sup
   return { ok: true };
 }
 
-/** Music is attached to Instagram carousels only. */
-export const musicApplies = (platform: string, format: Format) => platform === "instagram" && format === "carousel";
+/** Music is attached to Instagram reels only (Postiz audio is a Reel feature). */
+export const musicApplies = (platform: string, format: Format) => platform === "instagram" && format === "reel";
 
 /** Re-assign existing time slots to posts in their new order (queue drag & drop). */
 export function reassignSlots(ordered: { id: string; at: number }[]) {
