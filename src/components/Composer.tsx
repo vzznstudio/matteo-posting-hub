@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpDown, Check, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Search, Send, Upload, X } from "lucide-react";
+import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Search, Send, Upload, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
@@ -42,6 +42,8 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const [uploaded, setUploaded] = useState<MediaDTO[]>([]);
   const [restored, setRestored] = useState(false);
   const [arranging, setArranging] = useState(false);
+  // Lock freezes group + post type so a stray tap can't change them.
+  const [locked, setLocked] = useState(false);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
@@ -84,6 +86,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         setTitle(saved.title ?? "");
         setMusic(saved.music ?? null);
         setExcluded(new Set(saved.excluded ?? []));
+        setLocked(!!saved.locked);
         if (saved.when) setWhen(saved.when);
       }
     } catch {
@@ -94,8 +97,8 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
 
   useEffect(() => {
     if (!restored) return;
-    localStorage.setItem(STORE, JSON.stringify({ groupId, format, media, caption, title, music, excluded: [...excluded], when }));
-  }, [restored, groupId, format, media, caption, title, music, excluded, when]);
+    localStorage.setItem(STORE, JSON.stringify({ groupId, format, media, caption, title, music, excluded: [...excluded], when, locked }));
+  }, [restored, groupId, format, media, caption, title, music, excluded, when, locked]);
 
   // A group hidden via Arrange can't stay selected.
   useEffect(() => {
@@ -112,6 +115,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
     setMusic(null);
     setExcluded(new Set());
     setWhen(defaultWhen());
+    setLocked(false);
     toast("Cleared");
   }
 
@@ -227,38 +231,52 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
           <Section
             title="Send to"
             aside={
-              <button onClick={() => setArranging(true)} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-elev hover:text-ink">
-                <ArrowUpDown className="size-3.5" /> Arrange
-              </button>
+              <span className="flex items-center gap-1">
+                {!locked && (
+                  <button onClick={() => setArranging(true)} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-elev hover:text-ink">
+                    <ArrowUpDown className="size-3.5" /> Arrange
+                  </button>
+                )}
+                <button
+                  onClick={() => setLocked((l) => !l)}
+                  aria-pressed={locked}
+                  className={`flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${
+                    locked ? "bg-accent/15 text-accent" : "text-muted hover:bg-elev hover:text-ink"
+                  }`}
+                >
+                  {locked ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />} {locked ? "Locked" : "Lock"}
+                </button>
+              </span>
             }
           >
-            {[
+            {(locked ? [{ key: "locked", label: "", list: visibleGroups.filter((g) => g.id === groupId) }] : [
               ...folders.map((f) => ({ key: f.id, label: f.name, list: visibleGroups.filter((g) => g.folderId === f.id) })),
               { key: "none", label: folders.length ? "Ungrouped" : "", list: visibleGroups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
-            ].filter((b) => b.list.length).map((b) => (
-            <div key={b.key} className="mb-4 last:mb-0">
-            {b.label && <div className="mb-2 text-[12px] font-semibold text-faint">{b.label}</div>}
-            <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
+            ]).filter((b) => b.list.length).map((b) => (
+            <div key={b.key} className="mb-3 last:mb-0">
+            {b.label && <div className="mb-1.5 text-[11.5px] font-semibold text-faint">{b.label}</div>}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {b.list.map((g) => {
                 const on = g.id === groupId;
                 return (
                   <button
                     key={g.id}
-                    onClick={() => { setGroupId(g.id); setExcluded(new Set()); }}
+                    onClick={() => { if (!locked) { setGroupId(g.id); setExcluded(new Set()); } }}
                     disabled={!g.accounts.length}
-                    className={`flex shrink-0 items-center gap-3 rounded-2xl border px-3 py-2.5 pr-4 transition-[border-color,background] duration-200 disabled:opacity-40 ${
+                    aria-pressed={on}
+                    className={`flex min-h-11 min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,background] duration-200 disabled:opacity-40 sm:pr-3 ${
                       on ? "border-ink bg-elev" : "border-line hover:border-line-strong"
                     }`}
                   >
-                    <span className="flex">
-                      {g.accounts.slice(0, 4).map((a, i) => (
-                        <span key={a.id} className={i ? "-ml-2.5" : ""} style={{ zIndex: 4 - i }}>
-                          <Avatar account={a} size={30} badge={false} />
+                    <span className="flex shrink-0">
+                      {g.accounts.slice(0, 3).map((a, i) => (
+                        <span key={a.id} className={i ? "-ml-2" : ""} style={{ zIndex: 3 - i }}>
+                          <Avatar account={a} size={22} ring={false} badge={false} />
                         </span>
                       ))}
                     </span>
-                    <span className="font-display text-[15px] ">{g.name}</span>
-                    {on && <Check className="size-4 text-accent" />}
+                    <span className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold">{g.name}</span>
+                    {on && (locked ? <Lock className="size-3.5 shrink-0 text-accent" /> : <Check className="size-4 shrink-0 text-accent" />)}
                   </button>
                 );
               })}
@@ -278,9 +296,10 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                 return (
                   <button
                     key={id}
-                    onClick={() => setFormat(id)}
+                    onClick={() => !locked && setFormat(id)}
                     aria-pressed={on}
-                    className={`relative flex flex-col items-start gap-6 overflow-hidden rounded-2xl border p-5 text-left transition-[border-color,background] duration-300 ${
+                    disabled={locked && !on}
+                    className={`relative flex flex-col items-start gap-6 overflow-hidden rounded-2xl border p-5 text-left transition-[border-color,background,opacity] duration-300 disabled:opacity-35 ${
                       on ? "border-ink bg-elev" : "border-line hover:border-line-strong hover:bg-surface"
                     }`}
                   >
