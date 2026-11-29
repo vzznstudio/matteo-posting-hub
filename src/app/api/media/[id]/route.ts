@@ -4,7 +4,7 @@ import { purgeMedia } from "@/lib/cleanup";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { filePath } from "@/lib/storage";
-import { editVideo, probe } from "@/lib/video";
+import { cleanSegments, editVideo, probe } from "@/lib/video";
 import { toMedia } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -32,7 +32,8 @@ export async function DELETE(_: Request, { params }: Ctx) {
 }
 
 // Trim / change original sound of a video. Writes a NEW media item (the old one may already be
-// cached at Postiz), so posts using the original are untouched. Body: { start, end, volume (0-200 %) }
+// cached at Postiz), so posts using the original are untouched.
+// Body: { segments: [{start,end}] in play order (or legacy start/end), volume (0-200 %) }
 export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const m = await db.media.findUnique({ where: { id } });
@@ -41,15 +42,16 @@ export async function POST(req: Request, { params }: Ctx) {
   const src = filePath(m.fileName);
   const info = await probe(src).catch(() => null);
   if (!info?.duration) return NextResponse.json({ error: "Could not read this video" }, { status: 422 });
-  const start = Math.max(0, Number(b.start) || 0);
-  const end = Math.min(info.duration, Number(b.end) || info.duration);
+  const segments = cleanSegments(b.segments ?? [{ start: b.start ?? 0, end: b.end ?? info.duration }], info.duration);
   const gain = Math.min(2, Math.max(0, (Number.isFinite(Number(b.volume)) ? Number(b.volume) : 100) / 100));
-  if (end - start < 1) return NextResponse.json({ error: "Keep at least 1 second" }, { status: 400 });
+  if (!segments.length || segments.reduce((t, x) => t + x.end - x.start, 0) < 1) {
+    return NextResponse.json({ error: "Keep at least 1 second" }, { status: 400 });
+  }
 
   const fileName = randomUUID() + ".mp4";
   const dest = filePath(fileName);
   try {
-    await editVideo(src, dest, { start, end, gain, hasAudio: info.hasAudio });
+    await editVideo(src, dest, { segments, gain, hasAudio: info.hasAudio });
   } catch (e) {
     fs.rmSync(dest, { force: true });
     return NextResponse.json({ error: `Editing failed: ${(e as Error).message.split("\n")[0].slice(0, 200)}` }, { status: 500 });

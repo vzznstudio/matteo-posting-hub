@@ -210,12 +210,13 @@ export function useEscape(onClose: () => void) {
 /* ---------- page header ---------- */
 export function PageHeader({ title, sub, actions }: { title: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10">
-      <div>
-        <h1 className="font-display text-[20px] leading-[1.1] tracking-[-0.015em] text-balance md:text-[32px]">{title}</h1>
-        {sub && <p className="mt-2 max-w-[60ch] text-[14.5px] text-muted">{sub}</p>}
+    // Phone: title and actions share one row, help text hidden, so content starts higher.
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-8 sm:items-end sm:gap-4 md:mb-10">
+      <div className="min-w-0">
+        <h1 className="font-display text-[22px] leading-[1.1] tracking-[-0.015em] text-balance md:text-[32px]">{title}</h1>
+        {sub && <p className="mt-2 hidden max-w-[60ch] text-[14.5px] text-muted sm:block">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

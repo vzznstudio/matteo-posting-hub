@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Clapperboard, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { Check, Clapperboard, RotateCcw, Scissors, Trash2, Upload, X } from "lucide-react";
+import { fmtTime, VideoEditor } from "./VideoEditor";
 import type { MediaDTO } from "@/lib/types";
 import { isCutOff } from "@/lib/types";
 import { api, Button, formatBytes, PageHeader, useToast } from "./ui";
@@ -18,6 +19,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [viewing, setViewing] = useState<MediaDTO | null>(null);
+  const [editing, setEditing] = useState<MediaDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState<{ key: string; name: string; pct: number }[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -147,7 +149,9 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
                 >
                   {on && <Check className="size-3.5" strokeWidth={3} />}
                 </button>
-                {m.mime.startsWith("video/") && <Clapperboard className="pointer-events-none absolute top-2 right-2 size-4 drop-shadow" />}
+                {m.mime.startsWith("video/") && (m.duration
+                  ? <span className="tabular pointer-events-none absolute top-2 right-2 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{fmtTime(m.duration)}</span>
+                  : <Clapperboard className="pointer-events-none absolute top-2 right-2 size-4 drop-shadow" />)}
                 {isCutOff(m) && <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">Cut off, re-upload</span>}
                 {left !== null && (left <= 7 || tab === "bin") && (
                   <span className={`tabular pointer-events-none absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${tab === "bin" ? "bg-danger/90" : "bg-black/70"}`}>
@@ -198,6 +202,9 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
                   {" · "}{new Date(viewing.createdAt).toLocaleDateString()}
                 </div>
               </div>
+              {tab === "library" && viewing.mime.startsWith("video/") && (
+                <Button size="sm" onClick={() => { setEditing(viewing); setViewing(null); }}><Scissors className="size-3.5" /> Edit</Button>
+              )}
               {tab === "library" ? (
                 <Button size="sm" variant="danger" onClick={() => { bulk("trash", [viewing.id]); setViewing(null); }}><Trash2 className="size-3.5" /> Move to bin</Button>
               ) : (
@@ -214,6 +221,16 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
               )}
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {editing && (
+          <VideoEditor
+            m={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(n) => { setFresh((f) => [n, ...f]); setEditing(null); toast("Saved as a new clip"); router.refresh(); }}
+          />
         )}
       </AnimatePresence>
     </div>

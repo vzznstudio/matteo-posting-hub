@@ -80,7 +80,8 @@ export function SettingsClient({ settings, stats }: { settings: S; stats: { acco
         </dl>
       </Block>
 
-      <div className="sticky bottom-20 mt-8 flex justify-end md:bottom-6">
+      {/* Floats above the tab bar only while there is something to save, so it never covers a row. */}
+      <div className={`mt-8 flex justify-end ${dirty ? "sticky bottom-24 md:bottom-6" : ""}`}>
         <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>
       </div>
     </div>

@@ -31,10 +31,10 @@ Stack stays Next.js (React) + Prisma/Postgres; it is already a React app.
 - [x] 23. MP4s inside carousels
 - [x] 24. Per-platform compatibility checks (formats, counts)
 - [x] 25. Per-channel on/off toggles
-- [x] 26. Instagram phone preview, reel 9:16 with sound, carousel stepper
+- [x] 26. Instagram phone preview (iPhone frame + full screen), reel 9:16 with sound, carousel stepper
 - [x] 27. Instagram music for reels
 - [x] 28. Music volume % and original sound volume %
-- [x] 29. Trim video length (frame-accurate, ffmpeg)
+- [x] 29. Video editor: trim, split, delete, reorder pieces, undo; saves a copy (Create + Gallery)
 - [x] 30. Original sound gain 0–200 % baked into the clip
 - [x] 31. Clip length shown on thumbnails
 - [x] 32. YouTube title field

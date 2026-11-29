@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Bookmark, Camera, ChevronLeft, ChevronRight, Clapperboard, Heart, Home, ImageOff, MessageCircle,
-  MoreHorizontal, Music2, PlusSquare, Search, Send, Volume2, VolumeX,
+  Maximize2, MoreHorizontal, Music2, PlusSquare, Search, Send, Volume2, VolumeX, X,
 } from "lucide-react";
 import type { AccountDTO, MediaDTO, Track } from "@/lib/types";
 
@@ -19,20 +19,68 @@ type Props = {
 /** Instagram-style preview inside a phone at a real ~9:19.5 screen ratio. */
 export function PhonePreview({ format, media, account, caption, music }: Props) {
   const [muted, setMuted] = useState(true);
+  const [full, setFull] = useState(false);
   const toggle = () => setMuted((m) => !m);
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+  const screen = (
+    <>
+      {/* In full screen the real phone shows its own status bar. */}
+      {full ? <div className="h-3 shrink-0" /> : <StatusBar />}
+      {format === "reel" ? (
+        <ReelScreen media={media[0]} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
+      ) : (
+        <FeedScreen media={media} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
+      )}
+      <BottomNav active={format === "reel" ? "reels" : "home"} />
+    </>
+  );
   return (
     <div className="mx-auto w-full max-w-[320px]">
-      <div className="relative rounded-[50px] bg-[#1b1b1b] p-[9px] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9),inset_0_0_0_1px_#2e2e2e]">
-        <div className="relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[42px] bg-black">
-          <StatusBar />
-          {format === "reel" ? (
-            <ReelScreen media={media[0]} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
-          ) : (
-            <FeedScreen media={media} account={account} caption={caption} music={music} muted={muted} onToggleSound={toggle} />
-          )}
-          <BottomNav active={format === "reel" ? "reels" : "home"} />
+      {/* Titanium frame with side buttons, like a current iPhone Pro. */}
+      <div className="relative rounded-[54px] bg-[linear-gradient(145deg,#5a5a5f,#2a2a2e_35%,#46464b_65%,#1f1f22)] p-[3px] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.95)]">
+        <span aria-hidden className="absolute top-[110px] -left-[3px] h-[26px] w-[3px] rounded-l bg-[#3c3c40]" />
+        <span aria-hidden className="absolute top-[160px] -left-[3px] h-[48px] w-[3px] rounded-l bg-[#3c3c40]" />
+        <span aria-hidden className="absolute top-[218px] -left-[3px] h-[48px] w-[3px] rounded-l bg-[#3c3c40]" />
+        <span aria-hidden className="absolute top-[180px] -right-[3px] h-[72px] w-[3px] rounded-r bg-[#3c3c40]" />
+        <div className="rounded-[51px] bg-black p-[8px]">
+          <div className="relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[43px] bg-black">{!full && screen}</div>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => setFull(true)}
+        className="mx-auto mt-4 flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium text-muted hover:bg-elev hover:text-ink"
+      >
+        <Maximize2 className="size-3.5" /> Full screen
+      </button>
+      <AnimatePresence>
+        {full && (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            {/* Edge to edge on a phone; a 9:19.5 column on bigger screens. */}
+            <div className="relative flex h-full max-h-[100dvh] w-full flex-col overflow-hidden sm:aspect-[9/19.5] sm:w-auto sm:rounded-[28px]" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+              {screen}
+            </div>
+            <button
+              type="button"
+              onClick={() => setFull(false)}
+              aria-label="Close full screen"
+              className="absolute top-[max(10px,env(safe-area-inset-top))] left-1/2 z-30 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/60 px-3.5 text-[12.5px] font-semibold backdrop-blur"
+            >
+              <X className="size-4" /> Close preview
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

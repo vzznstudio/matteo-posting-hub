@@ -10,8 +10,9 @@ import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryH
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
-import { api, Avatar, Button, Modal, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
+import { api, Avatar, Button, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
+import { fmtTime, VideoEditor } from "./VideoEditor";
 import { ACCEPT, uploadFile } from "./upload";
 
 type Uploading = { key: string; name: string; pct: number };
@@ -471,7 +472,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         <aside className={`min-w-0 ${mobileTab === "edit" ? "hidden lg:block" : ""}`}>
           <div className="lg:sticky lg:top-10">
             <PhonePreview format={format ?? "reel"} media={media} account={previewAccount} caption={caption} music={showMusic ? music : null} />
-            <p className="mt-4 text-center text-[12px] text-faint">Instagram preview{previewAccount ? ` · ${previewAccount.name}` : ""}</p>
+            <p className="mt-1 text-center text-[12px] text-faint">Instagram preview{previewAccount ? ` · ${previewAccount.name}` : ""}</p>
           </div>
         </aside>
       </div>
@@ -814,84 +815,3 @@ function ArrangeRow({ group, folder, hidden, onToggle }: { group: GroupDTO; fold
   );
 }
 
-const fmtTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t < 60 ? "." + Math.floor((t % 1) * 10) : ""}`;
-
-/** Trim a video and set its original sound level. Saves a new file; the original is kept. */
-function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () => void; onSaved: (n: MediaDTO) => void }) {
-  const toast = useToast();
-  const ref = useRef<HTMLVideoElement>(null);
-  const [dur, setDur] = useState(m.duration ?? 0);
-  const [range, setRange] = useState<number[]>([0, m.duration ?? 0]);
-  const [volume, setVolume] = useState(100);
-  const [saving, setSaving] = useState(false);
-  const [start, end] = range;
-
-  // Keep playback inside the chosen range.
-  function onTime() {
-    const v = ref.current;
-    if (v && (v.currentTime < start - 0.05 || v.currentTime > end)) v.currentTime = start;
-  }
-  function onRange(next: number[]) {
-    const moved = next[0] !== start ? next[0] : next[1];
-    setRange(next);
-    if (ref.current) ref.current.currentTime = moved;
-  }
-  useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, volume / 100); }, [volume]);
-
-  async function save() {
-    setSaving(true);
-    try {
-      onSaved(await api<MediaDTO>(`/api/media/${m.id}`, { method: "POST", json: { start, end, volume } }));
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const unchanged = start < 0.05 && end > dur - 0.05 && volume === 100;
-  return (
-    <Modal
-      title="Trim & sound"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={saving || unchanged || !dur}>
-            {saving ? "Processing…" : "Save clip"}
-          </Button>
-        </>
-      }
-    >
-      <div className="mx-auto mb-4 aspect-[9/16] max-h-[44vh] overflow-hidden rounded-xl bg-black">
-        <video
-          ref={ref}
-          src={m.url}
-          className="size-full object-contain"
-          playsInline
-          controls
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && Math.abs(d - dur) > 0.05) { setDur(d); setRange([0, d]); }
-          }}
-          onTimeUpdate={onTime}
-        />
-      </div>
-      <div className="flex justify-between text-[12.5px] text-muted">
-        <span>Start <b className="tabular text-ink">{fmtTime(start)}</b></span>
-        <span>Length <b className="tabular text-ink">{fmtTime(end - start)}</b></span>
-        <span>End <b className="tabular text-ink">{fmtTime(end)}</b></span>
-      </div>
-      {dur > 0 && <RangeSlider label="Trim" value={range} onChange={onRange} min={0} max={dur} step={0.1} />}
-      <div className="mt-3 flex items-center gap-3">
-        <span className="w-[104px] shrink-0 text-[12.5px] text-muted">Original sound</span>
-        <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={200} step={5} />
-        <span className="tabular w-12 shrink-0 text-right text-[12.5px] font-semibold">{volume}%</span>
-      </div>
-      <p className="mt-2 text-[12px] text-faint">
-        {volume > 100 ? "Above 100% is applied when saving; the preview here plays at most at 100%. " : ""}
-        Saving makes a new clip; the original stays in your gallery.
-      </p>
-    </Modal>
-  );
-}
