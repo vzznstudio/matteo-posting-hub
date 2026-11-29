@@ -39,3 +39,5 @@ npm test               # rule unit tests
 ```
 
 Fonts (Editorial Today, Xenon Nue) are commercial licences and are bundled in `src/app/fonts`. Keep this repository private.
+
+Feature roadmap (done / to do): [ROADMAP.md](ROADMAP.md)

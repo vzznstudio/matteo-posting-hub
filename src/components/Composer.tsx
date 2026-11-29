@@ -395,6 +395,9 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                 placeholder="Write a caption… #hashtags work on every platform"
                 className="field resize-y leading-relaxed"
               />
+              {(caption.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0) > 30 && (
+                <p className="mt-2 text-[12.5px] text-warn">Instagram allows at most 30 hashtags; it rejects posts with more.</p>
+              )}
               {hasYouTube && format === "reel" && (
                 <label className="mt-4 block">
                   <span className="mb-2 flex justify-between text-[13px] text-muted">

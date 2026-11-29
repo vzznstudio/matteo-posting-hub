@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ExternalLink, GripVertical, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { Copy, ExternalLink, GripVertical, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
 import type { GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
@@ -313,6 +313,22 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
             onClick={() => confirm("Delete this post from the hub and every platform it's scheduled on?") && run("delete", () => api(`/api/posts/${post.id}`, { method: "DELETE" }), "Post deleted", true)}
           >
             <Trash2 className="size-4" /> Delete
+          </Button>
+          <Button
+            variant="ghost"
+            className="ml-auto"
+            disabled={busy !== null}
+            onClick={() => {
+              // Same key the Composer restores from; it drops media that is no longer in the gallery.
+              if (localStorage.getItem("hub:compose:v1") && !confirm("Replace the unsent post on the Create page with a copy of this one?")) return;
+              localStorage.setItem("hub:compose:v1", JSON.stringify({
+                groupIds: post.groupId ? [post.groupId] : [], format: post.format, media: post.media, caption: post.caption,
+                title: post.title, music: post.music, excluded: post.targets.filter((t) => !t.enabled).map((t) => t.accountId), locked: false,
+              }));
+              router.push("/");
+            }}
+          >
+            <Copy className="size-4" /> Duplicate
           </Button>
           {editable && (
             <Button
