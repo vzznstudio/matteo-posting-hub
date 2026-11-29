@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Clapperboard, RotateCcw, Scissors, Trash2, Upload, X } from "lucide-react";
-import { fmtTime, VideoEditor } from "./VideoEditor";
+import { Check, RotateCcw, Scissors, Trash2, Upload, X } from "lucide-react";
+import { VideoEditor } from "./VideoEditor";
+import { MediaTile } from "./MediaTile";
 import type { MediaDTO } from "@/lib/types";
 import { isCutOff } from "@/lib/types";
 import { api, Button, formatBytes, PageHeader, useToast } from "./ui";
@@ -135,12 +136,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
             return (
               <div key={m.id} className={`group relative aspect-[4/5] overflow-hidden rounded-lg bg-elev ring-2 transition ${on ? "ring-accent" : "ring-transparent"}`}>
                 <button onClick={() => setViewing(m)} className="size-full" aria-label={`View ${m.originalName}`}>
-                  {m.mime.startsWith("video/") ? (
-                    <video src={`${m.url}#t=0.1`} className="size-full object-cover" muted preload="metadata" />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.url} alt="" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
-                  )}
+                  <MediaTile m={m} />
                 </button>
                 <button
                   onClick={() => setSelected((s) => (on ? s.filter((x) => x !== m.id) : [...s, m.id]))}
@@ -149,10 +145,8 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
                 >
                   {on && <Check className="size-3.5" strokeWidth={3} />}
                 </button>
-                {m.mime.startsWith("video/") && (m.duration
-                  ? <span className="tabular pointer-events-none absolute top-2 right-2 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{fmtTime(m.duration)}</span>
-                  : <Clapperboard className="pointer-events-none absolute top-2 right-2 size-4 drop-shadow" />)}
-                {isCutOff(m) && <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">Cut off, re-upload</span>}
+                
+                {isCutOff(m) && <span className="pointer-events-none absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">Cut off, re-upload</span>}
                 {left !== null && (left <= 7 || tab === "bin") && (
                   <span className={`tabular pointer-events-none absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${tab === "bin" ? "bg-danger/90" : "bg-black/70"}`}>
                     {tab === "bin" ? `Deletes in ${left}d` : `Bin in ${left}d`}

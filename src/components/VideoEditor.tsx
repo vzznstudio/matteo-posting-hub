@@ -1,150 +1,230 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Scissors, Trash2, Undo2, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, RotateCcw, Scissors, Trash2, Undo2, Volume2, VolumeX } from "lucide-react";
 import type { MediaDTO } from "@/lib/types";
-import { locate, MIN_SEG, offsetOf, segLen, splitAt, total, type Seg } from "@/lib/timeline";
+import { itemLen, locate, MIN_SEG, offsetOf, removeAt, splitAt, total, type Item } from "@/lib/timeline";
 import { api, Button, RangeSlider, useEscape, useToast } from "./ui";
 
 export const fmtTime = (t: number) =>
   `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t < 60 ? "." + Math.floor((t % 1) * 10) : ""}`;
 
-let seq = 0;
-const newId = () => `s${++seq}`;
+// Random, not a counter: a module counter restarts on reload and collides with ids already in state.
+const newId = () => Math.random().toString(36).slice(2, 10);
+const spring = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;
 
 /**
- * Basic video editor: trim, split, delete and reorder pieces, set original sound.
- * Plays the edit live in the browser; the server (ffmpeg) renders it as a new file. The original is kept.
+ * Phone-style video editor (VN / CapCut flow): the playhead stays in the middle and the timeline
+ * scrolls under it at a fixed scale. Split at the playhead, delete leaves a gap, deleting a gap closes it.
+ * The edit plays live here; the server (ffmpeg) renders it as a new file and keeps the original.
  */
 export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () => void; onSaved: (n: MediaDTO) => void }) {
   const toast = useToast();
   useEscape(onClose);
   const video = useRef<HTMLVideoElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const [dur, setDur] = useState(m.duration ?? 0);
-  const [segs, setSegs] = useState<Seg[]>(() => (m.duration ? [{ id: newId(), start: 0, end: m.duration }] : []));
-  const [history, setHistory] = useState<Seg[][]>([]);
-  const [sel, setSel] = useState(0);
-  const [pos, setPos] = useState(0); // edited-timeline time
+  const [items, setItems] = useState<Item[]>(() => (m.duration ? [{ id: newId(), kind: "clip", start: 0, end: m.duration }] : []));
+  const [history, setHistory] = useState<Item[][]>([]);
+  const [selId, setSelId] = useState<string | null>(null);
+  const [pos, setPos] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(100);
+  const [pps, setPps] = useState(40); // pixels per second: fixed scale, so trimming never stretches frames
+  const [half, setHalf] = useState(160);
   const [saving, setSaving] = useState(false);
+  const [cutFlash, setCutFlash] = useState(0);
   const [strip, setStrip] = useState(true);
-  const segsRef = useRef(segs);
-  segsRef.current = segs;
-  const len = total(segs);
 
-  function commit(next: Seg[], nextSel = sel) {
-    setHistory((h) => [...h.slice(-30), segs]);
-    setSegs(next);
-    setSel(Math.min(nextSel, next.length - 1));
-  }
-  function seek(t: number) {
-    const clamped = Math.min(Math.max(t, 0), Math.max(total(segsRef.current) - 0.01, 0));
-    setPos(clamped);
-    if (video.current) video.current.currentTime = locate(segsRef.current, clamped).src;
-  }
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const posRef = useRef(0);
+  const ppsRef = useRef(pps);
+  ppsRef.current = pps;
+  const programmatic = useRef(false);
+  const len = total(items);
+  const selIndex = items.findIndex((x) => x.id === selId);
+  const sel = selIndex >= 0 ? items[selIndex] : null;
+  const here = items.length ? locate(items, pos) : null;
+  const inGap = here ? items[here.index]?.kind === "gap" : false;
 
-  // Play the edit: when a piece ends, jump to the next piece's start; loop at the end.
-  function onTime() {
+  // Fit roughly the whole clip in ~1.6 screens on first layout; half = room so 0s and the end reach the playhead.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => setHalf(Math.round(el.clientWidth / 2));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (dur && scroller.current) setPps(Math.min(120, Math.max(8, (scroller.current.clientWidth * 1.6) / dur)));
+  }, [dur]);
+
+  const scrollTo = useCallback((t: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    programmatic.current = true;
+    el.scrollLeft = t * ppsRef.current;
+    requestAnimationFrame(() => { programmatic.current = false; });
+  }, []);
+
+  /** Show the frame at edited time t (video seek, or black during a gap). */
+  const showAt = useCallback((t: number) => {
+    const list = itemsRef.current;
     const v = video.current;
-    const list = segsRef.current;
-    if (!v || !list.length) return;
-    const { index, offset } = locate(list, pos);
-    const s = list[index];
-    if (v.currentTime >= s.end - 0.03 || v.currentTime < s.start - 0.3) {
-      const next = index + 1 < list.length ? index + 1 : 0;
-      v.currentTime = list[next].start;
-      setPos(offsetOf(list, next));
-      return;
-    }
-    setPos(offset + (v.currentTime - s.start));
+    if (!list.length || !v) return;
+    const { index, local } = locate(list, t);
+    const x = list[index];
+    if (x.kind === "clip") v.currentTime = x.start + local;
+  }, []);
+
+  function setTime(t: number, opts: { scroll?: boolean } = {}) {
+    const clamped = Math.min(Math.max(t, 0), Math.max(total(itemsRef.current) - 0.01, 0));
+    posRef.current = clamped;
+    setPos(clamped);
+    showAt(clamped);
+    if (opts.scroll !== false) scrollTo(clamped);
   }
+
+  // Keep the playhead on the same moment when zooming.
+  useEffect(() => { scrollTo(posRef.current); }, [pps, half, scrollTo]);
+
+  function onScroll() {
+    if (programmatic.current) return;
+    const el = scroller.current!;
+    if (playing) pause();
+    const t = el.scrollLeft / pps;
+    setTime(t, { scroll: false });
+  }
+
+  // Playback clock drives the timeline; the video follows it (and pauses on gaps).
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    let current = -1;
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      const list = itemsRef.current;
+      const end = total(list);
+      let t = posRef.current + dt;
+      if (t >= end) { t = end - 0.01; setPlaying(false); }
+      const { index, local } = locate(list, t);
+      const x = list[index];
+      const v = video.current!;
+      if (x.kind === "clip") {
+        const want = x.start + local;
+        if (index !== current || Math.abs(v.currentTime - want) > 0.25) v.currentTime = want;
+        if (v.paused) void v.play().catch(() => {});
+      } else if (!v.paused) v.pause();
+      current = index;
+      posRef.current = t;
+      setPos(t);
+      scrollTo(t);
+      if (t < end - 0.02) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); video.current?.pause(); };
+  }, [playing, scrollTo]);
+
+  function play() {
+    if (posRef.current >= len - 0.05) setTime(0);
+    setPlaying(true);
+  }
+  function pause() { setPlaying(false); }
 
   useEffect(() => { if (video.current) video.current.volume = Math.min(1, volume / 100); }, [volume]);
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted]);
 
-  function togglePlay() {
-    const v = video.current;
-    if (!v) return;
-    if (v.paused) { void v.play(); setPlaying(true); } else { v.pause(); setPlaying(false); }
+  function commit(next: Item[], nextSel: string | null = selId) {
+    setHistory((h) => [...h.slice(-40), items]);
+    setItems(next);
+    setSelId(nextSel && next.some((x) => x.id === nextSel) ? nextSel : null);
   }
 
   function split() {
-    const next = splitAt(segs, pos, newId);
-    if (next === segs) return toast("Move the playhead away from the edge of a piece to split", "error");
-    commit(next, locate(next, pos).index);
+    pause();
+    const next = splitAt(items, pos, newId);
+    if (next === items) return toast(inGap ? "Move the playhead onto a clip to split" : "Too close to an edge to split", "error");
+    commit(next, locate(next, pos + 0.01).index >= 0 ? next[locate(next, pos + 0.01).index].id : null);
+    setCutFlash((n) => n + 1);
   }
   function remove() {
-    if (segs.length < 2) return toast("Keep at least one piece", "error");
-    const next = segs.filter((_, i) => i !== sel);
-    commit(next, Math.max(0, sel - 1));
-    seek(offsetOf(next, Math.max(0, sel - 1)));
+    if (selIndex < 0) return;
+    pause();
+    const wasGap = sel!.kind === "gap";
+    if (!wasGap && items.filter((x) => x.kind === "clip").length < 2) return toast("Keep at least one clip", "error");
+    const next = removeAt(items, selIndex, newId);
+    commit(next, wasGap ? null : next[Math.min(selIndex, next.length - 1)]?.id ?? null);
+    requestAnimationFrame(() => setTime(Math.min(posRef.current, total(next) - 0.01)));
   }
   function move(dir: -1 | 1) {
-    const j = sel + dir;
-    if (j < 0 || j >= segs.length) return;
-    const next = [...segs];
-    [next[sel], next[j]] = [next[j], next[sel]];
-    commit(next, j);
-    seek(offsetOf(next, j));
+    const j = selIndex + dir;
+    if (selIndex < 0 || j < 0 || j >= items.length) return;
+    const next = [...items];
+    [next[selIndex], next[j]] = [next[j], next[selIndex]];
+    commit(next);
+    requestAnimationFrame(() => setTime(offsetOf(next, j) + 0.01));
   }
   function undo() {
     const prev = history.at(-1);
     if (!prev) return;
     setHistory((h) => h.slice(0, -1));
-    setSegs(prev);
-    setSel((s) => Math.min(s, prev.length - 1));
+    setItems(prev);
+  }
+  function reset() {
+    commit([{ id: newId(), kind: "clip", start: 0, end: dur }], null);
+    setVolume(100);
+    requestAnimationFrame(() => setTime(0));
   }
 
-  // Drag a handle of the selected piece to trim it. Pointer events cover touch + mouse.
-  function dragHandle(e: React.PointerEvent, edge: "start" | "end") {
+  // Drag a white edge of the selected clip to trim it; the rest of the timeline ripples.
+  function dragEdge(e: React.PointerEvent, edge: "start" | "end") {
     e.preventDefault();
     e.stopPropagation();
-    const width = bar.current?.clientWidth ?? 1;
-    const perPx = len / width;
+    pause();
+    const i = selIndex;
     const x0 = e.clientX;
-    const s0 = segs[sel];
-    const before = segs;
+    const s0 = items[i];
+    if (!s0 || s0.kind !== "clip") return;
+    const before = items;
     let moved = false;
-    video.current?.pause();
-    setPlaying(false);
+    (e.target as Element).setPointerCapture?.(e.pointerId);
     const onMove = (ev: PointerEvent) => {
       moved = true;
-      const d = (ev.clientX - x0) * perPx;
+      const d = (ev.clientX - x0) / ppsRef.current;
       const s = edge === "start"
         ? { ...s0, start: Math.min(Math.max(0, s0.start + d), s0.end - MIN_SEG) }
         : { ...s0, end: Math.max(Math.min(dur, s0.end + d), s0.start + MIN_SEG) };
-      setSegs((list) => list.map((x, i) => (i === sel ? s : x)));
-      if (video.current) video.current.currentTime = edge === "start" ? s.start : s.end - 0.05;
+      setItems((list) => list.map((x, k) => (k === i ? s : x)));
+      if (video.current) video.current.currentTime = edge === "start" ? s.start : s.end - 0.04;
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      if (moved) setHistory((h) => [...h.slice(-30), before]);
-      setPos(offsetOf(segsRef.current, sel) + (edge === "start" ? 0 : segLen(segsRef.current[sel]) - 0.05));
+      window.removeEventListener("pointercancel", onUp);
+      if (moved) setHistory((h) => [...h.slice(-40), before]);
+      const list = itemsRef.current;
+      const t = offsetOf(list, i) + (edge === "start" ? 0.01 : itemLen(list[i]) - 0.04);
+      setTime(t);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-  }
-
-  function tapBar(e: React.PointerEvent) {
-    const r = bar.current!.getBoundingClientRect();
-    const t = ((e.clientX - r.left) / r.width) * len;
-    seek(t);
-    setSel(locate(segs, t).index);
+    window.addEventListener("pointercancel", onUp);
   }
 
   async function save() {
+    pause();
     setSaving(true);
-    video.current?.pause();
-    setPlaying(false);
     try {
       onSaved(await api<MediaDTO>(`/api/media/${m.id}`, {
         method: "POST",
-        json: { segments: segs.map(({ start, end }) => ({ start, end })), volume },
+        json: { segments: items.map((x) => (x.kind === "gap" ? { gap: x.len } : { start: x.start, end: x.end })), volume },
       }));
     } catch (e) {
       toast((e as Error).message, "error");
@@ -153,8 +233,10 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
     }
   }
 
-  const unchanged = segs.length === 1 && segs[0].start < 0.05 && segs[0].end > dur - 0.05 && volume === 100;
-  const tool = "flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-muted transition-colors hover:bg-elev hover:text-ink active:bg-elev2 disabled:opacity-30";
+  const unchanged = items.length === 1 && items[0].kind === "clip" && items[0].start < 0.05 && items[0].end > dur - 0.05 && volume === 100;
+  const tickStep = pps >= 60 ? 1 : pps >= 25 ? 2 : pps >= 12 ? 5 : 10;
+  const tool = "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-muted transition-colors active:scale-95 active:bg-elev2 hover:bg-elev hover:text-ink disabled:opacity-30 disabled:active:scale-100";
+  const strip_url = `/api/media/${m.id}/filmstrip`;
 
   return (
     <>
@@ -163,7 +245,7 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-label="Edit video"
-        className="fixed inset-0 z-50 mx-auto flex w-full max-w-[520px] flex-col bg-bg sm:inset-y-6 sm:rounded-[28px] sm:border sm:border-line"
+        className="fixed inset-0 z-50 mx-auto flex w-full max-w-[560px] flex-col bg-bg sm:inset-y-6 sm:overflow-hidden sm:rounded-[28px] sm:border sm:border-line"
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 40 }}
@@ -178,8 +260,15 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
           </Button>
         </header>
 
+        {/* Viewer */}
         <div className="relative min-h-0 flex-1 px-4">
-          <button type="button" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="relative mx-auto block h-full max-h-full overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: m.width && m.height ? `${m.width}/${m.height}` : "9/16" }}>
+          <button
+            type="button"
+            onClick={() => (playing ? pause() : play())}
+            aria-label={playing ? "Pause" : "Play"}
+            className="relative mx-auto block h-full max-h-full overflow-hidden rounded-2xl bg-black"
+            style={{ aspectRatio: m.width && m.height ? `${m.width}/${m.height}` : "9/16" }}
+          >
             <video
               ref={video}
               src={m.url}
@@ -188,97 +277,165 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
               preload="auto"
               onLoadedMetadata={(e) => {
                 const d = e.currentTarget.duration;
-                if (Number.isFinite(d) && (!segs.length || Math.abs(d - dur) > 0.05)) {
+                if (Number.isFinite(d) && (!items.length || Math.abs(d - dur) > 0.05)) {
                   setDur(d);
-                  setSegs([{ id: newId(), start: 0, end: d }]);
+                  setItems([{ id: newId(), kind: "clip", start: 0, end: d }]);
                 }
               }}
-              onTimeUpdate={onTime}
-              onPause={() => setPlaying(false)}
-              onPlay={() => setPlaying(true)}
             />
-            {!playing && (
-              <span className="absolute inset-0 flex items-center justify-center">
-                <span className="flex size-16 items-center justify-center rounded-full bg-black/55 backdrop-blur"><Play className="ml-1 size-7 fill-white" /></span>
-              </span>
-            )}
+            {inGap && <span className="absolute inset-0 flex items-center justify-center bg-black text-[12px] text-faint">Gap · black</span>}
+            <AnimatePresence>
+              {!playing && (
+                <motion.span className="absolute inset-0 flex items-center justify-center" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.2 }} transition={{ duration: 0.2 }}>
+                  <span className="flex size-16 items-center justify-center rounded-full bg-black/55 backdrop-blur"><Play className="ml-1 size-7 fill-white" /></span>
+                </motion.span>
+              )}
+            </AnimatePresence>
           </button>
           {saving && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 text-[13px] text-muted">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-[13px] text-muted">
               <span className="size-8 animate-spin rounded-full border-2 border-line border-t-accent" />
               Rendering your clip…
             </div>
           )}
         </div>
 
-        <div className="space-y-3 px-4 pt-3 pb-3">
-          <div className="flex items-center justify-between text-[12.5px] text-muted">
-            <button onClick={togglePlay} className="flex size-10 items-center justify-center rounded-full hover:bg-elev" aria-label={playing ? "Pause" : "Play"}>
-              {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
+        {/* Transport */}
+        <div className="flex items-center justify-between px-3 pt-2 text-[12.5px] text-muted">
+          <div className="flex items-center">
+            <button onClick={() => (playing ? pause() : play())} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label={playing ? "Pause" : "Play"}>
+              {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
             </button>
-            <span className="tabular"><b className="text-ink">{fmtTime(pos)}</b> / {fmtTime(len)}</span>
-            <button onClick={() => setMuted((x) => !x)} className="flex size-10 items-center justify-center rounded-full hover:bg-elev" aria-label={muted ? "Sound on" : "Sound off"}>
+            <button onClick={() => setMuted((x) => !x)} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label={muted ? "Sound on" : "Sound off"}>
               {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
             </button>
           </div>
-
-          {/* Timeline: one block per piece, sized by its length, showing its own frames. */}
-          <div ref={bar} onPointerDown={tapBar} className="relative flex h-16 touch-none gap-[3px] select-none">
-            {segs.map((s, i) => {
-              const on = i === sel;
-              const w = (segLen(s) / (len || 1)) * 100;
-              return (
-                <div key={s.id} className={`relative h-full overflow-hidden rounded-lg ${on ? "ring-2 ring-accent" : "opacity-80"}`} style={{ width: `${w}%` }}>
-                  {strip && dur > 0 && (
-                    <div
-                      className="absolute inset-y-0"
-                      style={{
-                        left: `${(-s.start / segLen(s)) * 100}%`,
-                        width: `${(dur / segLen(s)) * 100}%`,
-                        backgroundImage: `url(/api/media/${m.id}/filmstrip)`,
-                        backgroundSize: "100% 100%",
-                      }}
-                    />
-                  )}
-                  {!strip && <div className="absolute inset-0 bg-elev2" />}
-                  <span className={`tabular absolute bottom-1 ${on ? "left-6" : "left-1.5"} rounded bg-black/65 px-1 text-[10px] font-semibold`}>{fmtTime(segLen(s))}</span>
-                  {on && (
-                    <>
-                      <span onPointerDown={(e) => dragHandle(e, "start")} aria-label="Trim start" className="absolute inset-y-0 left-0 flex w-5 cursor-ew-resize items-center justify-center bg-accent">
-                        <ChevronLeft className="size-4" strokeWidth={3} />
-                      </span>
-                      <span onPointerDown={(e) => dragHandle(e, "end")} aria-label="Trim end" className="absolute inset-y-0 right-0 flex w-5 cursor-ew-resize items-center justify-center bg-accent">
-                        <ChevronRight className="size-4" strokeWidth={3} />
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-            <span className="pointer-events-none absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(0,0,0,0.8)]" style={{ left: `${(pos / (len || 1)) * 100}%` }} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/media/${m.id}/filmstrip`} alt="" hidden onError={() => setStrip(false)} />
+          <span className="tabular"><b className="text-ink">{fmtTime(pos)}</b> / {fmtTime(len)}</span>
+          <div className="flex items-center">
+            <button onClick={() => setPps((p) => Math.max(8, p / 1.5))} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label="Zoom out"><Minus className="size-4" /></button>
+            <button onClick={() => setPps((p) => Math.min(160, p * 1.5))} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label="Zoom in"><Plus className="size-4" /></button>
           </div>
+        </div>
 
-          <div className="flex gap-1">
-            <button className={tool} onClick={split}><Scissors className="size-5" />Split</button>
-            <button className={tool} onClick={remove} disabled={segs.length < 2}><Trash2 className="size-5" />Delete</button>
-            <button className={tool} onClick={() => move(-1)} disabled={sel === 0}><ChevronLeft className="size-5" />Move</button>
-            <button className={tool} onClick={() => move(1)} disabled={sel >= segs.length - 1}><ChevronRight className="size-5" />Move</button>
-            <button className={tool} onClick={undo} disabled={!history.length}><Undo2 className="size-5" />Undo</button>
-            <button className={tool} onClick={() => { commit([{ id: newId(), start: 0, end: dur }], 0); seek(0); setVolume(100); }} disabled={unchanged}>
-              <RotateCcw className="size-5" />Reset
-            </button>
+        {/* Timeline: scrolls under a fixed centre playhead */}
+        <div className="relative mt-1">
+          <div
+            ref={scroller}
+            onScroll={onScroll}
+            onPointerDown={() => playing && pause()}
+            className="no-scrollbar overflow-x-auto overscroll-x-contain"
+          >
+            <div className="relative" style={{ width: len * pps + half * 2, paddingLeft: half, paddingRight: half }}>
+              {/* ruler */}
+              <div className="relative h-6">
+                {Array.from({ length: Math.floor(len / tickStep) + 1 }, (_, k) => k * tickStep).map((t) => (
+                  <span key={t} className="tabular absolute top-0 -translate-x-1/2 text-[10px] text-faint" style={{ left: t * pps }}>
+                    {fmtTime(t).replace(/\.\d$/, "")}
+                    <span className="absolute top-4 left-1/2 h-1.5 w-px bg-line-strong" />
+                  </span>
+                ))}
+              </div>
+              {/* track */}
+              <div className="flex h-[60px] items-stretch" onClick={(e) => e.target === e.currentTarget && setSelId(null)}>
+                <AnimatePresence initial={false}>
+                  {items.map((x, i) => {
+                    const w = itemLen(x) * pps;
+                    const on = x.id === selId;
+                    return (
+                      <motion.div
+                        key={x.id}
+                        layout
+                        transition={spring}
+                        initial={{ opacity: 0, scaleY: 0.6 }}
+                        animate={{ opacity: 1, scaleY: 1 }}
+                        exit={{ opacity: 0, scaleY: 0.4 }}
+                        onClick={(e) => { e.stopPropagation(); setSelId(on ? null : x.id); }}
+                        className={`relative shrink-0 overflow-visible ${i ? "ml-[2px]" : ""}`}
+                        style={{ width: w }}
+                      >
+                        {x.kind === "clip" ? (
+                          <div
+                            className={`absolute inset-0 overflow-hidden rounded-[10px] bg-elev2 ${on ? "" : "brightness-90"}`}
+                            style={strip && dur ? {
+                              backgroundImage: `url(${strip_url})`,
+                              backgroundRepeat: "no-repeat",
+                              backgroundSize: `${dur * pps}px 100%`,
+                              backgroundPosition: `${-x.start * pps}px 0`,
+                            } : undefined}
+                          >
+                            {w > 44 && <span className="tabular absolute bottom-1 left-2 rounded bg-black/65 px-1 text-[10px] font-semibold">{fmtTime(itemLen(x))}</span>}
+                          </div>
+                        ) : (
+                          <div className="absolute inset-0 flex items-center justify-center rounded-[10px] border border-dashed border-line-strong bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(255,255,255,0.05)_6px_12px)] text-[10.5px] font-semibold text-muted">
+                            {w > 40 ? "Gap" : ""}
+                          </div>
+                        )}
+                        {on && (
+                          <motion.div layoutId="sel-frame" transition={spring} className="pointer-events-none absolute -inset-[2px] rounded-[12px] border-2 border-white" />
+                        )}
+                        {on && x.kind === "clip" && (
+                          <>
+                            <span
+                              onPointerDown={(e) => dragEdge(e, "start")}
+                              aria-label="Trim start"
+                              className="absolute -left-3 top-[-2px] bottom-[-2px] z-10 flex w-4 touch-none cursor-ew-resize items-center justify-center rounded-l-[10px] bg-white text-black"
+                            >
+                              <ChevronLeft className="size-3.5" strokeWidth={3} />
+                            </span>
+                            <span
+                              onPointerDown={(e) => dragEdge(e, "end")}
+                              aria-label="Trim end"
+                              className="absolute -right-3 top-[-2px] bottom-[-2px] z-10 flex w-4 touch-none cursor-ew-resize items-center justify-center rounded-r-[10px] bg-white text-black"
+                            >
+                              <ChevronRight className="size-3.5" strokeWidth={3} />
+                            </span>
+                          </>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+              <div className="h-3" />
+            </div>
           </div>
+          {/* fixed playhead */}
+          <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 -translate-x-1/2">
+            <div className="mx-auto mt-[18px] size-2.5 rounded-full bg-white shadow" />
+            <div className="mx-auto h-[66px] w-[2px] rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.9)]" />
+          </div>
+          {/* split flash */}
+          <AnimatePresence>
+            {cutFlash > 0 && (
+              <motion.div
+                key={cutFlash}
+                className="pointer-events-none absolute left-1/2 top-[22px] z-30 h-[64px] w-[3px] -translate-x-1/2 rounded-full bg-accent"
+                initial={{ opacity: 1, scaleY: 0.2, boxShadow: "0 0 0 0 rgba(40,147,204,0.8)" }}
+                animate={{ opacity: 0, scaleY: 1.15, boxShadow: "0 0 24px 8px rgba(40,147,204,0)" }}
+                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              />
+            )}
+          </AnimatePresence>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={strip_url} alt="" hidden onError={() => setStrip(false)} />
+        </div>
 
-          <div className="flex items-center gap-3 rounded-xl bg-surface px-3 py-1">
-            <span className="w-[96px] shrink-0 text-[12.5px] text-muted">Original sound</span>
-            <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={200} step={5} />
-            <span className="tabular w-11 shrink-0 text-right text-[12.5px] font-semibold">{volume}%</span>
-          </div>
-          <p className="text-center text-[11.5px] text-faint">
-            Tap a piece to select it, drag its blue edges to trim. Saves as a new clip; the original stays in the gallery.
-          </p>
+        {/* Tools */}
+        <div className="flex gap-1 px-3 pt-2">
+          <button className={tool} onClick={split} disabled={inGap}><Scissors className="size-5" />Split</button>
+          <button className={tool} onClick={remove} disabled={!sel}>
+            <Trash2 className="size-5" />{sel?.kind === "gap" ? "Close gap" : "Delete"}
+          </button>
+          <button className={tool} onClick={() => move(-1)} disabled={selIndex <= 0}><ChevronLeft className="size-5" />Move</button>
+          <button className={tool} onClick={() => move(1)} disabled={selIndex < 0 || selIndex >= items.length - 1}><ChevronRight className="size-5" />Move</button>
+          <button className={tool} onClick={undo} disabled={!history.length}><Undo2 className="size-5" />Undo</button>
+          <button className={tool} onClick={reset} disabled={unchanged}><RotateCcw className="size-5" />Reset</button>
+        </div>
+
+        <div className="mx-3 mt-2 mb-3 flex items-center gap-3 rounded-xl bg-surface px-3 py-0.5">
+          <span className="w-[96px] shrink-0 text-[12.5px] text-muted">Original sound</span>
+          <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={200} step={5} />
+          <span className="tabular w-11 shrink-0 text-right text-[12.5px] font-semibold">{volume}%</span>
         </div>
       </motion.div>
     </>

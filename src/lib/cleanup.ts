@@ -29,5 +29,5 @@ export async function purgeMedia(id: string, fileName: string) {
   await db.postMedia.deleteMany({ where: { mediaId: id } });
   await db.media.delete({ where: { id } });
   await fs.rm(filePath(fileName), { force: true });
-  await fs.rm(path.join(UPLOAD_DIR, "strips", `${id}.jpg`), { force: true }); // editor filmstrip cache
+  for (const f of [`${id}.jpg`, `${id}-poster.jpg`]) await fs.rm(path.join(UPLOAD_DIR, "strips", f), { force: true }); // thumbnail caches
 }

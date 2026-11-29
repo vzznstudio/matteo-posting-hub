@@ -1,19 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locate, splitAt, total, type Seg } from "./timeline.ts";
+import { locate, removeAt, splitAt, total, type Item } from "./timeline.ts";
 
-const segs: Seg[] = [{ id: "a", start: 10, end: 14 }, { id: "b", start: 0, end: 2 }];
+let n = 0;
+const id = () => `n${n++}`;
+const items: Item[] = [{ id: "a", kind: "clip", start: 10, end: 14 }, { id: "b", kind: "clip", start: 0, end: 2 }];
 
-test("locate maps edited time to source time across reordered segments", () => {
-  assert.equal(total(segs), 6);
-  assert.deepEqual(locate(segs, 1), { index: 0, src: 11, offset: 0 });
-  assert.deepEqual(locate(segs, 5), { index: 1, src: 1, offset: 4 });
-  assert.equal(locate(segs, 99).src, 2); // clamps to the end
+test("locate maps edited time across reordered clips", () => {
+  assert.equal(total(items), 6);
+  assert.deepEqual(locate(items, 1), { index: 0, local: 1, offset: 0 });
+  assert.deepEqual(locate(items, 5), { index: 1, local: 1, offset: 4 });
+  assert.equal(locate(items, 99).local, 2);
 });
 
-test("splitAt cuts at the playhead and refuses slivers", () => {
-  let n = 0;
-  const out = splitAt(segs, 2, () => `n${n++}`);
-  assert.deepEqual(out.map((s) => [s.start, s.end]), [[10, 12], [12, 14], [0, 2]]);
-  assert.equal(splitAt(segs, 0.1, () => "x"), segs);
+test("splitAt cuts the clip under the playhead and refuses slivers", () => {
+  const out = splitAt(items, 2, id);
+  assert.deepEqual(out.map((x) => x.kind === "clip" && [x.start, x.end]), [[10, 12], [12, 14], [0, 2]]);
+  assert.equal(splitAt(items, 0.1, id), items);
+});
+
+test("removeAt leaves a gap, merges neighbour gaps, and deleting a gap closes it", () => {
+  const three = splitAt(items, 2, id); // 2s, 2s, 2s
+  const g1 = removeAt(three, 1, id);
+  assert.deepEqual(g1.map((x) => x.kind), ["clip", "gap", "clip"]);
+  assert.equal(total(g1), 6);
+  const g2 = removeAt(g1, 2, id); // clip next to the gap -> one merged gap
+  assert.deepEqual(g2.map((x) => x.kind), ["clip", "gap"]);
+  assert.equal(total(g2), 6);
+  const closed = removeAt(g2, 1, id);
+  assert.deepEqual(closed.map((x) => x.kind), ["clip"]);
+  assert.equal(total(closed), 2);
 });

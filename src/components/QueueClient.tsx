@@ -179,7 +179,8 @@ function Row({ post: p, draggable, onOpen, onToggle }: { post: PostDTO; draggabl
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{p.caption.split("\n")[0] || "No caption"}</span>
           <span className="mt-0.5 block truncate text-[12.5px] text-muted">
-            <span className="tabular">{formatWhen(p.scheduledAt)}</span>
+            {/* Server and phone can be in different time zones; the phone's local time wins. */}
+            <span className="tabular" suppressHydrationWarning>{formatWhen(p.scheduledAt)}</span>
             {" · "}{p.format === "reel" ? "Reel" : "Carousel"}
             {p.groupName ? ` · ${p.groupName}` : ""}
           </span>

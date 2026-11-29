@@ -3,13 +3,15 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export type Probe = { duration: number | null; width: number | null; height: number | null; hasAudio: boolean };
-export type Segment = { start: number; end: number };
+export type Probe = { duration: number | null; width: number | null; height: number | null; hasAudio: boolean; fps: number };
+/** A piece of the source, or a gap rendered as black frames + silence. */
+export type Segment = { start: number; end: number } | { gap: number };
+const segLen = (s: Segment) => ("gap" in s ? s.gap : s.end - s.start);
 
 /** Real duration/size of a file on disk (the browser's numbers can't be trusted after edits). */
 export async function probe(file: string): Promise<Probe> {
-  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "json", file]);
-  const j = JSON.parse(stdout) as { format?: { duration?: string }; streams?: { codec_type: string; width?: number; height?: number }[] };
+  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,avg_frame_rate", "-of", "json", file]);
+  const j = JSON.parse(stdout) as { format?: { duration?: string }; streams?: { codec_type: string; width?: number; height?: number; avg_frame_rate?: string }[] };
   const v = j.streams?.find((s) => s.codec_type === "video");
   const d = Number(j.format?.duration);
   return {
@@ -17,25 +19,42 @@ export async function probe(file: string): Promise<Probe> {
     width: v?.width ?? null,
     height: v?.height ?? null,
     hasAudio: !!j.streams?.some((s) => s.codec_type === "audio"),
+    fps: parseRate(v?.avg_frame_rate),
   };
+}
+
+function parseRate(r?: string) {
+  const [a, b] = (r ?? "").split("/").map(Number);
+  const f = b ? a / b : a;
+  return Number.isFinite(f) && f >= 10 && f <= 120 ? Math.round(f * 1000) / 1000 : 30;
 }
 
 /** Clamp, drop too-short pieces; keeps the given order (segments may be reordered by the user). */
 export function cleanSegments(raw: unknown, duration: number): Segment[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .map((s) => ({ start: Math.max(0, Number(s?.start) || 0), end: Math.min(duration, Number(s?.end) || 0) }))
-    .filter((s) => s.end - s.start >= 0.2)
+    .map((s): Segment => (s && "gap" in s
+      ? { gap: Math.min(Math.max(Number(s.gap) || 0, 0), 600) }
+      : { start: Math.max(0, Number(s?.start) || 0), end: Math.min(duration, Number(s?.end) || 0) }))
+    .filter((s) => segLen(s) >= 0.2)
     .slice(0, 50);
 }
 
-/** ffmpeg filter graph: cut each segment, join them in order, apply the sound gain. */
-export function editGraph(segs: Segment[], audio: boolean, gain: number) {
+/** ffmpeg filter graph: cut each piece (or make a black/silent gap), normalise, join in order, apply gain. */
+export function editGraph(segs: Segment[], audio: boolean, gain: number, f: { w: number; h: number; fps: number } = { w: 1080, h: 1920, fps: 30 }) {
   const parts: string[] = [];
   const t = (n: number) => n.toFixed(3);
+  // Every piece gets the same size, rate and formats so concat accepts gaps next to clips.
+  const vNorm = `scale=${f.w}:${f.h}:force_original_aspect_ratio=decrease,pad=${f.w}:${f.h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${f.fps},format=yuv420p`;
+  const aNorm = "aformat=sample_rates=48000:channel_layouts=stereo";
   segs.forEach((s, i) => {
-    parts.push(`[0:v]trim=start=${t(s.start)}:end=${t(s.end)},setpts=PTS-STARTPTS[v${i}]`);
-    if (audio) parts.push(`[0:a]atrim=start=${t(s.start)}:end=${t(s.end)},asetpts=PTS-STARTPTS[a${i}]`);
+    if ("gap" in s) {
+      parts.push(`color=c=black:s=${f.w}x${f.h}:r=${f.fps}:d=${t(s.gap)},${vNorm}[v${i}]`);
+      if (audio) parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${t(s.gap)}[a${i}]`);
+    } else {
+      parts.push(`[0:v]trim=start=${t(s.start)}:end=${t(s.end)},setpts=PTS-STARTPTS,${vNorm}[v${i}]`);
+      if (audio) parts.push(`[0:a]atrim=start=${t(s.start)}:end=${t(s.end)},asetpts=PTS-STARTPTS,${aNorm}[a${i}]`);
+    }
   });
   const ins = segs.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
   parts.push(`${ins}concat=n=${segs.length}:v=1:a=${audio ? 1 : 0}[vo]${audio ? "[ac]" : ""}`);
@@ -44,14 +63,16 @@ export function editGraph(segs: Segment[], audio: boolean, gain: number) {
 }
 
 /** Cut + join segments, set original-sound gain (1 = unchanged, 0 = silent). H.264/AAC MP4, faststart. */
-export async function editVideo(input: string, output: string, o: { segments: Segment[]; gain: number; hasAudio: boolean }) {
+export async function editVideo(input: string, output: string, o: { segments: Segment[]; gain: number; hasAudio: boolean; w: number; h: number; fps: number }) {
   const audio = o.hasAudio && o.gain > 0;
-  const args = ["-y", "-v", "error", "-i", input, "-filter_complex", editGraph(o.segments, audio, o.gain), "-map", "[vo]"];
+  const args = ["-y", "-v", "error", "-i", input, "-filter_complex", editGraph(o.segments, audio, o.gain, { w: even(o.w), h: even(o.h), fps: o.fps }), "-map", "[vo]"];
   if (audio) args.push("-map", "[ao]", "-c:a", "aac", "-b:a", "192k");
   args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output);
   // shortcut: runs in the request (fine for reels up to a few minutes); move to a job queue if clips get long.
   await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 }
+
+const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** One JPEG strip of `count` evenly spaced frames, each `h` px tall, for the editor timeline. */
 export async function filmstrip(input: string, output: string, duration: number, count = 12, h = 96) {

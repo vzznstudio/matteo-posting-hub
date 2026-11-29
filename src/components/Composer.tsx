@@ -13,6 +13,7 @@ import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
 import { api, Avatar, Button, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 import { fmtTime, VideoEditor } from "./VideoEditor";
+import { MediaTile } from "./MediaTile";
 import { ACCEPT, uploadFile } from "./upload";
 
 type Uploading = { key: string; name: string; pct: number };
@@ -537,17 +538,10 @@ function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: 
       {...attributes}
       {...listeners}
     >
-      {m.mime.startsWith("video/") ? (
-        <video src={`${m.url}#t=0.1`} className="size-full object-cover" muted preload="metadata" />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={m.url} alt="" className="size-full object-cover" draggable={false} />
-      )}
+      <MediaTile m={m} />
       {isCutOff(m) && <span className="absolute inset-x-1.5 top-8 rounded-md bg-danger px-1 py-0.5 text-center text-[10.5px] font-semibold text-white">Cut off, re-upload</span>}
       {showIndex && <span className="tabular absolute top-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{index + 1}</span>}
-      {isVideo && (
-        <span className="tabular absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{m.duration ? fmtTime(m.duration) : <Clapperboard className="my-0.5 size-3" />}</span>
-      )}
+
       <button
         aria-label="Remove"
         onPointerDown={(e) => e.stopPropagation()}
@@ -680,12 +674,7 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
                 onClick={() => setChosen((c) => (single ? [m.id] : on ? c.filter((x) => x !== m.id) : [...c, m.id]))}
                 className={`relative aspect-square overflow-hidden rounded-lg bg-elev ring-2 transition ${on ? "ring-accent" : "ring-transparent"}`}
               >
-                {m.mime.startsWith("video/") ? (
-                  <video src={`${m.url}#t=0.1`} className="size-full object-cover" muted preload="metadata" />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.url} alt="" className="size-full object-cover" loading="lazy" />
-                )}
+                <MediaTile m={m} />
                 {on && (
                   <span className="tabular absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-accent text-[12px] font-bold">
                     {single ? <Check className="size-3.5" /> : chosen.indexOf(m.id) + 1}

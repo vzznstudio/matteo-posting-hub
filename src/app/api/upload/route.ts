@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { ensureUploadDir, filePath } from "@/lib/storage";
+import { probe } from "@/lib/video";
 
 const ALLOWED = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/;
 
@@ -42,11 +43,16 @@ export async function PUT(req: Request) {
     const v = Number(q.get(k));
     return Number.isFinite(v) && v > 0 ? v : null;
   };
-  const w = num("w"), h = num("h");
+  let w = num("w"), h = num("h"), d = num("d");
+  // Videos: trust ffprobe over the browser (it can miss duration, e.g. some MOV files on iPad).
+  if (mime.startsWith("video/")) {
+    const p = await probe(dest).catch(() => null);
+    if (p?.duration) { d = p.duration; w = p.width ?? w; h = p.height ?? h; }
+  }
   const media = await db.media.create({
     data: {
       fileName, originalName, mime, size: BigInt(size),
-      width: w ? Math.round(w) : null, height: h ? Math.round(h) : null, duration: num("d"),
+      width: w ? Math.round(w) : null, height: h ? Math.round(h) : null, duration: d,
     },
   });
   return NextResponse.json({ ...media, size });
