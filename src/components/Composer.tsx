@@ -10,9 +10,11 @@ import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryH
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
-import { api, Avatar, Button, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
+import { api, Avatar, Button, fmtTime, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
-import { fmtTime, VideoEditor } from "./VideoEditor";
+import dynamic from "next/dynamic";
+// Timeline editor is heavy and browser-only; load it when opened.
+const VideoEditor = dynamic(() => import("./VideoEditor").then((m) => m.VideoEditor), { ssr: false });
 import { MediaTile } from "./MediaTile";
 import { ACCEPT, uploadFile } from "./upload";
 

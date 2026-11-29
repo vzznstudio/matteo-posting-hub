@@ -297,3 +297,7 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
     </Slider.Root>
   );
 }
+
+/** 0:07.5 under a minute, 1:05 above. */
+export const fmtTime = (t: number) =>
+  `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t < 60 ? "." + Math.floor((t % 1) * 10) : ""}`;

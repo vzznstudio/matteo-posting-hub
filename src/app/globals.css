@@ -149,3 +149,20 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Timeline editor (@xzdarcy/react-timeline-editor) in the hub's dark style, sized for touch. */
+.hub-timeline .timeline-editor { background: transparent; font-family: inherit; }
+.hub-timeline .timeline-editor-time-unit-scale { color: var(--color-faint); font-size: 10px; }
+.hub-timeline .timeline-editor-edit-row { background-color: transparent; border-bottom: 0; }
+.hub-timeline .timeline-editor-action { background: transparent; border-radius: 8px; }
+.hub-timeline .timeline-editor-action-left-stretch,
+.hub-timeline .timeline-editor-action-right-stretch { width: 16px !important; background: rgba(255, 255, 255, 0.92); z-index: 2; }
+.hub-timeline .timeline-editor-action-left-stretch { border-radius: 8px 0 0 8px; }
+.hub-timeline .timeline-editor-action-right-stretch { border-radius: 0 8px 8px 0; }
+.hub-timeline .timeline-editor-action-left-stretch::after,
+.hub-timeline .timeline-editor-action-right-stretch::after { border-color: transparent !important; width: 2px !important; height: 18px !important; background: rgba(0, 0, 0, 0.55); top: 50% !important; left: 7px !important; transform: translateY(-50%); }
+.hub-timeline .timeline-editor-cursor { border-left-color: #fff !important; }
+.hub-timeline .timeline-editor-cursor-top { transform: scale(1.4); transform-origin: top center; }
+.hub-timeline .timeline-editor-cursor-area { width: 28px !important; left: -14px !important; }
+.hub-timeline .timeline-editor-drag-line { border-left-color: var(--color-accent) !important; }
+.hub-timeline .timeline-editor-edit-area .ReactVirtualized__Grid { overflow-y: hidden !important; scrollbar-width: thin; }

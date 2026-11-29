@@ -80,3 +80,9 @@ export async function filmstrip(input: string, output: string, duration: number,
   await run("ffmpeg", ["-y", "-v", "error", "-i", input, "-vf", `fps=${fps},scale=-2:${h},tile=${count}x1`, "-frames:v", "1", "-q:v", "5", output],
     { timeout: 120_000 });
 }
+
+/** Single JPEG frame for gallery tiles (falls back to the very first frame for tiny clips). */
+export async function posterFrame(input: string, output: string) {
+  const grab = (at: string) => run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", input, "-frames:v", "1", "-vf", "scale=-2:640", "-q:v", "4", output], { timeout: 60_000 });
+  await grab("0.5").catch(() => grab("0"));
+}

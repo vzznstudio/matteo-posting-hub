@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { filePath, UPLOAD_DIR } from "@/lib/storage";
-import { filmstrip, probe } from "@/lib/video";
+import { filmstrip, posterFrame, probe } from "@/lib/video";
 
 // Timeline thumbnails for the video editor: one 12-frame JPEG strip, made once and cached on disk.
 // ?poster=1 gives a single frame instead (iPad Safari leaves <video preload=metadata> tiles blank).
@@ -18,11 +18,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const src = filePath(m.fileName);
     const duration = m.duration ?? (await probe(src)).duration ?? 1;
     try {
-      if (poster) await filmstrip(src, out, Math.min(duration, 2), 1, 640); // one frame from the start
+      if (poster) await posterFrame(src, out);
       else await filmstrip(src, out, duration);
-    } catch {
+    } catch (e) {
       fs.rmSync(out, { force: true });
-      return new Response("Could not make thumbnails", { status: 500 });
+      // The ffmpeg message makes a broken server setup (e.g. ffmpeg missing) visible in the network tab.
+      const why = (e as Error).message.split("\n").slice(0, 2).join(" ").slice(0, 300);
+      console.error("thumbnail failed", m.id, why);
+      return new Response(`Could not make thumbnails: ${why}`, { status: 500 });
     }
   }
   return new Response(fs.readFileSync(out), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
