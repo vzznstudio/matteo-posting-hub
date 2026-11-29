@@ -38,7 +38,7 @@ function postizSettings(post: FullPost, platform: string, privacy: string) {
     if (post.music && musicApplies(platform, post.format as Format)) {
       const m = post.music as unknown as Track;
       const pct = (v: unknown, d: number) => Math.round(Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : d)));
-      s.audio = { id: m.id, title: m.title, artist: m.artist, image: m.image, audio_volume: pct(m.audio_volume, 50), video_volume: pct(m.video_volume, 50) };
+      s.audio = { id: m.id, title: m.title, artist: m.artist, image: m.image, audio_volume: pct(m.audio_volume, 50), video_volume: pct(m.video_volume, 100) };
     }
     return s;
   }

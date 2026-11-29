@@ -145,7 +145,7 @@ function ReelScreen({ media, account, caption, music, muted, onToggleSound }: Om
     // Fills the screen from the top edge (status bar floats over it) down to the nav bar, like Instagram.
     <div className="relative -mt-[38px] flex-1 overflow-hidden bg-black">
       <button type="button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={onToggleSound} disabled={!isVideo} className="absolute inset-0 flex items-center justify-center">
-        <MediaView m={media} cover={false} muted={muted} volume={music ? (music.video_volume ?? 50) / 100 : 1} />
+        <MediaView m={media} cover={false} muted={muted} volume={music ? (music.video_volume ?? 100) / 100 : 1} />
       </button>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.4)_0%,transparent_16%,transparent_62%,rgba(0,0,0,0.7)_100%)]" />
       <div className="pointer-events-none absolute top-[44px] right-4 left-4 flex items-center justify-between text-white">

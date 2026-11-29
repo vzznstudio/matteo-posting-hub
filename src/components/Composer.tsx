@@ -600,11 +600,21 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
       )}
       {value && (
         <div className="mb-3 grid gap-1 rounded-xl bg-elev px-3 py-2">
-          {([["audio_volume", "Music"], ["video_volume", "Original sound"]] as const).map(([k, label]) => (
+          {([["audio_volume", "Music", 50], ["video_volume", "Original sound", 100]] as const).map(([k, label, def]) => (
             <div key={k} className="flex items-center gap-3">
               <span className="w-[104px] shrink-0 text-[12.5px] text-muted">{label}</span>
-              <RangeSlider label={`${label} volume`} value={[value[k] ?? 50]} onChange={([v]) => onChange({ ...value, [k]: v })} />
-              <span className="tabular w-10 shrink-0 text-right text-[12.5px] font-semibold">{value[k] ?? 50}%</span>
+              <RangeSlider label={`${label} volume`} value={[value[k] ?? def]} onChange={([v]) => onChange({ ...value, [k]: v })} />
+              <span className="tabular w-10 shrink-0 text-right text-[12.5px] font-semibold">{value[k] ?? def}%</span>
+              {k === "audio_volume" && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...value, audio_volume: 1 })}
+                  aria-pressed={value.audio_volume === 1}
+                  className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold transition-colors ${value.audio_volume === 1 ? "bg-accent text-white" : "bg-elev2 text-muted hover:text-ink"}`}
+                >
+                  1%
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -620,7 +630,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
         {tracks?.map((t) => (
           <button
             key={t.id}
-            onClick={() => onChange({ ...t, audio_volume: value?.audio_volume ?? 50, video_volume: value?.video_volume ?? 50 })}
+            onClick={() => onChange({ ...t, audio_volume: value?.audio_volume ?? 50, video_volume: value?.video_volume ?? 100 })}
             className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-elev ${value?.id === t.id ? "bg-elev" : ""}`}
           >
             <TrackArt t={t} />
