@@ -351,11 +351,16 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                     <SortableContext items={media.map((m) => m.id)} strategy={horizontalListSortingStrategy}>
                       <div className="mb-4 flex gap-3 overflow-x-auto pb-1 no-scrollbar">
                         {media.map((m, i) => (
-                          <Thumb key={m.id} m={m} index={i} showIndex={format === "carousel"} onEdit={() => setEditingVideo(m)} onRemove={() => setMedia((x) => x.filter((y) => y.id !== m.id))} />
+                          <Thumb key={m.id} m={m} index={i} showIndex={format === "carousel"} onEdit={format === "carousel" ? () => setEditingVideo(m) : undefined} onRemove={() => setMedia((x) => x.filter((y) => y.id !== m.id))} />
                         ))}
                       </div>
                     </SortableContext>
                   </DndContext>
+                )}
+                {format === "reel" && media[0]?.mime.startsWith("video/") && (
+                  <Button onClick={() => setEditingVideo(media[0])} className="mb-1 w-full">
+                    <Scissors className="size-4" /> Edit video <span className="font-normal text-muted">· trim, split, sound</span>
+                  </Button>
                 )}
                 {uploading.map((u) => (
                   <div key={u.key} className="mb-3 rounded-xl bg-elev px-3 py-2.5 text-[12.5px]">
@@ -521,13 +526,14 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
-function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: number; showIndex: boolean; onRemove: () => void; onEdit: () => void }) {
+function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: number; showIndex: boolean; onRemove: () => void; onEdit?: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id });
+  const isVideo = m.mime.startsWith("video/");
   return (
+    // Sortable wrapper holds the tile and, for videos, a full Edit button under it (not a drag handle).
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined }} className="flex w-[96px] shrink-0 flex-col gap-2">
     <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined }}
-      className={`relative h-[124px] w-[96px] shrink-0 cursor-grab touch-none overflow-hidden rounded-xl bg-elev active:cursor-grabbing ${isDragging ? "scale-105 shadow-[0_16px_32px_-8px_rgba(0,0,0,0.9)]" : ""}`}
+      className={`relative h-[124px] w-full cursor-grab touch-none overflow-hidden rounded-xl bg-elev active:cursor-grabbing ${isDragging ? "scale-105 shadow-[0_16px_32px_-8px_rgba(0,0,0,0.9)]" : ""}`}
       {...attributes}
       {...listeners}
     >
@@ -539,18 +545,8 @@ function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: 
       )}
       {isCutOff(m) && <span className="absolute inset-x-1.5 top-8 rounded-md bg-danger px-1 py-0.5 text-center text-[10.5px] font-semibold text-white">Cut off, re-upload</span>}
       {showIndex && <span className="tabular absolute top-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{index + 1}</span>}
-      {m.mime.startsWith("video/") && (
-        <>
-          <span className="tabular absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{m.duration ? fmtTime(m.duration) : <Clapperboard className="my-0.5 size-3" />}</span>
-          <button
-            aria-label="Trim and volume"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onEdit}
-            className="absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-black/75 hover:bg-black"
-          >
-            <Scissors className="size-3.5" />
-          </button>
-        </>
+      {isVideo && (
+        <span className="tabular absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{m.duration ? fmtTime(m.duration) : <Clapperboard className="my-0.5 size-3" />}</span>
       )}
       <button
         aria-label="Remove"
@@ -560,6 +556,12 @@ function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: 
       >
         <X className="size-3.5" />
       </button>
+    </div>
+    {isVideo && onEdit && (
+      <Button size="sm" onClick={onEdit} className="w-full">
+        <Scissors className="size-3.5" /> Edit
+      </Button>
+    )}
     </div>
   );
 }
