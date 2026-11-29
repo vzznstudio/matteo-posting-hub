@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, RotateCcw, Scissors, Trash2, Upload, X } from "lucide-react";
+import { Check, CheckSquare, Clapperboard, Image as ImageIcon, RotateCcw, Scissors, Trash2, Upload, X } from "lucide-react";
 import { VideoEditor } from "./VideoEditor";
 import { MediaTile } from "./MediaTile";
 import type { MediaDTO } from "@/lib/types";
@@ -19,12 +19,16 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
   const [tab, setTab] = useState<"library" | "bin">("library");
   const [kind, setKind] = useState<"all" | "image" | "video">("all");
   const [selected, setSelected] = useState<string[]>([]);
+  // Select mode: tapping a card selects it instead of opening it.
+  const [selecting, setSelecting] = useState(false);
   const [viewing, setViewing] = useState<MediaDTO | null>(null);
   const [editing, setEditing] = useState<MediaDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState<{ key: string; name: string; pct: number }[]>([]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setSelected([]), [tab, kind]);
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const exitSelect = () => { setSelecting(false); setSelected([]); };
   // Fresh uploads show instantly; the server list takes over once refresh brings them in.
   const [fresh, setFresh] = useState<MediaDTO[]>([]);
   const library = [...fresh.filter((f) => !serverLibrary.some((m) => m.id === f.id) && !bin.some((m) => m.id === f.id)), ...serverLibrary];
@@ -53,7 +57,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
       }
     }
     setBusy(false);
-    setSelected([]);
+    exitSelect();
     const done = ids.length - failed;
     if (done) toast(action === "trash" ? `${done} moved to the bin. You can restore them for ${purgeDays} days` : action === "restore" ? `${done} restored` : `${done} deleted forever`);
     router.refresh();
@@ -78,7 +82,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
 
   return (
     <div
-      className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12"
+      className={`mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12 ${selecting ? "pb-36" : ""}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files); }}
     >
@@ -92,6 +96,11 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
         }
         actions={
           <>
+            {list.length > 0 && (
+              <Button size="sm" variant={selecting ? "secondary" : "ghost"} onClick={() => (selecting ? exitSelect() : setSelecting(true))}>
+                {selecting ? "Done" : <><CheckSquare className="size-3.5" /> Select</>}
+              </Button>
+            )}
             <Button variant="primary" size="sm" onClick={() => input.current?.click()}><Upload className="size-3.5" /> Upload</Button>
             <input ref={input} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { if (e.target.files) onFiles(e.target.files); e.target.value = ""; }} />
           </>
@@ -109,7 +118,9 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
         </div>
         <div className="flex gap-1">
           {(["all", "image", "video"] as const).map((k) => (
-            <button key={k} onClick={() => setKind(k)} className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${kind === k ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>
+            <button key={k} onClick={() => setKind(k)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${kind === k ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>
+              {k === "image" && <ImageIcon className="size-3.5" />}
+              {k === "video" && <Clapperboard className="size-3.5" />}
               {k === "all" ? "All" : k === "image" ? "Photos" : "Videos"}
             </button>
           ))}
@@ -134,25 +145,34 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
             const on = selected.includes(m.id);
             const left = daysLeft(m);
             return (
-              <div key={m.id} className={`group relative aspect-[4/5] overflow-hidden rounded-lg bg-elev ring-2 transition ${on ? "ring-accent" : "ring-transparent"}`}>
-                <button onClick={() => setViewing(m)} className="size-full" aria-label={`View ${m.originalName}`}>
-                  <MediaTile m={m} />
-                </button>
+              <motion.div
+                key={m.id}
+                animate={{ scale: on ? 0.94 : 1 }}
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                className={`group relative aspect-[4/5] overflow-hidden rounded-lg bg-elev ring-2 transition-[box-shadow] ${on ? "ring-accent" : "ring-transparent"}`}
+              >
                 <button
-                  onClick={() => setSelected((s) => (on ? s.filter((x) => x !== m.id) : [...s, m.id]))}
-                  aria-label={on ? "Deselect" : "Select"}
-                  className={`absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 transition ${on ? "border-accent bg-accent" : "border-white/80 bg-black/40 opacity-100 md:opacity-0 md:group-hover:opacity-100"}`}
+                  onClick={() => (selecting ? toggle(m.id) : setViewing(m))}
+                  className="size-full"
+                  aria-pressed={selecting ? on : undefined}
+                  aria-label={selecting ? `${on ? "Deselect" : "Select"} ${m.originalName}` : `View ${m.originalName}`}
                 >
-                  {on && <Check className="size-3.5" strokeWidth={3} />}
+                  <MediaTile m={m} />
+                  {selecting && <span className={`absolute inset-0 transition-colors ${on ? "bg-accent/20" : "bg-transparent"}`} />}
                 </button>
-                
+                {selecting && (
+                  <span className={`pointer-events-none absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border-2 transition ${on ? "border-accent bg-accent" : "border-white/90 bg-black/40"}`}>
+                    {on && <Check className="size-3.5" strokeWidth={3} />}
+                  </span>
+                )}
+
                 {isCutOff(m) && <span className="pointer-events-none absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">Cut off, re-upload</span>}
                 {left !== null && (left <= 7 || tab === "bin") && (
                   <span className={`tabular pointer-events-none absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${tab === "bin" ? "bg-danger/90" : "bg-black/70"}`}>
                     {tab === "bin" ? `Deletes in ${left}d` : `Bin in ${left}d`}
                   </span>
                 )}
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -160,7 +180,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
 
       {/* Selection bar */}
       <AnimatePresence>
-        {selected.length > 0 && (
+        {selecting && (
           <motion.div
             initial={{ y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -168,14 +188,16 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="fixed inset-x-4 bottom-20 z-30 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-elev2 p-2 pl-4 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)] md:bottom-8"
           >
-            <span className="tabular flex-1 text-[13px] font-semibold">{selected.length} selected</span>
-            <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
+            <span className="tabular flex-1 text-[13px] font-semibold">{selected.length ? `${selected.length} selected` : "Tap to select"}</span>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(selected.length === list.length ? [] : list.map((m) => m.id))}>
+              {selected.length === list.length ? "None" : "All"}
+            </Button>
             {tab === "library" ? (
-              <Button size="sm" variant="danger" loading={busy} onClick={() => bulk("trash")}><Trash2 className="size-3.5" /> Move to bin</Button>
+              <Button size="sm" variant="danger" loading={busy} disabled={!selected.length} onClick={() => bulk("trash")}><Trash2 className="size-3.5" /> Move to bin</Button>
             ) : (
               <>
-                <Button size="sm" loading={busy} onClick={() => bulk("restore")}><RotateCcw className="size-3.5" /> Restore</Button>
-                <Button size="sm" variant="danger" loading={busy} onClick={() => bulk("purge")}>Delete forever</Button>
+                <Button size="sm" loading={busy} disabled={!selected.length} onClick={() => bulk("restore")}><RotateCcw className="size-3.5" /> Restore</Button>
+                <Button size="sm" variant="danger" loading={busy} disabled={!selected.length} onClick={() => bulk("purge")}>Delete forever</Button>
               </>
             )}
           </motion.div>

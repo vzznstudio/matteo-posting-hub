@@ -36,6 +36,9 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
   const [half, setHalf] = useState(160);
   const [saving, setSaving] = useState(false);
   const [cutFlash, setCutFlash] = useState(0);
+  // While a start edge is dragged, the clip is pushed right by shiftPx so its edge follows the finger;
+  // on release the gap closes with a layout animation (ripple).
+  const [trimming, setTrimming] = useState<{ id: string; edge: "start" | "end"; shiftPx: number; at: number } | null>(null);
   const [strip, setStrip] = useState(true);
 
   const itemsRef = useRef(items);
@@ -61,8 +64,14 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    if (dur && scroller.current) setPps(Math.min(120, Math.max(8, (scroller.current.clientWidth * 1.6) / dur)));
+    if (dur && scroller.current) setPps(fitPps(dur));
   }, [dur]);
+
+  /** Scale that shows a clip of length l across ~85% of the timeline width. */
+  function fitPps(l: number) {
+    const w = scroller.current?.clientWidth ?? 320;
+    return Math.min(160, Math.max(8, (w * 0.85) / Math.max(l, 0.5)));
+  }
 
   const scrollTo = useCallback((t: number) => {
     const el = scroller.current;
@@ -195,6 +204,7 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
     const before = items;
     let moved = false;
     (e.target as Element).setPointerCapture?.(e.pointerId);
+    setTrimming({ id: s0.id, edge, shiftPx: 0, at: edge === "start" ? s0.start : s0.end });
     const onMove = (ev: PointerEvent) => {
       moved = true;
       const d = (ev.clientX - x0) / ppsRef.current;
@@ -202,16 +212,22 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
         ? { ...s0, start: Math.min(Math.max(0, s0.start + d), s0.end - MIN_SEG) }
         : { ...s0, end: Math.max(Math.min(dur, s0.end + d), s0.start + MIN_SEG) };
       setItems((list) => list.map((x, k) => (k === i ? s : x)));
+      setTrimming({ id: s0.id, edge, shiftPx: edge === "start" ? (s.start - s0.start) * ppsRef.current : 0, at: edge === "start" ? s.start : s.end });
       if (video.current) video.current.currentTime = edge === "start" ? s.start : s.end - 0.04;
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      setTrimming(null);
       if (moved) setHistory((h) => [...h.slice(-40), before]);
       const list = itemsRef.current;
+      // Zoom back in if the edit got much shorter than the view.
+      const l = total(list);
+      const width = scroller.current?.clientWidth ?? 320;
+      if (l * ppsRef.current < width * 0.45) setPps(fitPps(l));
       const t = offsetOf(list, i) + (edge === "start" ? 0.01 : itemLen(list[i]) - 0.04);
-      setTime(t);
+      requestAnimationFrame(() => setTime(t));
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -310,7 +326,13 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
               {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
             </button>
           </div>
-          <span className="tabular"><b className="text-ink">{fmtTime(pos)}</b> / {fmtTime(len)}</span>
+          {trimming ? (
+            <span className="tabular rounded-full bg-white px-2.5 py-0.5 font-semibold text-black">
+              {trimming.edge === "start" ? "Start" : "End"} {fmtTime(trimming.at)} · {fmtTime(len)}
+            </span>
+          ) : (
+            <span className="tabular"><b className="text-ink">{fmtTime(pos)}</b> / {fmtTime(len)}</span>
+          )}
           <div className="flex items-center">
             <button onClick={() => setPps((p) => Math.max(8, p / 1.5))} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label="Zoom out"><Minus className="size-4" /></button>
             <button onClick={() => setPps((p) => Math.min(160, p * 1.5))} className="flex size-11 items-center justify-center rounded-full hover:bg-elev" aria-label="Zoom in"><Plus className="size-4" /></button>
@@ -341,17 +363,18 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
                   {items.map((x, i) => {
                     const w = itemLen(x) * pps;
                     const on = x.id === selId;
+                    const shift = trimming?.id === x.id ? trimming.shiftPx : 0;
                     return (
                       <motion.div
                         key={x.id}
-                        layout
+                        layout={trimming ? false : "position"}
                         transition={spring}
                         initial={{ opacity: 0, scaleY: 0.6 }}
                         animate={{ opacity: 1, scaleY: 1 }}
                         exit={{ opacity: 0, scaleY: 0.4 }}
                         onClick={(e) => { e.stopPropagation(); setSelId(on ? null : x.id); }}
-                        className={`relative shrink-0 overflow-visible ${i ? "ml-[2px]" : ""}`}
-                        style={{ width: w }}
+                        className="relative shrink-0 overflow-visible"
+                        style={{ width: w, marginLeft: (i ? 2 : 0) + shift }}
                       >
                         {x.kind === "clip" ? (
                           <div
@@ -371,23 +394,23 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
                           </div>
                         )}
                         {on && (
-                          <motion.div layoutId="sel-frame" transition={spring} className="pointer-events-none absolute -inset-[2px] rounded-[12px] border-2 border-white" />
+                          <div className="pointer-events-none absolute -inset-[3px] rounded-[12px] border-[3px] border-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" />
                         )}
                         {on && x.kind === "clip" && (
                           <>
                             <span
                               onPointerDown={(e) => dragEdge(e, "start")}
                               aria-label="Trim start"
-                              className="absolute -left-3 top-[-2px] bottom-[-2px] z-10 flex w-4 touch-none cursor-ew-resize items-center justify-center rounded-l-[10px] bg-white text-black"
+                              className="absolute -left-[22px] rounded-l-[12px] top-[-3px] bottom-[-3px] z-10 flex w-[22px] touch-none cursor-ew-resize items-center justify-center gap-[3px] bg-white text-black active:bg-accent"
                             >
-                              <ChevronLeft className="size-3.5" strokeWidth={3} />
+                              <span className="h-5 w-[2px] rounded bg-black/60" /><span className="h-5 w-[2px] rounded bg-black/60" />
                             </span>
                             <span
                               onPointerDown={(e) => dragEdge(e, "end")}
                               aria-label="Trim end"
-                              className="absolute -right-3 top-[-2px] bottom-[-2px] z-10 flex w-4 touch-none cursor-ew-resize items-center justify-center rounded-r-[10px] bg-white text-black"
+                              className="absolute -right-[22px] rounded-r-[12px] top-[-3px] bottom-[-3px] z-10 flex w-[22px] touch-none cursor-ew-resize items-center justify-center gap-[3px] bg-white text-black active:bg-accent"
                             >
-                              <ChevronRight className="size-3.5" strokeWidth={3} />
+                              <span className="h-5 w-[2px] rounded bg-black/60" /><span className="h-5 w-[2px] rounded bg-black/60" />
                             </span>
                           </>
                         )}
