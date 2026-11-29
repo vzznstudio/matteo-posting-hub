@@ -231,16 +231,17 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         }
       />
 
-      <div className="mb-6 grid grid-cols-2 rounded-xl bg-elev p-1 lg:hidden" role="tablist">
+      <div className="sticky top-[52px] z-20 mb-6 grid grid-cols-2 rounded-full bg-elev/90 p-[3px] backdrop-blur-xl lg:hidden" role="tablist">
         {(["edit", "preview"] as const).map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={mobileTab === t}
             onClick={() => setMobileTab(t)}
-            className={`rounded-lg py-2 text-[13px] font-semibold capitalize transition-colors ${mobileTab === t ? "bg-elev2 text-ink" : "text-muted"}`}
+            className={`relative rounded-full py-[7px] text-[13px] font-semibold capitalize transition-colors ${mobileTab === t ? "text-ink" : "text-muted"}`}
           >
-            {t}
+            {mobileTab === t && <motion.span layoutId="create-seg" className="absolute inset-0 rounded-full bg-[#636366]/60 shadow-[0_2px_8px_rgba(0,0,0,0.4)]" transition={{ type: "spring", stiffness: 520, damping: 40 }} />}
+            <span className="relative">{t}</span>
           </button>
         ))}
       </div>
@@ -654,7 +655,7 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
       <motion.div
         role="dialog"
         aria-label="Choose from gallery"
-        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[28px] border border-line bg-surface md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[760px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[28px]"
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col sheet rounded-t-[34px] border border-line md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[760px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[28px]"
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 40 }}
@@ -731,7 +732,7 @@ function GroupArranger({ groups, folders, onClose }: { groups: GroupDTO[]; folde
       <motion.div
         role="dialog"
         aria-label="Arrange groups"
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-[28px] border border-line bg-surface md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-[28px]"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col sheet rounded-t-[34px] border border-line md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-[28px]"
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 40 }}

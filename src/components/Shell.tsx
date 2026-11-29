@@ -74,30 +74,43 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </aside>
 
           {/* Mobile top bar */}
-          <header className="sticky top-0 z-30 flex h-14 items-center border-b border-line bg-bg/90 px-4 backdrop-blur-md md:hidden">
-            <span className="font-display text-[17px] tracking-[-0.01em]">
+          <header className="sticky top-0 z-30 flex h-12 items-center justify-center bg-bg/70 px-4 backdrop-blur-xl backdrop-saturate-150 md:hidden" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+            <span className="font-display text-[16px] tracking-[-0.01em]">
               Matteo&rsquo;s Posting Hub
             </span>
           </header>
 
-          <main className="min-w-0 flex-1 pb-24 md:pb-0">{children}</main>
+          <main className="min-w-0 flex-1 pb-28 md:pb-0">{children}</main>
 
-          {/* Mobile tab bar */}
+          {/* Mobile tab bar: iOS 26 style floating Liquid Glass pill with a sliding selection. */}
           <nav
-            className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-bg/95 backdrop-blur-md md:hidden"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+            className="fixed inset-x-3 z-30 md:hidden"
+            style={{ bottom: "max(10px, env(safe-area-inset-bottom))" }}
           >
-            {NAV.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-label={label}
-                className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] ${active(href) ? "text-ink" : "text-faint"}`}
-              >
-                <Icon className="size-6" strokeWidth={active(href) ? 2.4 : 1.7} />
-                {label}
-              </Link>
-            ))}
+            <div className="glass mx-auto flex h-[62px] max-w-[460px] items-center rounded-full p-1">
+              {NAV.map(({ href, label, icon: Icon }) => {
+                const on = active(href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-label={label}
+                    aria-current={on ? "page" : undefined}
+                    className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors active:scale-95 ${on ? "text-accent" : "text-ink/75"}`}
+                  >
+                    {on && (
+                      <motion.span
+                        layoutId="tab-active"
+                        className="absolute inset-0 rounded-full bg-white/[0.12]"
+                        transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                      />
+                    )}
+                    <Icon className="relative size-[22px]" strokeWidth={on ? 2.3 : 1.8} />
+                    <span className="relative">{label}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </nav>
         </div>
       </ToastProvider>

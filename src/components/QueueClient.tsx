@@ -232,7 +232,7 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
       <motion.aside
         role="dialog"
         aria-label="Post details"
-        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[28px] border border-line bg-surface md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[520px] md:rounded-none md:rounded-l-[28px]"
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col sheet rounded-t-[34px] border border-line md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[520px] md:rounded-none md:rounded-l-[28px]"
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}

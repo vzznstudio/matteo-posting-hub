@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-8" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[92px] z-50 flex flex-col items-center gap-2 px-4 md:bottom-8" aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
@@ -97,11 +97,12 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
         e.stopPropagation();
         onChange(!checked);
       }}
-      className={`relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-40 ${checked ? "bg-accent" : "bg-[#3a3a3a]"}`}
+      className={`group relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-40 ${checked ? "bg-accent" : "bg-[#39393d]"}`}
     >
       <motion.span
-        className="absolute top-[3px] left-[3px] size-5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
-        animate={{ x: checked ? 18 : 0 }}
+        // iOS: 27px knob that stretches while pressed.
+        className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.35)] transition-[width,margin] duration-200 group-active:w-[33px] ${checked ? "group-active:-ml-[6px]" : ""}`}
+        animate={{ x: checked ? 20 : 0 }}
         transition={{ type: "spring", stiffness: 600, damping: 35 }}
       />
     </button>
@@ -259,7 +260,7 @@ export function Modal({ title, onClose, children, footer }: { title: React.React
       <motion.div
         role="dialog"
         aria-modal="true"
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[460px] rounded-t-[24px] border border-line bg-surface sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-[24px]"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[460px] sheet rounded-t-[34px] border border-line sm:bg-surface sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-[24px]"
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 30 }}

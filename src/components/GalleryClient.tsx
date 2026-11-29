@@ -108,10 +108,10 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
       />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex rounded-xl bg-elev p-1">
+        <div className="flex rounded-full bg-elev p-[3px]">
           {(["library", "bin"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`relative rounded-lg px-4 py-1.5 text-[13px] font-semibold ${tab === t ? "text-ink" : "text-muted"}`}>
-              {tab === t && <motion.span layoutId="gal-tab" className="absolute inset-0 rounded-lg bg-elev2" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+            <button key={t} onClick={() => setTab(t)} className={`relative rounded-full px-4 py-[7px] text-[13px] font-semibold ${tab === t ? "text-ink" : "text-muted"}`}>
+              {tab === t && <motion.span layoutId="gal-tab" className="absolute inset-0 rounded-full bg-[#636366]/60 shadow-[0_2px_8px_rgba(0,0,0,0.4)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
               <span className="relative">{t === "library" ? "Library" : "Recycle bin"} <span className="tabular text-faint">{t === "library" ? library.length : bin.length}</span></span>
             </button>
           ))}
@@ -186,7 +186,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 80, opacity: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-x-4 bottom-20 z-30 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-elev2 p-2 pl-4 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)] md:bottom-8"
+            className="glass fixed inset-x-4 bottom-[88px] z-30 mx-auto flex max-w-lg items-center gap-2 rounded-full p-2 pl-5 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)] md:bottom-8"
           >
             <span className="tabular flex-1 text-[13px] font-semibold">{selected.length ? `${selected.length} selected` : "Tap to select"}</span>
             <Button size="sm" variant="ghost" onClick={() => setSelected(selected.length === list.length ? [] : list.map((m) => m.id))}>
