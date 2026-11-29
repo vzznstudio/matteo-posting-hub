@@ -56,7 +56,7 @@ function StatusBar() {
   );
 }
 
-function MediaView({ m, cover = true, muted = true }: { m?: MediaDTO; cover?: boolean; muted?: boolean }) {
+function MediaView({ m, cover = true, muted = true, volume = 1 }: { m?: MediaDTO; cover?: boolean; muted?: boolean; volume?: number }) {
   if (!m) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 bg-[#0e0e0e] text-[11px] text-faint">
@@ -67,7 +67,7 @@ function MediaView({ m, cover = true, muted = true }: { m?: MediaDTO; cover?: bo
   }
   const cls = `size-full ${cover ? "object-cover" : "object-contain"}`;
   return m.mime.startsWith("video/") ? (
-    <video key={m.id} src={m.url} className={cls} autoPlay muted={muted} loop playsInline />
+    <video key={m.id} ref={(v) => { if (v) v.volume = volume; }} src={m.url} className={cls} autoPlay muted={muted} loop playsInline />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={m.url} alt="" className={cls} />
@@ -97,7 +97,7 @@ function ReelScreen({ media, account, caption, music, muted, onToggleSound }: Om
     // Fills the screen from the top edge (status bar floats over it) down to the nav bar, like Instagram.
     <div className="relative -mt-[38px] flex-1 overflow-hidden bg-black">
       <button type="button" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={onToggleSound} disabled={!isVideo} className="absolute inset-0 flex items-center justify-center">
-        <MediaView m={media} cover={false} muted={muted} />
+        <MediaView m={media} cover={false} muted={muted} volume={music ? (music.video_volume ?? 50) / 100 : 1} />
       </button>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.4)_0%,transparent_16%,transparent_62%,rgba(0,0,0,0.7)_100%)]" />
       <div className="pointer-events-none absolute top-[44px] right-4 left-4 flex items-center justify-between text-white">

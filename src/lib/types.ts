@@ -44,7 +44,8 @@ export type MediaDTO = {
   trashedAt: string | null;
 };
 
-export type Track = { id: string; title: string; artist: string; image: string };
+// audio_volume / video_volume: 0-100, passed to Postiz as Instagram music vs original sound levels.
+export type Track = { id: string; title: string; artist: string; image: string; audio_volume?: number; video_volume?: number };
 
 export type TargetDTO = {
   accountId: string;
@@ -83,3 +84,6 @@ export const PLATFORM_LABEL: Record<string, string> = {
 };
 
 export const PLATFORM_ORDER = ["instagram", "youtube", "facebook", "tiktok"];
+
+/** Videos uploaded before the 10MB middleware fix were cut at exactly 10 MiB. */
+export const isCutOff = (m: { mime: string; size: number }) => m.mime.startsWith("video/") && m.size === 10485760;

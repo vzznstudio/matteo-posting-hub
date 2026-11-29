@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Clapperboard, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import type { MediaDTO } from "@/lib/types";
+import { isCutOff } from "@/lib/types";
 import { api, Button, formatBytes, PageHeader, useToast } from "./ui";
 import { ACCEPT, uploadFile } from "./upload";
 
@@ -147,6 +148,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
                   {on && <Check className="size-3.5" strokeWidth={3} />}
                 </button>
                 {m.mime.startsWith("video/") && <Clapperboard className="pointer-events-none absolute top-2 right-2 size-4 drop-shadow" />}
+                {isCutOff(m) && <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">Cut off, re-upload</span>}
                 {left !== null && (left <= 7 || tab === "bin") && (
                   <span className={`tabular pointer-events-none absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${tab === "bin" ? "bg-danger/90" : "bg-black/70"}`}>
                     {tab === "bin" ? `Deletes in ${left}d` : `Bin in ${left}d`}

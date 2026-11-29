@@ -3,6 +3,7 @@ import { postiz } from "./postiz";
 import { postforme } from "./postforme";
 import { publicMediaUrl } from "./storage";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
+import type { Track } from "./types";
 
 type FullPost = NonNullable<Awaited<ReturnType<typeof loadPost>>>;
 type Target = FullPost["targets"][number];
@@ -34,7 +35,11 @@ async function postizMedia(post: FullPost) {
 function postizSettings(post: FullPost, platform: string, privacy: string) {
   if (platform === "instagram") {
     const s: Record<string, unknown> = { __type: "instagram", post_type: "post", collaborators: [] };
-    if (post.music && musicApplies(platform, post.format as Format)) s.audio = post.music;
+    if (post.music && musicApplies(platform, post.format as Format)) {
+      const m = post.music as unknown as Track;
+      const pct = (v: unknown, d: number) => Math.round(Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : d)));
+      s.audio = { id: m.id, title: m.title, artist: m.artist, image: m.image, audio_volume: pct(m.audio_volume, 50), video_volume: pct(m.video_volume, 50) };
+    }
     return s;
   }
   if (platform === "facebook") return { __type: "facebook", post_type: "post" };

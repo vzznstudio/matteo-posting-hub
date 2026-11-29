@@ -6,11 +6,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Search, Send, Upload, X } from "lucide-react";
+import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Scissors, Search, Send, Upload, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
-import { PLATFORM_LABEL } from "@/lib/types";
+import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
-import { api, Avatar, Button, PageHeader, Toggle, toLocalInput, useEscape, useToast } from "./ui";
+import { api, Avatar, Button, Modal, PageHeader, RangeSlider, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 import { ACCEPT, uploadFile } from "./upload";
 
@@ -46,6 +46,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   // Lock freezes group + post type so a stray tap can't change them.
   const [locked, setLocked] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [editingVideo, setEditingVideo] = useState<MediaDTO | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -349,7 +350,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                     <SortableContext items={media.map((m) => m.id)} strategy={horizontalListSortingStrategy}>
                       <div className="mb-4 flex gap-3 overflow-x-auto pb-1 no-scrollbar">
                         {media.map((m, i) => (
-                          <Thumb key={m.id} m={m} index={i} showIndex={format === "carousel"} onRemove={() => setMedia((x) => x.filter((y) => y.id !== m.id))} />
+                          <Thumb key={m.id} m={m} index={i} showIndex={format === "carousel"} onEdit={() => setEditingVideo(m)} onRemove={() => setMedia((x) => x.filter((y) => y.id !== m.id))} />
                         ))}
                       </div>
                     </SortableContext>
@@ -472,6 +473,21 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         </aside>
       </div>
 
+      <AnimatePresence>
+        {editingVideo && (
+          <VideoEditor
+            m={editingVideo}
+            onClose={() => setEditingVideo(null)}
+            onSaved={(n) => {
+              setMedia((list) => list.map((x) => (x.id === editingVideo.id ? n : x)));
+              setUploaded((u) => [n, ...u]);
+              setEditingVideo(null);
+              toast(`Saved, now ${fmtTime(n.duration ?? 0)}. The original stays in the gallery.`);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>{arranging && <GroupArranger groups={groups} folders={folders} onClose={() => setArranging(false)} />}</AnimatePresence>
 
       <AnimatePresence>
@@ -501,7 +517,7 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
-function Thumb({ m, index, showIndex, onRemove }: { m: MediaDTO; index: number; showIndex: boolean; onRemove: () => void }) {
+function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: number; showIndex: boolean; onRemove: () => void; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id });
   return (
     <div
@@ -517,8 +533,21 @@ function Thumb({ m, index, showIndex, onRemove }: { m: MediaDTO; index: number; 
         // eslint-disable-next-line @next/next/no-img-element
         <img src={m.url} alt="" className="size-full object-cover" draggable={false} />
       )}
+      {isCutOff(m) && <span className="absolute inset-x-1.5 top-8 rounded-md bg-danger px-1 py-0.5 text-center text-[10.5px] font-semibold text-white">Cut off, re-upload</span>}
       {showIndex && <span className="tabular absolute top-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{index + 1}</span>}
-      {m.mime.startsWith("video/") && <Clapperboard className="absolute bottom-1.5 left-1.5 size-3.5 drop-shadow" />}
+      {m.mime.startsWith("video/") && (
+        <>
+          <span className="tabular absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 text-[11px] font-semibold">{m.duration ? fmtTime(m.duration) : <Clapperboard className="my-0.5 size-3" />}</span>
+          <button
+            aria-label="Trim and volume"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onEdit}
+            className="absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-black/75 hover:bg-black"
+          >
+            <Scissors className="size-3.5" />
+          </button>
+        </>
+      )}
       <button
         aria-label="Remove"
         onPointerDown={(e) => e.stopPropagation()}
@@ -566,6 +595,17 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
           <Button size="sm" variant="ghost" onClick={() => onChange(null)}>Remove</Button>
         </div>
       )}
+      {value && (
+        <div className="mb-3 grid gap-1 rounded-xl bg-elev px-3 py-2">
+          {([["audio_volume", "Music"], ["video_volume", "Original sound"]] as const).map(([k, label]) => (
+            <div key={k} className="flex items-center gap-3">
+              <span className="w-[104px] shrink-0 text-[12.5px] text-muted">{label}</span>
+              <RangeSlider label={`${label} volume`} value={[value[k] ?? 50]} onChange={([v]) => onChange({ ...value, [k]: v })} />
+              <span className="tabular w-10 shrink-0 text-right text-[12.5px] font-semibold">{value[k] ?? 50}%</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faint" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search songs, or browse trending" className="field pl-10" aria-label="Search music" />
@@ -577,7 +617,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
         {tracks?.map((t) => (
           <button
             key={t.id}
-            onClick={() => onChange(t)}
+            onClick={() => onChange({ ...t, audio_volume: value?.audio_volume ?? 50, video_volume: value?.video_volume ?? 50 })}
             className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-elev ${value?.id === t.id ? "bg-elev" : ""}`}
           >
             <TrackArt t={t} />
@@ -768,5 +808,87 @@ function ArrangeRow({ group, folder, hidden, onToggle }: { group: GroupDTO; fold
         {hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
       </button>
     </li>
+  );
+}
+
+const fmtTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t < 60 ? "." + Math.floor((t % 1) * 10) : ""}`;
+
+/** Trim a video and set its original sound level. Saves a new file; the original is kept. */
+function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () => void; onSaved: (n: MediaDTO) => void }) {
+  const toast = useToast();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [dur, setDur] = useState(m.duration ?? 0);
+  const [range, setRange] = useState<number[]>([0, m.duration ?? 0]);
+  const [volume, setVolume] = useState(100);
+  const [saving, setSaving] = useState(false);
+  const [start, end] = range;
+
+  // Keep playback inside the chosen range.
+  function onTime() {
+    const v = ref.current;
+    if (v && (v.currentTime < start - 0.05 || v.currentTime > end)) v.currentTime = start;
+  }
+  function onRange(next: number[]) {
+    const moved = next[0] !== start ? next[0] : next[1];
+    setRange(next);
+    if (ref.current) ref.current.currentTime = moved;
+  }
+  useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, volume / 100); }, [volume]);
+
+  async function save() {
+    setSaving(true);
+    try {
+      onSaved(await api<MediaDTO>(`/api/media/${m.id}`, { method: "POST", json: { start, end, volume } }));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const unchanged = start < 0.05 && end > dur - 0.05 && volume === 100;
+  return (
+    <Modal
+      title="Trim & sound"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={save} loading={saving} disabled={saving || unchanged || !dur}>
+            {saving ? "Processing…" : "Save clip"}
+          </Button>
+        </>
+      }
+    >
+      <div className="mx-auto mb-4 aspect-[9/16] max-h-[44vh] overflow-hidden rounded-xl bg-black">
+        <video
+          ref={ref}
+          src={m.url}
+          className="size-full object-contain"
+          playsInline
+          controls
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && Math.abs(d - dur) > 0.05) { setDur(d); setRange([0, d]); }
+          }}
+          onTimeUpdate={onTime}
+        />
+      </div>
+      <div className="flex justify-between text-[12.5px] text-muted">
+        <span>Start <b className="tabular text-ink">{fmtTime(start)}</b></span>
+        <span>Length <b className="tabular text-ink">{fmtTime(end - start)}</b></span>
+        <span>End <b className="tabular text-ink">{fmtTime(end)}</b></span>
+      </div>
+      {dur > 0 && <RangeSlider label="Trim" value={range} onChange={onRange} min={0} max={dur} step={0.1} />}
+      <div className="mt-3 flex items-center gap-3">
+        <span className="w-[104px] shrink-0 text-[12.5px] text-muted">Original sound</span>
+        <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={200} step={5} />
+        <span className="tabular w-12 shrink-0 text-right text-[12.5px] font-semibold">{volume}%</span>
+      </div>
+      <p className="mt-2 text-[12px] text-faint">
+        {volume > 100 ? "Above 100% is applied when saving; the preview here plays at most at 100%. " : ""}
+        Saving makes a new clip; the original stays in your gallery.
+      </p>
+    </Modal>
   );
 }

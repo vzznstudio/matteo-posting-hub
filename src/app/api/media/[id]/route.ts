@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { purgeMedia } from "@/lib/cleanup";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import { filePath } from "@/lib/storage";
+import { editVideo, probe } from "@/lib/video";
+import { toMedia } from "@/lib/queries";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -24,4 +29,38 @@ export async function DELETE(_: Request, { params }: Ctx) {
   if (pending) return NextResponse.json({ error: "A scheduled post still uses this file" }, { status: 409 });
   await purgeMedia(m.id, m.fileName);
   return NextResponse.json({ ok: true });
+}
+
+// Trim / change original sound of a video. Writes a NEW media item (the old one may already be
+// cached at Postiz), so posts using the original are untouched. Body: { start, end, volume (0-200 %) }
+export async function POST(req: Request, { params }: Ctx) {
+  const { id } = await params;
+  const m = await db.media.findUnique({ where: { id } });
+  if (!m || !m.mime.startsWith("video/")) return NextResponse.json({ error: "Video not found" }, { status: 404 });
+  const b = await req.json().catch(() => ({}));
+  const src = filePath(m.fileName);
+  const info = await probe(src).catch(() => null);
+  if (!info?.duration) return NextResponse.json({ error: "Could not read this video" }, { status: 422 });
+  const start = Math.max(0, Number(b.start) || 0);
+  const end = Math.min(info.duration, Number(b.end) || info.duration);
+  const gain = Math.min(2, Math.max(0, (Number.isFinite(Number(b.volume)) ? Number(b.volume) : 100) / 100));
+  if (end - start < 1) return NextResponse.json({ error: "Keep at least 1 second" }, { status: 400 });
+
+  const fileName = randomUUID() + ".mp4";
+  const dest = filePath(fileName);
+  try {
+    await editVideo(src, dest, { start, end, gain, hasAudio: info.hasAudio });
+  } catch (e) {
+    fs.rmSync(dest, { force: true });
+    return NextResponse.json({ error: `Editing failed: ${(e as Error).message.split("\n")[0].slice(0, 200)}` }, { status: 500 });
+  }
+  const out = await probe(dest);
+  const base = m.originalName.replace(/\.[^.]+$/, "");
+  const media = await db.media.create({
+    data: {
+      fileName, originalName: `${base} (edited).mp4`, mime: "video/mp4", size: BigInt(fs.statSync(dest).size),
+      width: out.width, height: out.height, duration: out.duration,
+    },
+  });
+  return NextResponse.json(toMedia(media));
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import * as Slider from "@radix-ui/react-slider";
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
@@ -274,5 +275,23 @@ export function Modal({ title, onClose, children, footer }: { title: React.React
         {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </motion.div>
     </>
+  );
+}
+
+/** Touch-friendly slider (one or two thumbs) on Radix. */
+export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, label }: {
+  value: number[]; onChange: (v: number[]) => void; min?: number; max?: number; step?: number; label: string;
+}) {
+  return (
+    <Slider.Root value={value} onValueChange={onChange} min={min} max={max} step={step} minStepsBetweenThumbs={1}
+      className="relative flex h-9 w-full touch-none items-center select-none" aria-label={label}>
+      <Slider.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-elev2">
+        <Slider.Range className="absolute h-full rounded-full bg-accent" />
+      </Slider.Track>
+      {value.map((_, i) => (
+        <Slider.Thumb key={i} aria-label={label}
+          className="block size-6 rounded-full border-2 border-accent bg-ink shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/30" />
+      ))}
+    </Slider.Root>
   );
 }
