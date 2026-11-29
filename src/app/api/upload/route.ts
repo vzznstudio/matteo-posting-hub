@@ -4,14 +4,21 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db";
+import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { ensureUploadDir, filePath } from "@/lib/storage";
 
 const ALLOWED = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/;
 
+// Excluded from middleware: Next clones middleware request bodies and cuts them at 10MB,
+// which silently truncated videos. So the session is checked here instead.
 // Raw streamed upload (no multipart buffering) so large reels don't sit in memory.
 // Query: name, type, w, h, d (dimensions/duration measured in the browser).
 export async function PUT(req: Request) {
+  if (!(await verifySession((await cookies()).get(SESSION_COOKIE)?.value))) {
+    return NextResponse.json({ error: "Signed out" }, { status: 401 });
+  }
   const q = new URL(req.url).searchParams;
   const mime = q.get("type") || "";
   const originalName = (q.get("name") || "upload").slice(0, 200);

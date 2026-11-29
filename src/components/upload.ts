@@ -34,7 +34,7 @@ export async function uploadFile(file: File, onProgress?: (pct: number) => void)
   if (dims.d) q.set("d", String(dims.d));
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `/api/media?${q}`);
+    xhr.open("PUT", `/api/upload?${q}`);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
