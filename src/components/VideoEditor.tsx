@@ -225,7 +225,7 @@ export function VideoEditor({ m, onClose, onSaved }: { m: MediaDTO; onClose: () 
 
           <div className="flex items-center gap-3 rounded-xl bg-surface px-3 py-0.5">
             <span className="w-[96px] shrink-0 text-[12.5px] text-muted">Original sound</span>
-            <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={200} step={5} />
+            <RangeSlider label="Original sound volume" value={[volume]} onChange={([v]) => setVolume(v)} min={0} max={100} step={5} />
             <span className="tabular w-11 shrink-0 text-right text-[12.5px] font-semibold">{volume}%</span>
           </div>
           <div className="flex items-center justify-between">
