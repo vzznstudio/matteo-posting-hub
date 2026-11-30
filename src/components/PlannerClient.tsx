@@ -313,8 +313,10 @@ function ExportCsv({ name, rows }: { name: string; rows: () => (string | number)
 
 // One dot = one video, posted to all of the group's platforms at once.
 function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slots: Slot[]; allotOf: (k: string) => Allot }) {
-  const [folder, setFolder] = useState<string | null>(null);
-  const [group, setGroup] = useState<string | null>(null);
+  // Multi-select: no folder/group picked means everything is lit.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
+  const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (!n.delete(id)) n.add(id); return n; };
   // Manual groups are posted by hand, so they stay out of the plan.
   const manual = new Set(slots.filter((s) => allotOf(s.group.id).type === "manual").map((s) => s.group.id));
   const manualKey = [...manual].join();
@@ -334,8 +336,8 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
     return m;
   }, [plan, byKey]);
 
-  const on = (s: Slot) => (!folder || s.folderId === folder) && (!group || s.group.id === group);
-  const groupsShown = groups.filter((s) => !folder || s.folderId === folder);
+  const on = (s: Slot) => (!picked.size || picked.has(s.folderId)) && (!pickedGroups.size || pickedGroups.has(s.group.id));
+  const groupsShown = groups.filter((s) => !picked.size || picked.has(s.folderId));
   const perDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length);
   const weekTotal = perDay.reduce((a, b) => a + b, 0);
   const lit = groups.filter(on);
@@ -359,14 +361,25 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="ml-auto order-last"><ExportCsv name="posting-plan.csv" rows={csvRows} /></span>
-          <button className={chip(!folder)} onClick={() => { setFolder(null); setGroup(null); }}>All folders</button>
+          <button className={chip(!picked.size && !pickedGroups.size)} onClick={() => { setPicked(new Set()); setPickedGroups(new Set()); }}>All</button>
           {planFolders.map((f) => (
-            <button key={f.id} className={chip(folder === f.id)} onClick={() => { setFolder(folder === f.id ? null : f.id); setGroup(null); }}>{f.name}</button>
+            <button
+              key={f.id}
+              className={chip(picked.has(f.id))}
+              aria-pressed={picked.has(f.id)}
+              onClick={() => {
+                // Dropping a folder also drops its picked groups.
+                if (picked.has(f.id)) setPickedGroups((g) => new Set([...g].filter((id) => !groups.some((s) => s.group.id === id && s.folderId === f.id))));
+                setPicked((p) => toggle(p, f.id));
+              }}
+            >
+              {f.name}
+            </button>
           ))}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {groupsShown.map((s) => (
-            <button key={s.group.id} className={chip(group === s.group.id)} onClick={() => setGroup(group === s.group.id ? null : s.group.id)} aria-pressed={group === s.group.id}>
+            <button key={s.group.id} className={chip(pickedGroups.has(s.group.id))} onClick={() => setPickedGroups((g) => toggle(g, s.group.id))} aria-pressed={pickedGroups.has(s.group.id)}>
               <span className="size-2.5 rounded-full" style={{ background: s.color }} />
               {s.group.name}
             </button>
@@ -401,9 +414,11 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
         </div>
       </div>
 
-      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap a folder, then a group, to light up only its posts.</p>
+      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap folders, then groups (as many as you like) to light up only their posts.</p>
 
-      {group && <GroupWeek slots={slots.filter((s) => s.group.id === group)} plan={plan.filter((p) => p.key === group)} allot={allotOf(group)} />}
+      {[...pickedGroups].filter((id) => groupsShown.some((s) => s.group.id === id)).map((id) => (
+        <GroupWeek key={id} slots={slots.filter((s) => s.group.id === id)} plan={plan.filter((p) => p.key === id)} allot={allotOf(id)} />
+      ))}
     </div>
   );
 }
