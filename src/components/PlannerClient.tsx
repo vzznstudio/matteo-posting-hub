@@ -56,7 +56,7 @@ export function PlannerClient({ view, groups, folders, planner }: Props) {
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Planner"
-        sub={view === "credits" ? "What each account makes every week and what it costs in Higgsfield credits." : `${POSTS_PER_WEEK} posts a week per account, 16:00 to 23:00, heavier on Friday to Sunday.`}
+        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : `${POSTS_PER_WEEK} videos a week per group, each to all its platforms, 16:00 to 23:00, heavier on Friday to Sunday.`}
         actions={
           <div className="flex rounded-full bg-elev p-[3px]">
             {(["credits", "posts"] as const).map((v) => (
@@ -79,24 +79,29 @@ export function PlannerClient({ view, groups, folders, planner }: Props) {
 
 /* ---------- credits ---------- */
 
+// One video per group per post: the same clip goes to all of the group's platforms, so credits
+// are counted per group, not per account.
 function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }: {
   cfg: PlannerConfig; setCfg: React.Dispatch<React.SetStateAction<PlannerConfig>>; folders: FolderDTO[]; planFolders: FolderDTO[];
   slots: Slot[]; allotOf: (k: string) => Allot; setAllot: (keys: string[], patch: Partial<Allot>) => void;
 }) {
-  const weekly = (s: Slot) => creditsPerVideo(allotOf(s.key), cfg.rate) * POSTS_PER_WEEK;
-  const sum = (list: Slot[]) => list.reduce((n, s) => n + weekly(s), 0);
+  const groupsOf = (list: Slot[]) => [...new Map(list.map((s) => [s.group.id, s])).values()];
+  const allGroups = groupsOf(slots);
+  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rate) * POSTS_PER_WEEK;
+  const sum = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + weekly(s.group.id), 0);
+  const month = (w: number) => Math.round((w * 30) / 7);
   const total = sum(slots);
-  const toCreate = slots.filter((s) => !s.account);
-  const hfVideos = slots.filter((s) => allotOf(s.key).type === "higgsfield").length * POSTS_PER_WEEK;
+  const toCreate = slots.filter((s) => !s.account).length;
+  const hfVideos = allGroups.filter((s) => allotOf(s.group.id).type === "higgsfield").length * POSTS_PER_WEEK;
   const nf = (n: number) => n.toLocaleString("en-US");
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Credits / week" value={nf(total)} note={toCreate.length ? `${nf(sum(toCreate))} from accounts not created yet` : "all accounts live"} accent />
-        <Stat label="Credits / month" value={nf(Math.round((total * 30) / 7))} note="30 days" />
-        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(slots.length * POSTS_PER_WEEK)} posts in total`} />
-        <Stat label="Accounts" value={`${slots.length - toCreate.length} live`} note={`${toCreate.length} still to create`} />
+        <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups, ${POSTS_PER_WEEK} videos each`} accent />
+        <Stat label="Credits / month" value={nf(month(total))} note="30 days" />
+        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(allGroups.length * POSTS_PER_WEEK)} videos in total`} />
+        <Stat label="Accounts" value={`${slots.length - toCreate} live`} note={`${toCreate} still to create`} />
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-line bg-surface px-4 py-3">
@@ -131,69 +136,42 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
         </div>
       </div>
 
-      {!planFolders.length && <p className="py-10 text-center text-muted">Pick a folder above to plan its accounts.</p>}
+      {!planFolders.length && <p className="py-10 text-center text-muted">Pick a folder above to plan its groups.</p>}
 
       {planFolders.map((f) => {
         const fSlots = slots.filter((s) => s.folderId === f.id);
-        const fGroups = [...new Map(fSlots.map((s) => [s.group.id, s.group])).values()];
+        const fw = sum(fSlots);
         return (
-          <section key={f.id} className="space-y-3">
-            <div className="flex items-baseline justify-between px-1">
-              <h2 className="text-[17px] font-semibold">{f.name} <span className="text-[13px] font-normal text-muted">{fGroups.length} groups</span></h2>
-              <span className="tabular text-[13px] text-muted"><b className="text-ink">{nf(sum(fSlots))}</b> credits / week</span>
+          <section key={f.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line bg-elev/60 px-4 py-3">
+              <h2 className="text-[17px] font-semibold">{f.name} <span className="text-[13px] font-normal text-muted">{groupsOf(fSlots).length} groups</span></h2>
+              <Money week={fw} month={month(fw)} />
             </div>
-            {fGroups.map((g) => {
-              const gSlots = fSlots.filter((s) => s.group.id === g.id);
-              const types = new Set(gSlots.map((s) => allotOf(s.key).type));
+            {groupsOf(fSlots).map((s) => {
+              const g = s.group;
+              const a = allotOf(g.id);
+              const gSlots = fSlots.filter((x) => x.group.id === g.id);
+              const w = weekly(g.id);
               return (
-                <div key={g.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-elev/60 px-4 py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="size-2.5 rounded-full" style={{ background: gSlots[0].color }} />
-                      <span className="text-[15px] font-semibold">{g.name}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="hidden text-[12px] text-faint sm:inline">Whole group</span>
-                      <Seg
-                        label={`${g.name}: content type for every account`}
-                        options={CONTENT_TYPES.map((t) => ({ value: t.id, label: t.label }))}
-                        value={types.size === 1 ? [...types][0] : null}
-                        onChange={(type) => setAllot(gSlots.map((s) => s.key), { type: type as ContentType })}
-                      />
-                      <span className="tabular w-[92px] text-right text-[13px]"><b>{nf(sum(gSlots))}</b> <span className="text-muted">/ wk</span></span>
-                    </div>
+                <div key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b border-line/70 px-4 py-3 last:border-b-0">
+                  <div className="flex min-w-[220px] flex-1 items-center gap-3">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
+                    <span className="truncate text-[15px] font-semibold">{g.name}</span>
+                    <GroupIcons slots={gSlots} />
                   </div>
-                  {gSlots.map((s) => {
-                    const a = allotOf(s.key);
-                    const per = creditsPerVideo(a, cfg.rate);
-                    return (
-                      <div key={s.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line/70 px-4 py-2.5 last:border-b-0">
-                        <div className="flex min-w-[200px] flex-1 items-center gap-3">
-                          {s.account ? <Avatar account={s.account} size={34} /> : <PlannedAvatar platform={s.platform} />}
-                          <div className="min-w-0">
-                            <div className={`truncate text-[14px] font-semibold ${s.account ? "" : "text-muted"}`}>{s.account?.name ?? `${PLATFORM_LABEL[s.platform]} not created yet`}</div>
-                            <div className="truncate text-[12px] text-faint">{s.account ? `${PLATFORM_LABEL[s.platform]} · ${s.account.handle ?? ""}` : "Planned"}</div>
-                          </div>
-                        </div>
-                        <Seg
-                          label={`${s.account?.name ?? s.platform}: content type`}
-                          options={CONTENT_TYPES.map((t) => ({ value: t.id, label: t.label }))}
-                          value={a.type}
-                          onChange={(type) => setAllot([s.key], { type: type as ContentType })}
-                        />
-                        <Seg
-                          label={`${s.account?.name ?? s.platform}: video length`}
-                          options={LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
-                          value={String(a.length)}
-                          onChange={(l) => setAllot([s.key], { length: Number(l) })}
-                        />
-                        <div className="tabular ml-auto w-[92px] text-right leading-tight">
-                          <div className="text-[14px] font-semibold">{nf(per * POSTS_PER_WEEK)} <span className="text-[11.5px] font-normal text-muted">/ wk</span></div>
-                          <div className="text-[11.5px] text-faint">{per ? `${per} per video` : "no credits"}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <Seg
+                    label={`${g.name}: content type`}
+                    options={CONTENT_TYPES.map((t) => ({ value: t.id, label: t.label }))}
+                    value={a.type}
+                    onChange={(type) => setAllot([g.id], { type: type as ContentType })}
+                  />
+                  <Seg
+                    label={`${g.name}: video length`}
+                    options={LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
+                    value={String(a.length)}
+                    onChange={(l) => setAllot([g.id], { length: Number(l) })}
+                  />
+                  <div className="ml-auto w-[170px] text-right"><Money week={w} month={month(w)} /></div>
                 </div>
               );
             })}
@@ -204,6 +182,14 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
   );
 }
 
+function Money({ week, month }: { week: number; month: number }) {
+  return (
+    <span className="tabular text-[13px] leading-tight">
+      <b className="text-[14px] text-ink">{week.toLocaleString("en-US")}</b> <span className="text-muted">/ wk</span>
+      <span className="text-faint"> · {month.toLocaleString("en-US")} / mo</span>
+    </span>
+  );
+}
 function Stat({ label, value, note, accent }: { label: string; value: string; note: string; accent?: boolean }) {
   return (
     <div className={`rounded-2xl border px-4 py-3.5 ${accent ? "border-accent/50 bg-accent/10" : "border-line bg-surface"}`}>
@@ -249,11 +235,34 @@ function PlannedAvatar({ platform, size = 34 }: { platform: string; size?: numbe
 
 const ROWS = Array.from({ length: (LAST_MIN - FIRST_MIN) / STEP_MIN + 1 }, (_, i) => FIRST_MIN + i * STEP_MIN);
 
+
+/** Platform icons of a group: filled when the account is live, dashed when it still has to be created. */
+function GroupIcons({ slots, size = "size-6" }: { slots: Slot[]; size?: string }) {
+  return (
+    <span className="flex gap-1">
+      {PLATFORM_ORDER.map((p) => {
+        const live = slots.some((x) => x.platform === p && x.account);
+        return (
+          <span
+            key={p}
+            title={`${PLATFORM_LABEL[p]}${live ? "" : " · not created yet"}`}
+            className={`flex ${size} shrink-0 items-center justify-center rounded-full ${live ? `text-white ${BADGE_BG[p]}` : "border border-dashed border-line-strong text-faint"}`}
+          >
+            <PlatformGlyph platform={p} className="size-[55%]" />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+// One dot = one video, posted to all of the group's platforms at once.
 function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slots: Slot[]; allotOf: (k: string) => Allot }) {
   const [folder, setFolder] = useState<string | null>(null);
   const [group, setGroup] = useState<string | null>(null);
-  const byKey = useMemo(() => new Map(slots.map((s) => [s.key, s])), [slots]);
-  const plan = useMemo(() => schedule(slots.map((s) => s.key)), [slots]);
+  const groups = useMemo(() => [...new Map(slots.map((s) => [s.group.id, s])).values()], [slots]);
+  const byKey = useMemo(() => new Map(groups.map((s) => [s.group.id, s])), [groups]);
+  const plan = useMemo(() => schedule(groups.map((s) => s.group.id)), [groups]);
   const cells = useMemo(() => {
     const m = new Map<string, Slot[]>();
     for (const p of plan) {
@@ -264,7 +273,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   }, [plan, byKey]);
 
   const on = (s: Slot) => (!folder || s.folderId === folder) && (!group || s.group.id === group);
-  const groupsShown = [...new Map(slots.filter((s) => !folder || s.folderId === folder).map((s) => [s.group.id, s])).values()];
+  const groupsShown = groups.filter((s) => !folder || s.folderId === folder);
   const perDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length);
   const chip = (active: boolean) => `flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${active ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`;
 
@@ -304,13 +313,9 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-muted">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-ink" /> Live account</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full shadow-[inset_0_0_0_1.5px_var(--color-ink)]" /> Not created yet</span>
-        <span>Colour = group. Tap a folder, then a group, to light up only its posts.</span>
-      </div>
+      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Colour = group. Tap a folder, then a group, to light up only its posts.</p>
 
-      {group && <GroupWeek slots={slots.filter((s) => s.group.id === group)} plan={plan} allotOf={allotOf} />}
+      {group && <GroupWeek slots={slots.filter((s) => s.group.id === group)} plan={plan.filter((p) => p.key === group)} allot={allotOf(group)} />}
     </div>
   );
 }
@@ -320,20 +325,15 @@ function Row({ m, cells, on }: { m: number; cells: Map<string, Slot[]>; on: (s: 
     <>
       <div className="sticky left-0 border-t border-line/60 bg-surface pt-1 pr-2 text-right text-[11px] text-faint tabular">{m % 60 === 0 ? fmtMinute(m) : ""}</div>
       {DAYS.map((d, i) => (
-        <div key={d} className={`flex min-h-[24px] flex-wrap content-start gap-[4px] border-t border-l border-line/60 px-1.5 py-[6px] ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
-          {(cells.get(`${i}-${m}`) ?? []).map((s, j) => {
+        <div key={d} className={`flex min-h-[28px] flex-wrap content-start gap-[5px] border-t border-l border-line/60 px-1.5 py-[7px] ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
+          {(cells.get(`${i}-${m}`) ?? []).map((s) => {
             const lit = on(s);
             return (
               <span
-                key={`${s.key}-${j}`}
-                title={`${s.group.name} · ${PLATFORM_LABEL[s.platform]}${s.account ? "" : " (not created yet)"} · ${d} ${fmtMinute(m)}`}
-                className="size-[10px] rounded-full transition-[opacity,transform] duration-300"
-                style={{
-                  background: s.account ? s.color : "transparent",
-                  boxShadow: s.account ? undefined : `inset 0 0 0 1.75px ${s.color}`,
-                  opacity: lit ? 1 : 0.1,
-                  transform: lit ? "scale(1)" : "scale(0.8)",
-                }}
+                key={s.group.id}
+                title={`${s.group.name} · ${d} ${fmtMinute(m)} · all platforms`}
+                className="size-[12px] rounded-full transition-[opacity,transform] duration-300"
+                style={{ background: s.color, opacity: lit ? 1 : 0.1, transform: lit ? "scale(1)" : "scale(0.8)" }}
               />
             );
           })}
@@ -343,37 +343,25 @@ function Row({ m, cells, on }: { m: number; cells: Map<string, Slot[]>; on: (s: 
   );
 }
 
-/** The selected group's week as a list: day by day, which channel posts when. */
-function GroupWeek({ slots, plan, allotOf }: { slots: Slot[]; plan: { key: string; day: number; minute: number }[]; allotOf: (k: string) => Allot }) {
-  const keys = new Map(slots.map((s) => [s.key, s]));
-  const mine = plan.filter((p) => keys.has(p.key));
+/** The selected group's week: day by day, when its video goes out to all its platforms. */
+function GroupWeek({ slots, plan, allot }: { slots: Slot[]; plan: { day: number; minute: number }[]; allot: Allot }) {
+  const label = `${CONTENT_TYPES.find((t) => t.id === allot.type)?.label} · ${allot.length}s`;
   return (
     <div className="rounded-2xl border border-line bg-surface p-4">
-      <div className="mb-3 flex items-center gap-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <span className="size-2.5 rounded-full" style={{ background: slots[0]?.color }} />
         <h3 className="text-[15px] font-semibold">{slots[0]?.group.name} this week</h3>
-        <span className="text-[12.5px] text-muted">{mine.length} posts</span>
+        <span className="text-[12.5px] text-muted">{plan.length} videos · {label}</span>
+        <span className="ml-auto"><GroupIcons slots={slots} /></span>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         {DAYS.map((d, i) => {
-          const day = mine.filter((p) => p.day === i);
+          const day = plan.filter((p) => p.day === i);
           return (
             <div key={d} className={`rounded-xl px-3 py-2.5 ${day.length ? "bg-elev" : "bg-elev/40"}`}>
-              <div className="mb-1.5 text-[12.5px] font-semibold">{d}</div>
+              <div className="mb-1 text-[12.5px] font-semibold">{d}</div>
               {day.length ? (
-                day.map((p) => {
-                  const s = keys.get(p.key)!;
-                  const a = allotOf(p.key);
-                  return (
-                    <div key={`${p.key}-${p.minute}`} className="flex items-center gap-1.5 py-0.5 text-[12px]">
-                      <span className={`flex size-4 shrink-0 items-center justify-center rounded-full text-white ${BADGE_BG[s.platform] ?? "bg-elev2"} ${s.account ? "" : "opacity-50"}`}>
-                        <PlatformGlyph platform={s.platform} className="size-[58%]" />
-                      </span>
-                      <span className="tabular font-medium">{fmtMinute(p.minute)}</span>
-                      <span className="truncate text-faint">{CONTENT_TYPES.find((t) => t.id === a.type)?.label} {a.length}s</span>
-                    </div>
-                  );
-                })
+                day.map((p) => <div key={p.minute} className="tabular py-0.5 text-[14px] font-medium">{fmtMinute(p.minute)}</div>)
               ) : (
                 <div className="text-[12px] text-faint">Rest day</div>
               )}
