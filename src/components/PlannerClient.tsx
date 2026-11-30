@@ -6,10 +6,11 @@ import { motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, POSTS_PER_WEEK, schedule, STEP_MIN,
+  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, POSTS_PER_WEEK, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
-import { api, Avatar, BADGE_BG, PageHeader, PlatformGlyph, useToast } from "./ui";
+import { Copy, Download } from "lucide-react";
+import { api, Avatar, BADGE_BG, Button, PageHeader, PlatformGlyph, useToast } from "./ui";
 
 /** One planned channel: a connected account, or a platform the group still has to create. */
 type Slot = { key: string; group: GroupDTO; folderId: string; platform: string; account: AccountDTO | null; color: string };
@@ -94,9 +95,21 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
   const toCreate = slots.filter((s) => !s.account).length;
   const hfVideos = allGroups.filter((s) => allotOf(s.group.id).type === "higgsfield").length * POSTS_PER_WEEK;
   const nf = (n: number) => n.toLocaleString("en-US");
+  const csvRows = () => [
+    ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month"],
+    ...planFolders.flatMap((f) =>
+      groupsOf(slots.filter((s) => s.folderId === f.id)).map((s) => {
+        const a = allotOf(s.group.id);
+        const w = weekly(s.group.id);
+        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), a.length, creditsPerVideo(a, cfg.rate), POSTS_PER_WEEK, w, month(w)];
+      }),
+    ),
+    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", allGroups.length * POSTS_PER_WEEK, total, month(total)],
+  ];
 
   return (
     <div className="space-y-6">
+      <div className="-mt-2 flex justify-end"><ExportCsv name="credits-planner.csv" rows={csvRows} /></div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups, ${POSTS_PER_WEEK} videos each`} accent />
         <Stat label="Credits / month" value={nf(month(total))} note="30 days" />
@@ -256,11 +269,60 @@ function GroupIcons({ slots, size = "size-6" }: { slots: Slot[]; size?: string }
   );
 }
 
+const typeLabel = (a: Allot) => CONTENT_TYPES.find((t) => t.id === a.type)?.label ?? a.type;
+/** The account a group posts to on a platform, as a handle; "not created yet" when it has none. */
+const handleOf = (slots: Slot[], gid: string, p: string) => {
+  const a = slots.find((s) => s.group.id === gid && s.platform === p)?.account;
+  return a ? (a.handle ?? a.name) : "not created yet";
+};
+
+/** Copy the current view as CSV (to paste into Claude) or download it as a file. */
+function ExportCsv({ name, rows }: { name: string; rows: () => (string | number)[][] }) {
+  const toast = useToast();
+  return (
+    <span className="flex gap-1.5">
+      <Button
+        size="sm"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(toCsv(rows()));
+            toast("CSV copied");
+          } catch {
+            toast("The browser blocked copying. Use Download.", "error");
+          }
+        }}
+      >
+        <Copy className="size-3.5" /> Copy CSV
+      </Button>
+      <Button
+        size="sm"
+        onClick={() => {
+          const url = URL.createObjectURL(new Blob(["﻿" + toCsv(rows())], { type: "text/csv;charset=utf-8" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = name;
+          a.click();
+          URL.revokeObjectURL(url);
+        }}
+      >
+        <Download className="size-3.5" /> Download
+      </Button>
+    </span>
+  );
+}
+
 // One dot = one video, posted to all of the group's platforms at once.
 function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slots: Slot[]; allotOf: (k: string) => Allot }) {
   const [folder, setFolder] = useState<string | null>(null);
   const [group, setGroup] = useState<string | null>(null);
-  const groups = useMemo(() => [...new Map(slots.map((s) => [s.group.id, s])).values()], [slots]);
+  // Manual groups are posted by hand, so they stay out of the plan.
+  const manual = new Set(slots.filter((s) => allotOf(s.group.id).type === "manual").map((s) => s.group.id));
+  const manualKey = [...manual].join();
+  const groups = useMemo(
+    () => [...new Map(slots.filter((s) => !manual.has(s.group.id)).map((s) => [s.group.id, s])).values()],
+    [slots, manualKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  slots = slots.filter((s) => !manual.has(s.group.id));
   const byKey = useMemo(() => new Map(groups.map((s) => [s.group.id, s])), [groups]);
   const plan = useMemo(() => schedule(groups.map((s) => s.group.id)), [groups]);
   const cells = useMemo(() => {
@@ -275,6 +337,19 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const on = (s: Slot) => (!folder || s.folderId === folder) && (!group || s.group.id === group);
   const groupsShown = groups.filter((s) => !folder || s.folderId === folder);
   const perDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length);
+  const weekTotal = perDay.reduce((a, b) => a + b, 0);
+  const lit = groups.filter(on);
+  const litAccounts = slots.filter(on);
+  const folderName = (id: string) => planFolders.find((f) => f.id === id)?.name ?? "";
+  // What's lit is what gets exported: one row per post, with the handle it goes to on each platform.
+  const csvRows = () => [
+    ["Day", "Time", "Folder", "Group", "Content type", "Length (s)", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p])],
+    ...plan.filter((p) => on(byKey.get(p.key)!)).map((p) => {
+      const s = byKey.get(p.key)!;
+      const a = allotOf(s.group.id);
+      return [DAYS[p.day], fmtMinute(p.minute), folderName(s.folderId), s.group.name, typeLabel(a), a.length, ...PLATFORM_ORDER.map((pf) => handleOf(slots, s.group.id, pf))];
+    }),
+  ];
   const chip = (active: boolean) => `flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${active ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`;
 
   if (!slots.length) return <p className="py-10 text-center text-muted">No folders in the plan yet. Pick them on the <Link href="/planner/credits" className="text-accent">Credits</Link> page.</p>;
@@ -282,7 +357,8 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   return (
     <div className="space-y-5">
       <div className="space-y-2.5">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="ml-auto order-last"><ExportCsv name="posting-plan.csv" rows={csvRows} /></span>
           <button className={chip(!folder)} onClick={() => { setFolder(null); setGroup(null); }}>All folders</button>
           {planFolders.map((f) => (
             <button key={f.id} className={chip(folder === f.id)} onClick={() => { setFolder(folder === f.id ? null : f.id); setGroup(null); }}>{f.name}</button>
@@ -304,16 +380,28 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
           {DAYS.map((d, i) => (
             <div key={d} className={`border-l border-line px-2 py-2.5 text-center ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
               <div className="text-[13px] font-semibold">{d}</div>
-              <div className="tabular text-[11.5px] text-muted">{perDay[i]} posts</div>
             </div>
           ))}
           {ROWS.map((m) => (
             <Row key={m} m={m} cells={cells} on={on} />
           ))}
+          <div className="sticky left-0 border-t border-line bg-surface pt-2.5 pr-2 text-right text-[11px] font-semibold text-muted">Total</div>
+          {DAYS.map((d, i) => (
+            <div key={d} className={`border-t border-l border-line px-2 py-2 text-center ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
+              <b className="tabular text-[16px]">{perDay[i]}</b> <span className="text-[11.5px] text-muted">posts</span>
+            </div>
+          ))}
+          <div className="col-span-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line bg-elev/60 px-4 py-3">
+            <span className="text-[13px] font-semibold">Week total</span>
+            <span className="tabular text-[13px] text-muted">
+              <b className="text-[18px] text-ink">{weekTotal}</b> posts = {lit.length} {lit.length === 1 ? "group" : "groups"} × {POSTS_PER_WEEK} posts
+              <span className="text-faint"> · each to all platforms: {litAccounts.length} accounts ({litAccounts.filter((s) => s.account).length} live, {litAccounts.filter((s) => !s.account).length} to create)</span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Colour = group. Tap a folder, then a group, to light up only its posts.</p>
+      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap a folder, then a group, to light up only its posts.</p>
 
       {group && <GroupWeek slots={slots.filter((s) => s.group.id === group)} plan={plan.filter((p) => p.key === group)} allot={allotOf(group)} />}
     </div>

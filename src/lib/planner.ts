@@ -107,3 +107,12 @@ export function schedule(keys: string[], perWeek = POSTS_PER_WEEK): PlanPost[] {
 }
 
 export const fmtMinute = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+
+/** RFC 4180 CSV: quote fields holding a comma, quote or line break. */
+export function toCsv(rows: (string | number)[][]) {
+  const cell = (v: string | number) => {
+    const s = String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPlanner, creditsPerVideo, FIRST_MIN, LAST_MIN, schedule } from "./planner.ts";
+import { cleanPlanner, creditsPerVideo, FIRST_MIN, LAST_MIN, schedule, toCsv } from "./planner.ts";
 
 test("credits: 75 per 30 s on Higgsfield, nothing otherwise", () => {
   assert.equal(creditsPerVideo({ type: "higgsfield", length: 30 }, 75), 75);
@@ -33,4 +33,8 @@ test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, 
   assert.equal(perDay[0], Math.min(...perDay), "Monday is the lightest day");
   assert.ok(perDay[5] > perDay[3] && perDay[4] > perDay[1], "weekend heavier than midweek");
   assert.deepEqual(schedule(keys), plan, "deterministic");
+});
+
+test("toCsv quotes only when needed", () => {
+  assert.equal(toCsv([["a", 1], ['Nonna "Pina"', "x,y"]]), 'a,1\r\n"Nonna ""Pina""","x,y"\r\n');
 });
