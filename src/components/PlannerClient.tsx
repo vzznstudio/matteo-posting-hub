@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, schedule, STEP_MIN, toCsv,
+  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
 import { Copy, Download } from "lucide-react";
@@ -88,7 +88,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
 }) {
   const groupsOf = (list: Slot[]) => [...new Map(list.map((s) => [s.group.id, s])).values()];
   const allGroups = groupsOf(slots);
-  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rate) * allotOf(gid).perWeek;
+  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg) * allotOf(gid).perWeek;
   const videos = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + allotOf(s.group.id).perWeek, 0);
   const sum = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + weekly(s.group.id), 0);
   const month = (w: number) => Math.round((w * 30) / 7);
@@ -97,15 +97,15 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
   const hfVideos = videos(slots.filter((s) => allotOf(s.group.id).type === "higgsfield"));
   const nf = (n: number) => n.toLocaleString("en-US");
   const csvRows = () => [
-    ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month"],
+    ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Model", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month"],
     ...planFolders.flatMap((f) =>
       groupsOf(slots.filter((s) => s.folderId === f.id)).map((s) => {
         const a = allotOf(s.group.id);
         const w = weekly(s.group.id);
-        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), a.length, creditsPerVideo(a, cfg.rate), a.perWeek, w, month(w)];
+        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), modelLabel(a), a.length, creditsPerVideo(a, cfg), a.perWeek, w, month(w)];
       }),
     ),
-    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", videos(slots), total, month(total)],
+    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", "", videos(slots), total, month(total)],
   ];
 
   return (
@@ -119,19 +119,24 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-line bg-surface px-4 py-3">
-        <label className="flex items-center gap-2 text-[13px] text-muted">
-          Higgsfield (Magi 2.0, 1080p)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={cfg.rate}
-            onChange={(e) => setCfg((c) => ({ ...c, rate: Math.max(0, Math.round(Number(e.target.value) || 0)) }))}
-            className="tabular h-8 w-16 rounded-md border border-line bg-elev2 px-2 text-center text-[13px] font-semibold text-ink"
-            aria-label="Higgsfield credits per 30 seconds"
-          />
-          credits per 30 s
-        </label>
+        {MODELS.map((m) => {
+          const key = m.id === "seedance" ? "seedanceRate" : "rate";
+          return (
+            <label key={m.id} className="flex items-center gap-2 text-[13px] text-muted">
+              {m.label}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={cfg[key]}
+                onChange={(e) => setCfg((c) => ({ ...c, [key]: Math.max(0, Math.round(Number(e.target.value) || 0)) }))}
+                className="tabular h-8 w-16 rounded-md border border-line bg-elev2 px-2 text-center text-[13px] font-semibold text-ink"
+                aria-label={`${m.label}: credits per ${m.per} seconds`}
+              />
+              credits per {m.per} s
+            </label>
+          );
+        })}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[13px] text-muted">Folders in the plan</span>
           {folders.map((f) => {
@@ -179,6 +184,14 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
                     value={a.type}
                     onChange={(type) => setAllot([g.id], { type: type as ContentType })}
                   />
+                  <div className={a.type === "higgsfield" ? "" : "pointer-events-none opacity-35"} aria-disabled={a.type !== "higgsfield"}>
+                    <Seg
+                      label={`${g.name}: Higgsfield model`}
+                      options={MODELS.map((m) => ({ value: m.id, label: m.label }))}
+                      value={a.model}
+                      onChange={(model) => setAllot([g.id], { model: model as ModelId })}
+                    />
+                  </div>
                   <Seg
                     label={`${g.name}: video length`}
                     options={LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
@@ -283,6 +296,7 @@ function GroupIcons({ slots, size = "size-6" }: { slots: Slot[]; size?: string }
 }
 
 const typeLabel = (a: Allot) => CONTENT_TYPES.find((t) => t.id === a.type)?.label ?? a.type;
+const modelLabel = (a: Allot) => (a.type === "higgsfield" ? (MODELS.find((m) => m.id === a.model)?.label ?? a.model) : "");
 /** The account a group posts to on a platform, as a handle; "not created yet" when it has none. */
 const handleOf = (slots: Slot[], gid: string, p: string) => {
   const a = slots.find((s) => s.group.id === gid && s.platform === p)?.account;
@@ -366,11 +380,11 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const folderName = (id: string) => planFolders.find((f) => f.id === id)?.name ?? "";
   // What's lit is what gets exported: one row per post, with the handle it goes to on each platform.
   const csvRows = () => [
-    ["Day", "Time", "Folder", "Group", "Content type", "Length (s)", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p])],
+    ["Day", "Time", "Folder", "Group", "Content type", "Model", "Length (s)", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p])],
     ...plan.filter((p) => on(byKey.get(p.key)!)).map((p) => {
       const s = byKey.get(p.key)!;
       const a = allotOf(s.group.id);
-      return [DAYS[p.day], fmtMinute(p.minute), folderName(s.folderId), s.group.name, typeLabel(a), a.length, ...PLATFORM_ORDER.map((pf) => handleOf(slots, s.group.id, pf))];
+      return [DAYS[p.day], fmtMinute(p.minute), folderName(s.folderId), s.group.name, typeLabel(a), modelLabel(a), a.length, ...PLATFORM_ORDER.map((pf) => handleOf(slots, s.group.id, pf))];
     }),
   ];
   const chip = (active: boolean) => `flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${active ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`;
@@ -469,7 +483,7 @@ function Row({ m, cells, on }: { m: number; cells: Map<string, Slot[]>; on: (s: 
 
 /** The selected group's week: day by day, when its video goes out to all its platforms. */
 function GroupWeek({ slots, plan, allot }: { slots: Slot[]; plan: { day: number; minute: number }[]; allot: Allot }) {
-  const label = `${CONTENT_TYPES.find((t) => t.id === allot.type)?.label} · ${allot.length}s`;
+  const label = [typeLabel(allot), modelLabel(allot), `${allot.length}s`].filter(Boolean).join(" · ");
   return (
     <div className="rounded-2xl border border-line bg-surface p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2.5">

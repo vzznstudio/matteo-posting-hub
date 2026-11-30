@@ -9,35 +9,52 @@ export const CONTENT_TYPES: { id: ContentType; label: string }[] = [
 export const LENGTHS = [30, 40, 50, 60];
 export const POSTS_PER_WEEK = 7;
 export const DEFAULT_RATE = 75; // Higgsfield credits per 30 s (Magi 2.0, 1080p)
+export const DEFAULT_SEEDANCE_RATE = 105; // Higgsfield credits per 15 s (Seedance 2.5, 720p)
+
+/** Higgsfield video models: `per` is the clip length (s) that `rate` / `seedanceRate` buys. */
+export type ModelId = "magi" | "seedance";
+export const MODELS: { id: ModelId; label: string; per: number }[] = [
+  { id: "magi", label: "Magi 2.0 · 1080p", per: 30 },
+  { id: "seedance", label: "Seedance 2.5 · 720p", per: 15 },
+];
 
 export const FREQUENCIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 14 = 2 a day, the most the plan allows
-export type Allot = { type: ContentType; length: number; perWeek: number };
-export const DEFAULT_ALLOT: Allot = { type: "higgsfield", length: 30, perWeek: POSTS_PER_WEEK };
+export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number };
+export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "magi", length: 30, perWeek: POSTS_PER_WEEK };
 
 /** Saved in Settings.planner. Keys of `allot`: group id. */
-export type PlannerConfig = { rate: number; folderIds: string[]; allot: Record<string, Allot> };
+export type PlannerConfig = { rate: number; seedanceRate: number; folderIds: string[]; allot: Record<string, Allot> };
 
 export function cleanPlanner(raw: unknown): PlannerConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const rate = Number(r.rate);
+  const credits = (v: unknown, fallback: number) => {
+    const n = Number(v);
+    return v !== undefined && v !== null && v !== "" && Number.isFinite(n) && n >= 0 && n <= 10000 ? Math.round(n) : fallback;
+  };
   const allot: Record<string, Allot> = {};
   if (r.allot && typeof r.allot === "object") {
     for (const [k, v] of Object.entries(r.allot as Record<string, Allot>)) {
       if (k.length > 120 || !v) continue;
       const type = CONTENT_TYPES.some((t) => t.id === v.type) ? v.type : DEFAULT_ALLOT.type;
+      const model = MODELS.some((m) => m.id === v.model) ? v.model : DEFAULT_ALLOT.model;
       const length = LENGTHS.includes(Number(v.length)) ? Number(v.length) : DEFAULT_ALLOT.length;
       const perWeek = FREQUENCIES.includes(Number(v.perWeek)) ? Number(v.perWeek) : DEFAULT_ALLOT.perWeek;
-      allot[k] = { type, length, perWeek };
+      allot[k] = { type, model, length, perWeek };
     }
   }
   return {
-    rate: r.rate !== undefined && Number.isFinite(rate) && rate >= 0 && rate <= 10000 ? Math.round(rate) : DEFAULT_RATE,
+    rate: credits(r.rate, DEFAULT_RATE),
+    seedanceRate: credits(r.seedanceRate, DEFAULT_SEEDANCE_RATE),
     folderIds: Array.isArray(r.folderIds) ? r.folderIds.filter((x): x is string => typeof x === "string").slice(0, 50) : [],
     allot,
   };
 }
 
-export const creditsPerVideo = (a: Pick<Allot, "type" | "length">, rate: number) => (a.type === "higgsfield" ? Math.round((rate * a.length) / 30) : 0);
+export function creditsPerVideo(a: Pick<Allot, "type" | "length" | "model">, cfg: Pick<PlannerConfig, "rate" | "seedanceRate">) {
+  if (a.type !== "higgsfield") return 0;
+  const seed = a.model === "seedance";
+  return Math.round(((seed ? cfg.seedanceRate : cfg.rate) * a.length) / (seed ? 15 : 30));
+}
 
 /* ---------- weekly schedule ---------- */
 

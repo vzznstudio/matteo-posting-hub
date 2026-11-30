@@ -2,15 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanPlanner, creditsPerVideo, FIRST_MIN, LAST_MIN, schedule, toCsv } from "./planner.ts";
 
-test("credits: 75 per 30 s on Higgsfield, nothing otherwise", () => {
-  assert.equal(creditsPerVideo({ type: "higgsfield", length: 30 }, 75), 75);
-  assert.equal(creditsPerVideo({ type: "higgsfield", length: 60 }, 75), 150);
-  assert.equal(creditsPerVideo({ type: "claude", length: 60 }, 75), 0);
+test("credits: Magi 75 per 30 s, Seedance 105 per 15 s, nothing off Higgsfield", () => {
+  const r = { rate: 75, seedanceRate: 105 };
+  assert.equal(creditsPerVideo({ type: "higgsfield", model: "magi", length: 30 }, r), 75);
+  assert.equal(creditsPerVideo({ type: "higgsfield", model: "magi", length: 60 }, r), 150);
+  assert.equal(creditsPerVideo({ type: "higgsfield", model: "seedance", length: 30 }, r), 210);
+  assert.equal(creditsPerVideo({ type: "higgsfield", model: "seedance", length: 40 }, r), 280);
+  assert.equal(creditsPerVideo({ type: "claude", model: "seedance", length: 60 }, r), 0);
 });
 
 test("cleanPlanner drops bad values", () => {
   const c = cleanPlanner({ rate: "x", folderIds: ["a", 3], allot: { k: { type: "nope", length: 45 } } });
-  assert.deepEqual(c, { rate: 75, folderIds: ["a"], allot: { k: { type: "higgsfield", length: 30, perWeek: 7 } } });
+  assert.deepEqual(c, { rate: 75, seedanceRate: 105, folderIds: ["a"], allot: { k: { type: "higgsfield", model: "magi", length: 30, perWeek: 7 } } });
+  assert.equal(cleanPlanner({ rate: 0, seedanceRate: 90, allot: { k: { model: "seedance" } } }).allot.k.model, "seedance");
+  assert.deepEqual([cleanPlanner({ rate: 0 }).rate, cleanPlanner({ seedanceRate: 90 }).seedanceRate], [0, 90]);
 });
 
 test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, weekend heavy", () => {
