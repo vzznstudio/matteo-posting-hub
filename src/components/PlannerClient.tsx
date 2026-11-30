@@ -10,7 +10,7 @@ import {
   CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
-import { Check, ChevronDown, Copy, Download, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import { api, Avatar, BADGE_BG, Button, Modal, PageHeader, PlatformGlyph, useToast } from "./ui";
 
 /** One planned channel: a connected account, or a platform the group still has to create. */
@@ -367,6 +367,12 @@ function PlannedAvatar({ platform, size = 34 }: { platform: string; size?: numbe
 /* ---------- posting plan ---------- */
 
 const ROWS = Array.from({ length: (LAST_MIN - FIRST_MIN) / STEP_MIN + 1 }, (_, i) => FIRST_MIN + i * STEP_MIN);
+const START = new Date(2026, 11, 1); // posting starts Tue 1 Dec 2026
+const ORDER = [1, 2, 3, 4, 5, 6, 0]; // weeks run Tue..Mon from the start day; plan days are Mon = 0
+const planDay = (d: Date) => (d.getDay() + 6) % 7;
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmtDate = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", o);
+const WEEKEND = (d: number) => d >= 4; // Fri-Sun
 
 
 /** Platform icons of a group: filled when the account is live, dashed when it still has to be created. */
@@ -450,6 +456,9 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   // Multi-select: no folder/group picked means everything is lit.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<"week" | "month">("week");
+  const [weekStart, setWeekStart] = useState(START);
+  const [month, setMonth] = useState(START);
   const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (!n.delete(id)) n.add(id); return n; };
   // Manual groups are posted by hand, so they stay out of the plan.
   const manual = new Set(slots.filter((s) => allotOf(s.group.id).type === "manual").map((s) => s.group.id));
@@ -529,21 +538,61 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="View" className="flex rounded-lg bg-elev p-0.5">
+          {(["week", "month"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`h-8 rounded-md px-3.5 text-[12.5px] font-medium ${view === v ? "bg-elev2 text-ink" : "text-muted hover:text-ink"}`}
+            >
+              {v === "week" ? "Weekly" : "Monthly"}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto flex items-center gap-1">
+          <button
+            aria-label={view === "week" ? "Previous week" : "Previous month"}
+            disabled={view === "week" ? weekStart <= START : month.getFullYear() * 12 + month.getMonth() <= START.getFullYear() * 12 + START.getMonth()}
+            onClick={() => (view === "week" ? setWeekStart(addDays(weekStart, -7)) : setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)))}
+            className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-elev hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <span className="tabular min-w-[150px] text-center text-[13.5px] font-semibold">
+            {view === "week"
+              ? `${fmtDate(weekStart, { day: "numeric", month: "short" })} – ${fmtDate(addDays(weekStart, 6), { day: "numeric", month: "short", year: "numeric" })}`
+              : fmtDate(month, { month: "long", year: "numeric" })}
+          </span>
+          <button
+            aria-label={view === "week" ? "Next week" : "Next month"}
+            onClick={() => (view === "week" ? setWeekStart(addDays(weekStart, 7)) : setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)))}
+            className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-elev hover:text-ink"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+        </span>
+      </div>
+
+      {view === "month" ? <MonthView month={month} plan={plan} byKey={byKey} on={on} /> : (
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <div className="grid min-w-[680px] grid-cols-[48px_repeat(7,minmax(0,1fr))]">
           <div className="sticky left-0 bg-surface" />
-          {DAYS.map((d, i) => (
-            <div key={d} className={`border-l border-line px-2 py-2.5 text-center ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
-              <div className="text-[13px] font-semibold">{d}</div>
+          {ORDER.map((d, i) => (
+            <div key={d} className={`border-l border-line px-2 py-2.5 text-center ${WEEKEND(d) ? "bg-accent/[0.06]" : ""}`}>
+              <div className="text-[13px] font-semibold">{DAYS[d]}</div>
+              <div className="tabular text-[11.5px] text-muted">{fmtDate(addDays(weekStart, i), { day: "numeric", month: "short" })}</div>
             </div>
           ))}
           {ROWS.map((m) => (
             <Row key={m} m={m} cells={cells} on={on} />
           ))}
           <div className="sticky left-0 border-t border-line bg-surface pt-2.5 pr-2 text-right text-[11px] font-semibold text-muted">Total</div>
-          {DAYS.map((d, i) => (
-            <div key={d} className={`border-t border-l border-line px-2 py-2 text-center ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
-              <b className="tabular text-[16px]">{perDay[i]}</b> <span className="text-[11.5px] text-muted">posts</span>
+          {ORDER.map((d) => (
+            <div key={d} className={`border-t border-l border-line px-2 py-2 text-center ${WEEKEND(d) ? "bg-accent/[0.06]" : ""}`}>
+              <b className="tabular text-[16px]">{perDay[d]}</b> <span className="text-[11.5px] text-muted">posts</span>
             </div>
           ))}
           <div className="col-span-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line bg-elev/60 px-4 py-3">
@@ -555,8 +604,9 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
           </div>
         </div>
       </div>
+      )}
 
-      <p className="text-[12px] text-muted">Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap folders, then groups (as many as you like) to light up only their posts.</p>
+      <p className="text-[12px] text-muted">Posting starts Tuesday 1 December 2026, so weeks run Tuesday to Monday. Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap folders, then groups (as many as you like) to light up only their posts.</p>
 
       {[...pickedGroups].filter((id) => groupsShown.some((s) => s.group.id === id)).map((id) => (
         <GroupWeek key={id} slots={slots.filter((s) => s.group.id === id)} plan={plan.filter((p) => p.key === id)} allot={allotOf(id)} />
@@ -569,14 +619,14 @@ function Row({ m, cells, on }: { m: number; cells: Map<string, Slot[]>; on: (s: 
   return (
     <>
       <div className="sticky left-0 border-t border-line/60 bg-surface pt-1 pr-2 text-right text-[11px] text-faint tabular">{m % 60 === 0 ? fmtMinute(m) : ""}</div>
-      {DAYS.map((d, i) => (
-        <div key={d} className={`flex min-h-[28px] flex-wrap content-start gap-[5px] border-t border-l border-line/60 px-1.5 py-[7px] ${i >= 4 ? "bg-accent/[0.06]" : ""}`}>
+      {ORDER.map((i) => (
+        <div key={i} className={`flex min-h-[28px] flex-wrap content-start gap-[5px] border-t border-l border-line/60 px-1.5 py-[7px] ${WEEKEND(i) ? "bg-accent/[0.06]" : ""}`}>
           {(cells.get(`${i}-${m}`) ?? []).map((s) => {
             const lit = on(s);
             return (
               <span
                 key={s.group.id}
-                title={`${s.group.name} · ${d} ${fmtMinute(m)} · all platforms`}
+                title={`${s.group.name} · ${DAYS[i]} ${fmtMinute(m)} · all platforms`}
                 className="size-[12px] rounded-full transition-[opacity,transform] duration-300"
                 style={{ background: s.color, opacity: lit ? 1 : 0.1, transform: lit ? "scale(1)" : "scale(0.8)" }}
               />
@@ -585,6 +635,48 @@ function Row({ m, cells, on }: { m: number; cells: Map<string, Slot[]>; on: (s: 
         </div>
       ))}
     </>
+  );
+}
+
+/** Calendar month, weeks Tue..Mon: each day shows a dot per lit post (the weekly plan repeats). Nothing before START. */
+function MonthView({ month, plan, byKey, on }: { month: Date; plan: { key: string; day: number; minute: number }[]; byKey: Map<string, Slot>; on: (s: Slot) => boolean }) {
+  const y = month.getFullYear(), mo = month.getMonth();
+  const lead = (planDay(new Date(y, mo, 1)) + 6) % 7; // blank cells before the 1st, counted from Tuesday
+  const dates = Array.from({ length: new Date(y, mo + 1, 0).getDate() }, (_, i) => new Date(y, mo, i + 1));
+  const byDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).sort((a, b) => a.minute - b.minute));
+  const postsOn = (d: Date) => (d >= START ? byDay[planDay(d)] : []);
+  const total = dates.reduce((n, d) => n + postsOn(d).length, 0);
+  const cell = "border-t border-l border-line/60 [&:nth-child(7n+1)]:border-l-0";
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="grid grid-cols-7">
+        {ORDER.map((d) => (
+          <div key={d} className={`border-l border-line py-2 text-center text-[12.5px] font-semibold first:border-l-0 ${WEEKEND(d) ? "bg-accent/[0.06]" : ""}`}>{DAYS[d]}</div>
+        ))}
+        {Array.from({ length: lead }, (_, i) => <div key={`b${i}`} className={`${cell} bg-elev/30`} />)}
+        {dates.map((d) => {
+          const posts = postsOn(d);
+          return (
+            <div key={d.getDate()} className={`${cell} min-h-[84px] p-1.5 ${d < START ? "opacity-35" : ""} ${WEEKEND(planDay(d)) ? "bg-accent/[0.06]" : ""}`}>
+              <div className="mb-1 flex items-baseline justify-between gap-1">
+                <span className={`tabular text-[13px] font-semibold ${d.getTime() === START.getTime() ? "text-accent" : ""}`}>{d.getDate()}</span>
+                {posts.length > 0 && <span className="tabular text-[10.5px] text-muted">{posts.length}</span>}
+              </div>
+              <div className="flex flex-wrap gap-[3px]">
+                {posts.map((p) => {
+                  const s = byKey.get(p.key)!;
+                  return <span key={`${p.key}-${p.minute}`} title={`${s.group.name} · ${fmtMinute(p.minute)}`} className="size-[7px] rounded-full sm:size-[9px]" style={{ background: s.color }} />;
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-baseline justify-between gap-4 border-t border-line bg-elev/60 px-4 py-3">
+        <span className="text-[13px] font-semibold">Month total</span>
+        <span className="tabular text-[13px] text-muted"><b className="text-[18px] text-ink">{total}</b> posts</span>
+      </div>
+    </div>
   );
 }
 
@@ -600,11 +692,11 @@ function GroupWeek({ slots, plan, allot }: { slots: Slot[]; plan: { day: number;
         <span className="ml-auto"><GroupIcons slots={slots} /></span>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {DAYS.map((d, i) => {
+        {ORDER.map((i) => {
           const day = plan.filter((p) => p.day === i);
           return (
-            <div key={d} className={`rounded-xl px-3 py-2.5 ${day.length ? "bg-elev" : "bg-elev/40"}`}>
-              <div className="mb-1 text-[12.5px] font-semibold">{d}</div>
+            <div key={i} className={`rounded-xl px-3 py-2.5 ${day.length ? "bg-elev" : "bg-elev/40"}`}>
+              <div className="mb-1 text-[12.5px] font-semibold">{DAYS[i]}</div>
               {day.length ? (
                 day.map((p) => <div key={p.minute} className="tabular py-0.5 text-[14px] font-medium">{fmtMinute(p.minute)}</div>)
               ) : (
