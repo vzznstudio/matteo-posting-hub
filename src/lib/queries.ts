@@ -1,5 +1,6 @@
 import "server-only";
-import { db } from "./db";
+import { db, getSettings } from "./db";
+import { cleanPlanner } from "./planner";
 import { mediaUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 
 type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
@@ -68,4 +69,12 @@ export async function getPosts(): Promise<PostDTO[]> {
       .map((t) => ({ accountId: t.accountId, enabled: t.enabled, status: t.status, error: t.error, url: t.url, account: toAccount(t.account) }))
       .sort((a, b) => PLATFORM_ORDER.indexOf(a.account.platform) - PLATFORM_ORDER.indexOf(b.account.platform)),
   }));
+}
+
+/** Groups, folders and the saved planner. First visit: plan the "Characters" folder(s). */
+export async function getPlannerData() {
+  const [groups, folders, s] = await Promise.all([getGroups(), getFolders(), getSettings()]);
+  const planner = cleanPlanner(s.planner);
+  if (s.planner === null) planner.folderIds = folders.filter((f) => /character/i.test(f.name)).map((f) => f.id);
+  return { groups, folders, planner };
 }

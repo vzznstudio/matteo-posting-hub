@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, MotionConfig } from "motion/react";
-import { CalendarClock, Images, LogOut, PlusSquare, Settings2, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarRange, Images, LogOut, PlusSquare, Settings2, UsersRound } from "lucide-react";
 import { ToastProvider } from "./ui";
 
 const NAV = [
   { href: "/", label: "Create", icon: PlusSquare },
   { href: "/queue", label: "Queue", icon: CalendarClock },
   { href: "/gallery", label: "Gallery", icon: Images },
+  { href: "/planner", label: "Planner", icon: CalendarRange },
   { href: "/setup", label: "Setup", icon: UsersRound },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];

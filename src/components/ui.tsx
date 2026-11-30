@@ -143,7 +143,7 @@ export function PlatformGlyph({ platform, className = "size-3" }: { platform: st
   }
 }
 
-const BADGE_BG: Record<string, string> = {
+export const BADGE_BG: Record<string, string> = {
   instagram: "bg-[linear-gradient(45deg,#fa7e1e,#d62976,#962fbf)]",
   facebook: "bg-[#1877f2]",
   youtube: "bg-[#ff0033]",

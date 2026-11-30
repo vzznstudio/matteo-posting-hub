@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanPlanner, creditsPerVideo, FIRST_MIN, LAST_MIN, schedule } from "./planner.ts";
+
+test("credits: 75 per 30 s on Higgsfield, nothing otherwise", () => {
+  assert.equal(creditsPerVideo({ type: "higgsfield", length: 30 }, 75), 75);
+  assert.equal(creditsPerVideo({ type: "higgsfield", length: 60 }, 75), 150);
+  assert.equal(creditsPerVideo({ type: "claude", length: 60 }, 75), 0);
+});
+
+test("cleanPlanner drops bad values", () => {
+  const c = cleanPlanner({ rate: "x", folderIds: ["a", 3], allot: { k: { type: "nope", length: 45 } } });
+  assert.deepEqual(c, { rate: 75, folderIds: ["a"], allot: { k: { type: "higgsfield", length: 30 } } });
+});
+
+test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, weekend heavy", () => {
+  const keys = Array.from({ length: 36 }, (_, i) => `a${i}`);
+  const plan = schedule(keys);
+  assert.equal(plan.length, 36 * 7);
+  const perDay = Array(7).fill(0);
+  for (const k of keys) {
+    const mine = plan.filter((p) => p.key === k);
+    assert.equal(mine.length, 7);
+    const days = Array(7).fill(0);
+    mine.forEach((p) => days[p.day]++);
+    assert.ok(days.every((c) => c <= 2));
+    let run = 0, worst = 0; // circular run of empty days
+    for (let d = 0; d < 14; d++) { run = days[d % 7] ? 0 : run + 1; worst = Math.max(worst, run); }
+    assert.ok(worst <= 3, `${k} has a ${worst}-day gap`);
+    for (const p of mine) for (const q of mine) if (p !== q && p.day === q.day) assert.ok(Math.abs(p.minute - q.minute) >= 180);
+  }
+  plan.forEach((p) => { perDay[p.day]++; assert.ok(p.minute >= FIRST_MIN && p.minute <= LAST_MIN); });
+  assert.equal(perDay[0], Math.min(...perDay), "Monday is the lightest day");
+  assert.ok(perDay[5] > perDay[3] && perDay[4] > perDay[1], "weekend heavier than midweek");
+  assert.deepEqual(schedule(keys), plan, "deterministic");
+});

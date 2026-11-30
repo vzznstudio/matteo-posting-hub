@@ -125,4 +125,5 @@ model Settings {
   tiktokPrivacy     String @default("public")
   defaultPostTime   String @default("18:00")
   timezone          String @default("Europe/Rome")
+  planner           Json? // credits + posting planner, see src/lib/planner.ts
 }
