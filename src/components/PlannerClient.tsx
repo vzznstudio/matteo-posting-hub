@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
-import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/types";
+import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import {
   CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
@@ -280,15 +280,27 @@ function GroupIcons({ slots, size = "size-6" }: { slots: Slot[]; size?: string }
   return (
     <span className="flex gap-1">
       {PLATFORM_ORDER.map((p) => {
-        const live = slots.some((x) => x.platform === p && x.account);
+        const account = slots.find((x) => x.platform === p && x.account)?.account;
+        const glyph = <PlatformGlyph platform={p} className="size-[55%]" />;
+        if (!account)
+          return (
+            <span key={p} title={`${PLATFORM_LABEL[p]} · not created yet`} className={`flex ${size} shrink-0 items-center justify-center rounded-full border border-dashed border-line-strong text-faint`}>
+              {glyph}
+            </span>
+          );
+        const link = profileLink(account);
         return (
-          <span
+          <a
             key={p}
-            title={`${PLATFORM_LABEL[p]}${live ? "" : " · not created yet"}`}
-            className={`flex ${size} shrink-0 items-center justify-center rounded-full ${live ? `text-white ${BADGE_BG[p]}` : "border border-dashed border-line-strong text-faint"}`}
+            href={link.url}
+            target="_blank"
+            rel="noreferrer"
+            title={`${PLATFORM_LABEL[p]} · ${account.handle ?? account.name}${link.direct ? "" : " (search)"}`}
+            aria-label={`Open ${account.name} on ${PLATFORM_LABEL[p]}`}
+            className={`flex ${size} shrink-0 items-center justify-center rounded-full text-white transition-transform hover:scale-110 active:scale-95 ${BADGE_BG[p]}`}
           >
-            <PlatformGlyph platform={p} className="size-[55%]" />
-          </span>
+            {glyph}
+          </a>
         );
       })}
     </span>
