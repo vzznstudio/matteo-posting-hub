@@ -9,7 +9,7 @@ import {
   CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, Minus, Plus } from "lucide-react";
 import { api, Avatar, BADGE_BG, Button, PageHeader, PlatformGlyph, useToast } from "./ui";
 
 /** One planned channel: a connected account, or a platform the group still has to create. */
@@ -184,32 +184,22 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
                     value={a.type}
                     onChange={(type) => setAllot([g.id], { type: type as ContentType })}
                   />
-                  <div className={a.type === "higgsfield" ? "" : "pointer-events-none opacity-35"} aria-disabled={a.type !== "higgsfield"}>
-                    <Seg
-                      label={`${g.name}: Higgsfield model`}
-                      options={MODELS.map((m) => ({ value: m.id, label: m.label }))}
-                      value={a.model}
-                      onChange={(model) => setAllot([g.id], { model: model as ModelId })}
-                    />
-                  </div>
+                  <select
+                    value={a.model}
+                    disabled={a.type !== "higgsfield"}
+                    onChange={(e) => setAllot([g.id], { model: e.target.value as ModelId })}
+                    aria-label={`${g.name}: Higgsfield model`}
+                    className="h-8 rounded-lg bg-elev2 px-2.5 text-[12.5px] font-medium text-ink disabled:opacity-35"
+                  >
+                    {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </select>
                   <Seg
                     label={`${g.name}: video length`}
                     options={LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
                     value={String(a.length)}
                     onChange={(l) => setAllot([g.id], { length: Number(l) })}
                   />
-                  <label className="flex h-8 items-center gap-1.5 rounded-lg bg-elev2 pr-1 pl-2.5 text-[12.5px] text-muted">
-                    Posts
-                    <select
-                      value={a.perWeek}
-                      onChange={(e) => setAllot([g.id], { perWeek: Number(e.target.value) })}
-                      aria-label={`${g.name}: posts a week`}
-                      className="tabular h-7 rounded-md bg-[#3a3a3c] px-1.5 text-[12.5px] font-semibold text-ink"
-                    >
-                      {FREQUENCIES.map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                    / wk
-                  </label>
+                  <Stepper label={`${g.name}: posts a week`} value={a.perWeek} onChange={(perWeek) => setAllot([g.id], { perWeek })} />
                   <div className="ml-auto w-[170px] text-right"><Money week={w} month={month(w)} /></div>
                 </div>
               );
@@ -235,6 +225,37 @@ function Stat({ label, value, note, accent }: { label: string; value: string; no
       <div className="text-[12px] text-muted">{label}</div>
       <div className="tabular mt-1 text-[26px] leading-none font-semibold tracking-[-0.02em]">{value}</div>
       <div className="mt-1.5 text-[11.5px] text-faint">{note}</div>
+    </div>
+  );
+}
+
+/** Posts a week: minus, a box you can type in, plus. Clamped to FREQUENCIES (1-14). */
+function Stepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+  const min = FREQUENCIES[0], max = FREQUENCIES[FREQUENCIES.length - 1];
+  const [draft, setDraft] = useState<string | null>(null);
+  const set = (n: number) => { if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n)))); };
+  const btn = "flex size-7 items-center justify-center rounded-md text-[15px] font-semibold text-ink transition-colors hover:bg-[#3a3a3c] disabled:opacity-30";
+  return (
+    <div role="group" aria-label={label} className="flex h-8 items-center gap-0.5 rounded-lg bg-elev2 px-[2px] text-[12.5px] text-muted">
+      <span className="pl-2 pr-1">Posts</span>
+      <button className={btn} onClick={() => set(value - 1)} disabled={value <= min} aria-label="One post fewer"><Minus className="size-3.5" /></button>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={draft ?? String(value)}
+        onChange={(e) => {
+          const t = e.target.value.replace(/\D/g, "").slice(0, 2);
+          setDraft(t);
+          if (t) set(Number(t));
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        onFocus={(e) => e.target.select()}
+        aria-label={label}
+        className="tabular h-7 w-8 rounded-md bg-[#3a3a3c] text-center text-[12.5px] font-semibold text-ink"
+      />
+      <button className={btn} onClick={() => set(value + 1)} disabled={value >= max} aria-label="One post more"><Plus className="size-3.5" /></button>
+      <span className="pr-2 pl-1">/ wk</span>
     </div>
   );
 }
