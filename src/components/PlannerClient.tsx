@@ -113,7 +113,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
 
   return (
     <div className="space-y-6">
-      <div className="-mt-2 flex justify-end"><ExportCsv name="credits-planner.csv" rows={csvRows} /></div>
+      <div className="-mt-2 flex justify-end"><Export name="credits-planner.csv" text={() => toCsv(csvRows())} /></div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups`} accent />
         <Stat label="Credits / month" value={nf(month(total))} note="30 days" />
@@ -416,28 +416,30 @@ const handleOf = (slots: Slot[], gid: string, p: string) => {
   return a ? (a.handle ?? a.name) : "not created yet";
 };
 
-/** Copy the current view as CSV (to paste into Claude) or download it as a file. */
-function ExportCsv({ name, rows }: { name: string; rows: () => (string | number)[][] }) {
+/** Copy the current view (to paste into Claude) or download it as a file; CSV or JSON by `name`'s extension. */
+function Export({ name, text }: { name: string; text: () => string }) {
   const toast = useToast();
+  const json = name.endsWith(".json");
+  const kind = json ? "JSON" : "CSV";
   return (
     <span className="flex gap-1.5">
       <Button
         size="sm"
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(toCsv(rows()));
-            toast("CSV copied");
+            await navigator.clipboard.writeText(text());
+            toast(`${kind} copied`);
           } catch {
             toast("The browser blocked copying. Use Download.", "error");
           }
         }}
       >
-        <Copy className="size-3.5" /> Copy CSV
+        <Copy className="size-3.5" /> Copy {kind}
       </Button>
       <Button
         size="sm"
         onClick={() => {
-          const url = URL.createObjectURL(new Blob(["﻿" + toCsv(rows())], { type: "text/csv;charset=utf-8" }));
+          const url = URL.createObjectURL(new Blob([json ? text() : "﻿" + text()], { type: json ? "application/json" : "text/csv;charset=utf-8" }));
           const a = document.createElement("a");
           a.href = url;
           a.download = name;
@@ -495,15 +497,29 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const breakdown = [...byFreq].sort((a, b) => b[0] - a[0]).map(([f, n]) => `${n} ${n === 1 ? "group" : "groups"} × ${f} posts`).join(" + ") || "0 groups";
   const litAccounts = slots.filter(on);
   const folderName = (id: string) => planFolders.find((f) => f.id === id)?.name ?? "";
-  // What's lit is what gets exported: one row per post, with the handle it goes to on each platform.
-  const csvRows = () => [
-    ["Day", "Time", "Folder", "Group", "Content type", "Model", "Length (s)", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p])],
-    ...plan.filter((p) => on(byKey.get(p.key)!)).map((p) => {
-      const s = byKey.get(p.key)!;
-      const a = allotOf(s.group.id);
-      return [DAYS[p.day], fmtMinute(p.minute), folderName(s.folderId), s.group.name, typeLabel(a), modelLabel(a), a.length, ...PLATFORM_ORDER.map((pf) => handleOf(slots, s.group.id, pf))];
-    }),
-  ];
+  // What's lit is what gets exported: per group, the accounts it posts to and its week by day and time.
+  const planJson = () =>
+    JSON.stringify(
+      {
+        startDate: "2026-12-01",
+        note: "Every group posts each video to all of its accounts at once. The week repeats; nothing is posted before startDate.",
+        groups: lit.map((s) => {
+          const a = allotOf(s.group.id);
+          return {
+            folder: folderName(s.folderId),
+            group: s.group.name,
+            contentType: typeLabel(a),
+            ...(a.type === "higgsfield" && { model: modelLabel(a) }),
+            lengthSeconds: a.length,
+            postsPerWeek: a.perWeek,
+            accounts: Object.fromEntries(PLATFORM_ORDER.map((pf) => [PLATFORM_LABEL[pf], handleOf(slots, s.group.id, pf)])),
+            week: Object.fromEntries(DAYS.map((d, i) => [d, plan.filter((p) => p.key === s.group.id && p.day === i).map((p) => fmtMinute(p.minute))])),
+          };
+        }),
+      },
+      null,
+      2,
+    );
   const chip = (active: boolean) => `flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${active ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`;
 
   if (!slots.length) return <p className="py-10 text-center text-muted">No folders in the plan yet. Pick them on the <Link href="/planner/credits" className="text-accent">Credits</Link> page.</p>;
@@ -512,7 +528,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
     <div className="space-y-5">
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="ml-auto order-last"><ExportCsv name="posting-plan.csv" rows={csvRows} /></span>
+          <span className="ml-auto order-last"><Export name="posting-plan.json" text={planJson} /></span>
           <button className={chip(!picked.size && !pickedGroups.size)} onClick={() => { setPicked(new Set()); setPickedGroups(new Set()); }}>All</button>
           {planFolders.map((f) => (
             <button
