@@ -25,7 +25,7 @@ export type ModelId = (typeof MODELS)[number]["id"];
 export type Rates = Record<ModelId, number>;
 export const DEFAULT_RATES = Object.fromEntries(MODELS.map((m) => [m.id, m.per15])) as Rates;
 
-export const FREQUENCIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 14 = 2 a day, the most the plan allows
+export const FREQUENCIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 0 = paused, 14 = 2 a day, the most the plan allows
 export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number };
 export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "magi", length: 30, perWeek: POSTS_PER_WEEK };
 

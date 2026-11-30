@@ -117,7 +117,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups`} accent />
         <Stat label="Credits / month" value={nf(month(total))} note="30 days" />
-        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(videos(slots))} videos in total`} />
+        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(videos(slots.filter((s) => allotOf(s.group.id).type !== "manual")))} in the posting plan`} />
         <Stat label="Accounts" value={`${slots.length - toCreate} live`} note={`${toCreate} still to create`} />
       </div>
 
@@ -302,7 +302,7 @@ function Stat({ label, value, note, accent }: { label: string; value: string; no
   );
 }
 
-/** Posts a week: minus, a box you can type in, plus. Clamped to FREQUENCIES (1-14). */
+/** Posts a week: minus, a box you can type in, plus. Clamped to FREQUENCIES (0-14). */
 function Stepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
   const min = FREQUENCIES[0], max = FREQUENCIES[FREQUENCIES.length - 1];
   const [draft, setDraft] = useState<string | null>(null);
@@ -462,8 +462,8 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const [weekStart, setWeekStart] = useState(WEEK0);
   const [month, setMonth] = useState(START);
   const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (!n.delete(id)) n.add(id); return n; };
-  // Manual groups are posted by hand, so they stay out of the plan.
-  const manual = new Set(slots.filter((s) => allotOf(s.group.id).type === "manual").map((s) => s.group.id));
+  // Manual groups are posted by hand and 0-a-week groups are paused, so both stay out of the plan.
+  const manual = new Set(slots.filter((s) => allotOf(s.group.id).type === "manual" || !allotOf(s.group.id).perWeek).map((s) => s.group.id));
   const manualKey = [...manual].join();
   const groups = useMemo(
     () => [...new Map(slots.filter((s) => !manual.has(s.group.id)).map((s) => [s.group.id, s])).values()],
@@ -490,6 +490,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const live = (d: number) => view === "month" || addDays(weekStart, d) >= START; // no posts before the start day
   const perDay = DAYS.map((_, d) => (live(d) ? plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length : 0));
   const weekTotal = perDay.reduce((a, b) => a + b, 0);
+  const fullWeek = plan.filter((p) => on(byKey.get(p.key)!)).length; // a normal week; the first one loses Mon 30 Nov
   const lit = groups.filter(on);
   // e.g. "6 groups × 7 posts + 2 groups × 5 posts"
   const byFreq = new Map<number, number>();
@@ -615,7 +616,8 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
           <div className="col-span-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line bg-elev/60 px-4 py-3">
             <span className="text-[13px] font-semibold">Week total</span>
             <span className="tabular text-[13px] text-muted">
-              <b className="text-[18px] text-ink">{weekTotal}</b> posts = {breakdown}
+              <b className="text-[18px] text-ink">{fullWeek}</b> posts = {breakdown}
+              {weekTotal !== fullWeek && <span className="text-ink"> · this week {weekTotal}, posting starts Tue 1 Dec</span>}
               <span className="text-faint"> · each to all platforms: {litAccounts.length} accounts ({litAccounts.filter((s) => s.account).length} live, {litAccounts.filter((s) => !s.account).length} to create)</span>
             </span>
           </div>

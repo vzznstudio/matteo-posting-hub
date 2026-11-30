@@ -53,4 +53,6 @@ test("schedule: per-key frequency, fewer posts land on the best days", () => {
   const b = plan.filter((p) => p.key === "b");
   assert.ok(b.every((p) => p.day > 0) && b.filter((p) => p.day >= 4).length >= 2, "3 a week skip Monday, mostly Fri-Sun");
   assert.equal(cleanPlanner({ allot: { g: { type: "manual", length: 40, perWeek: 99 } } }).allot.g.perWeek, 7);
+  assert.equal(cleanPlanner({ allot: { g: { perWeek: 0 } } }).allot.g.perWeek, 0);
+  assert.equal(schedule(["a", "b"], (k) => (k === "a" ? 0 : 3)).filter((p) => p.key === "a").length, 0);
 });
