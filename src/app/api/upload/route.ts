@@ -14,8 +14,12 @@ const ALLOWED = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/;
 
 // Excluded from middleware: Next clones middleware request bodies and cuts them at 10MB,
 // which silently truncated videos. So the session is checked here instead.
-// Raw streamed upload (no multipart buffering) so large reels don't sit in memory.
-// Query: name, type, w, h, d (dimensions/duration measured in the browser).
+// Chunked: the browser sends the file in pieces, because Traefik drops any request still
+// being read after 60 s, which capped file size on slow connections.
+// Query: upload (client uuid), offset, last=1 on the final piece; name, type, w, h, d
+// (dimensions/duration measured in the browser) on the final piece.
+// Each piece is streamed to <upload>.part, truncated to `offset` first so a retried piece
+// overwrites a half-written one instead of duplicating bytes.
 export async function PUT(req: Request) {
   if (!(await verifySession((await cookies()).get(SESSION_COOKIE)?.value))) {
     return NextResponse.json({ error: "Signed out" }, { status: 401 });
@@ -26,19 +30,34 @@ export async function PUT(req: Request) {
   if (!ALLOWED.test(mime)) {
     return NextResponse.json({ error: "Only images (JPG, PNG, WEBP, GIF) and videos (MP4, MOV, WEBM)" }, { status: 415 });
   }
+  const upload = q.get("upload") || "";
+  const offset = Number(q.get("offset") || 0);
+  if (!/^[0-9a-f-]{36}$/.test(upload) || !Number.isSafeInteger(offset) || offset < 0) {
+    return NextResponse.json({ error: "Bad upload request" }, { status: 400 });
+  }
   if (!req.body) return NextResponse.json({ error: "Empty file" }, { status: 400 });
 
   await ensureUploadDir();
+  const part = filePath(`${upload}.part`);
+  const have = fs.existsSync(part) ? fs.statSync(part).size : 0;
+  if (have < offset) return NextResponse.json({ error: "Missing an earlier piece", size: have }, { status: 409 });
+  if (have > offset) fs.truncateSync(part, offset);
+  try {
+    await pipeline(Readable.fromWeb(req.body as never), fs.createWriteStream(part, { flags: "a" }));
+  } catch {
+    return NextResponse.json({ error: "Upload interrupted, try again" }, { status: 400 });
+  }
+  if (q.get("last") !== "1") return NextResponse.json({ size: fs.statSync(part).size });
+
   const ext = path.extname(originalName).toLowerCase().replace(/[^.a-z0-9]/g, "") || "." + mime.split("/")[1];
   const fileName = randomUUID() + ext;
   const dest = filePath(fileName);
-  try {
-    await pipeline(Readable.fromWeb(req.body as never), fs.createWriteStream(dest));
-  } catch {
-    fs.rmSync(dest, { force: true });
-    return NextResponse.json({ error: "Upload interrupted, try again" }, { status: 400 });
-  }
+  fs.renameSync(part, dest);
   const size = fs.statSync(dest).size;
+  if (!size) {
+    fs.rmSync(dest, { force: true });
+    return NextResponse.json({ error: "Empty file" }, { status: 400 });
+  }
   const num = (k: string) => {
     const v = Number(q.get(k));
     return Number.isFinite(v) && v > 0 ? v : null;

@@ -22,6 +22,13 @@ export async function runCleanup() {
     where: { trashedAt: { lt: new Date(Date.now() - s.purgeDays * DAY) }, NOT: pendingUse },
   });
   for (const m of expired) await purgeMedia(m.id, m.fileName);
+  // Pieces of uploads the browser never finished.
+  for (const f of await fs.readdir(UPLOAD_DIR).catch(() => [] as string[])) {
+    if (!f.endsWith(".part")) continue;
+    const p = path.join(UPLOAD_DIR, f);
+    const st = await fs.stat(p).catch(() => null);
+    if (st && Date.now() - st.mtimeMs > DAY) await fs.rm(p, { force: true });
+  }
   return { trashed, purged: expired.length };
 }
 
