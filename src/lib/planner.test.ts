@@ -10,7 +10,7 @@ test("credits: 75 per 30 s on Higgsfield, nothing otherwise", () => {
 
 test("cleanPlanner drops bad values", () => {
   const c = cleanPlanner({ rate: "x", folderIds: ["a", 3], allot: { k: { type: "nope", length: 45 } } });
-  assert.deepEqual(c, { rate: 75, folderIds: ["a"], allot: { k: { type: "higgsfield", length: 30 } } });
+  assert.deepEqual(c, { rate: 75, folderIds: ["a"], allot: { k: { type: "higgsfield", length: 30, perWeek: 7 } } });
 });
 
 test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, weekend heavy", () => {
@@ -37,4 +37,13 @@ test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, 
 
 test("toCsv quotes only when needed", () => {
   assert.equal(toCsv([["a", 1], ['Nonna "Pina"', "x,y"]]), 'a,1\r\n"Nonna ""Pina""","x,y"\r\n');
+});
+
+test("schedule: per-key frequency, fewer posts land on the best days", () => {
+  const plan = schedule(["a", "b", "c"], (k) => ({ a: 5, b: 3, c: 14 })[k]!);
+  const n = (k: string) => plan.filter((p) => p.key === k).length;
+  assert.deepEqual([n("a"), n("b"), n("c")], [5, 3, 14]);
+  const b = plan.filter((p) => p.key === "b");
+  assert.ok(b.every((p) => p.day > 0) && b.filter((p) => p.day >= 4).length >= 2, "3 a week skip Monday, mostly Fri-Sun");
+  assert.equal(cleanPlanner({ allot: { g: { type: "manual", length: 40, perWeek: 99 } } }).allot.g.perWeek, 7);
 });

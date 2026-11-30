@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, POSTS_PER_WEEK, schedule, STEP_MIN, toCsv,
+  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
 import { Copy, Download } from "lucide-react";
@@ -57,7 +57,7 @@ export function PlannerClient({ view, groups, folders, planner }: Props) {
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Planner"
-        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : `${POSTS_PER_WEEK} videos a week per group, each to all its platforms, 16:00 to 23:00, heavier on Friday to Sunday.`}
+        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : "Each group posts its weekly videos to all its platforms, 16:00 to 23:00, heavier on Friday to Sunday."}
         actions={
           <div className="flex rounded-full bg-elev p-[3px]">
             {(["credits", "posts"] as const).map((v) => (
@@ -88,12 +88,13 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
 }) {
   const groupsOf = (list: Slot[]) => [...new Map(list.map((s) => [s.group.id, s])).values()];
   const allGroups = groupsOf(slots);
-  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rate) * POSTS_PER_WEEK;
+  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rate) * allotOf(gid).perWeek;
+  const videos = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + allotOf(s.group.id).perWeek, 0);
   const sum = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + weekly(s.group.id), 0);
   const month = (w: number) => Math.round((w * 30) / 7);
   const total = sum(slots);
   const toCreate = slots.filter((s) => !s.account).length;
-  const hfVideos = allGroups.filter((s) => allotOf(s.group.id).type === "higgsfield").length * POSTS_PER_WEEK;
+  const hfVideos = videos(slots.filter((s) => allotOf(s.group.id).type === "higgsfield"));
   const nf = (n: number) => n.toLocaleString("en-US");
   const csvRows = () => [
     ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month"],
@@ -101,19 +102,19 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
       groupsOf(slots.filter((s) => s.folderId === f.id)).map((s) => {
         const a = allotOf(s.group.id);
         const w = weekly(s.group.id);
-        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), a.length, creditsPerVideo(a, cfg.rate), POSTS_PER_WEEK, w, month(w)];
+        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), a.length, creditsPerVideo(a, cfg.rate), a.perWeek, w, month(w)];
       }),
     ),
-    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", allGroups.length * POSTS_PER_WEEK, total, month(total)],
+    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", videos(slots), total, month(total)],
   ];
 
   return (
     <div className="space-y-6">
       <div className="-mt-2 flex justify-end"><ExportCsv name="credits-planner.csv" rows={csvRows} /></div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups, ${POSTS_PER_WEEK} videos each`} accent />
+        <Stat label="Credits / week" value={nf(total)} note={`${allGroups.length} groups`} accent />
         <Stat label="Credits / month" value={nf(month(total))} note="30 days" />
-        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(allGroups.length * POSTS_PER_WEEK)} videos in total`} />
+        <Stat label="Higgsfield videos / week" value={nf(hfVideos)} note={`${nf(videos(slots))} videos in total`} />
         <Stat label="Accounts" value={`${slots.length - toCreate} live`} note={`${toCreate} still to create`} />
       </div>
 
@@ -184,6 +185,18 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
                     value={String(a.length)}
                     onChange={(l) => setAllot([g.id], { length: Number(l) })}
                   />
+                  <label className="flex h-8 items-center gap-1.5 rounded-lg bg-elev2 pr-1 pl-2.5 text-[12.5px] text-muted">
+                    Posts
+                    <select
+                      value={a.perWeek}
+                      onChange={(e) => setAllot([g.id], { perWeek: Number(e.target.value) })}
+                      aria-label={`${g.name}: posts a week`}
+                      className="tabular h-7 rounded-md bg-[#3a3a3c] px-1.5 text-[12.5px] font-semibold text-ink"
+                    >
+                      {FREQUENCIES.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    / wk
+                  </label>
                   <div className="ml-auto w-[170px] text-right"><Money week={w} month={month(w)} /></div>
                 </div>
               );
@@ -326,7 +339,11 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   );
   slots = slots.filter((s) => !manual.has(s.group.id));
   const byKey = useMemo(() => new Map(groups.map((s) => [s.group.id, s])), [groups]);
-  const plan = useMemo(() => schedule(groups.map((s) => s.group.id)), [groups]);
+  const freqKey = groups.map((s) => allotOf(s.group.id).perWeek).join();
+  const plan = useMemo(
+    () => schedule(groups.map((s) => s.group.id), (id) => allotOf(id).perWeek),
+    [groups, freqKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const cells = useMemo(() => {
     const m = new Map<string, Slot[]>();
     for (const p of plan) {
@@ -341,6 +358,10 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
   const perDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length);
   const weekTotal = perDay.reduce((a, b) => a + b, 0);
   const lit = groups.filter(on);
+  // e.g. "6 groups × 7 posts + 2 groups × 5 posts"
+  const byFreq = new Map<number, number>();
+  lit.forEach((s) => byFreq.set(allotOf(s.group.id).perWeek, (byFreq.get(allotOf(s.group.id).perWeek) ?? 0) + 1));
+  const breakdown = [...byFreq].sort((a, b) => b[0] - a[0]).map(([f, n]) => `${n} ${n === 1 ? "group" : "groups"} × ${f} posts`).join(" + ") || "0 groups";
   const litAccounts = slots.filter(on);
   const folderName = (id: string) => planFolders.find((f) => f.id === id)?.name ?? "";
   // What's lit is what gets exported: one row per post, with the handle it goes to on each platform.
@@ -407,7 +428,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
           <div className="col-span-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line bg-elev/60 px-4 py-3">
             <span className="text-[13px] font-semibold">Week total</span>
             <span className="tabular text-[13px] text-muted">
-              <b className="text-[18px] text-ink">{weekTotal}</b> posts = {lit.length} {lit.length === 1 ? "group" : "groups"} × {POSTS_PER_WEEK} posts
+              <b className="text-[18px] text-ink">{weekTotal}</b> posts = {breakdown}
               <span className="text-faint"> · each to all platforms: {litAccounts.length} accounts ({litAccounts.filter((s) => s.account).length} live, {litAccounts.filter((s) => !s.account).length} to create)</span>
             </span>
           </div>

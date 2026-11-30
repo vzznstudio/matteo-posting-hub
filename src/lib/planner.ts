@@ -10,10 +10,11 @@ export const LENGTHS = [30, 40, 50, 60];
 export const POSTS_PER_WEEK = 7;
 export const DEFAULT_RATE = 75; // Higgsfield credits per 30 s (Magi 2.0, 1080p)
 
-export type Allot = { type: ContentType; length: number };
-export const DEFAULT_ALLOT: Allot = { type: "higgsfield", length: 30 };
+export const FREQUENCIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 14 = 2 a day, the most the plan allows
+export type Allot = { type: ContentType; length: number; perWeek: number };
+export const DEFAULT_ALLOT: Allot = { type: "higgsfield", length: 30, perWeek: POSTS_PER_WEEK };
 
-/** Saved in Settings.planner. Keys of `allot`: account id, or "<groupId>:<platform>" for an account not created yet. */
+/** Saved in Settings.planner. Keys of `allot`: group id. */
 export type PlannerConfig = { rate: number; folderIds: string[]; allot: Record<string, Allot> };
 
 export function cleanPlanner(raw: unknown): PlannerConfig {
@@ -25,7 +26,8 @@ export function cleanPlanner(raw: unknown): PlannerConfig {
       if (k.length > 120 || !v) continue;
       const type = CONTENT_TYPES.some((t) => t.id === v.type) ? v.type : DEFAULT_ALLOT.type;
       const length = LENGTHS.includes(Number(v.length)) ? Number(v.length) : DEFAULT_ALLOT.length;
-      allot[k] = { type, length };
+      const perWeek = FREQUENCIES.includes(Number(v.perWeek)) ? Number(v.perWeek) : DEFAULT_ALLOT.perWeek;
+      allot[k] = { type, length, perWeek };
     }
   }
   return {
@@ -35,7 +37,7 @@ export function cleanPlanner(raw: unknown): PlannerConfig {
   };
 }
 
-export const creditsPerVideo = (a: Allot, rate: number) => (a.type === "higgsfield" ? Math.round((rate * a.length) / 30) : 0);
+export const creditsPerVideo = (a: Pick<Allot, "type" | "length">, rate: number) => (a.type === "higgsfield" ? Math.round((rate * a.length) / 30) : 0);
 
 /* ---------- weekly schedule ---------- */
 
@@ -53,15 +55,16 @@ const MIN_APART = 6; // two posts on one day sit at least 3 h apart
 export type PlanPost = { key: string; day: number; minute: number };
 
 /**
- * Deterministic week plan: every key gets `perWeek` posts, at most 2 per day (so never more than
- * 3 empty days in a row), spread so the whole set follows DAY_WEIGHT, at 16:00-23:00 with the
- * fewest posts sharing a time slot.
+ * Deterministic week plan: every key gets its posts a week (7 by default), at most 2 per day (so at
+ * 7 a week never more than 3 empty days in a row), spread so the whole set follows DAY_WEIGHT, at
+ * 16:00-23:00 with the fewest posts sharing a time slot.
  */
-export function schedule(keys: string[], perWeek = POSTS_PER_WEEK): PlanPost[] {
-  const n = keys.length;
-  if (!n) return [];
+export function schedule(keys: string[], perWeek: number | ((key: string) => number) = POSTS_PER_WEEK): PlanPost[] {
+  if (!keys.length) return [];
+  const want = keys.map((k) => Math.max(0, Math.min(14, Math.round(typeof perWeek === "number" ? perWeek : perWeek(k)))));
+  const total = want.reduce((a, b) => a + b, 0);
   const wSum = DAY_WEIGHT.reduce((a, b) => a + b, 0);
-  const target = DAY_WEIGHT.map((w) => (n * perWeek * w) / wSum);
+  const target = DAY_WEIGHT.map((w) => (total * w) / wSum);
   const dayLoad = Array(7).fill(0);
   const slotLoad = DAYS.map(() => Array(SLOTS).fill(0));
   const out: PlanPost[] = [];
@@ -69,8 +72,9 @@ export function schedule(keys: string[], perWeek = POSTS_PER_WEEK): PlanPost[] {
   // Round-robin: every account takes its 1st post, then every account its 2nd, ... so no group
   // early in the list grabs all the weekend slots.
   const counts = keys.map(() => Array(7).fill(0));
-  for (let p = 0; p < perWeek; p++) {
+  for (let p = 0; p < Math.max(...want); p++) {
     keys.forEach((_, i) => {
+      if (p >= want[i]) return;
       const count = counts[i];
       let best = -1;
       let bestScore = -Infinity;
