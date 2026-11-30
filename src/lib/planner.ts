@@ -8,28 +8,35 @@ export const CONTENT_TYPES: { id: ContentType; label: string }[] = [
 ];
 export const LENGTHS = [30, 40, 50, 60];
 export const POSTS_PER_WEEK = 7;
-export const DEFAULT_RATE = 75; // Higgsfield credits per 30 s (Magi 2.0, 1080p)
-export const DEFAULT_SEEDANCE_RATE = 105; // Higgsfield credits per 15 s (Seedance 2.5, 720p)
-
-/** Higgsfield video models: `per` is the clip length (s) that `rate` / `seedanceRate` buys. */
-export type ModelId = "magi" | "seedance";
-export const MODELS: { id: ModelId; label: string; per: number }[] = [
-  { id: "magi", label: "Magi 2.0 · 1080p", per: 30 },
-  { id: "seedance", label: "Seedance 2.5 · 720p", per: 15 },
-];
+/**
+ * Higgsfield video models. `per15` = default credits per 15 s, quoted from Higgsfield (9:16) and
+ * linear in length. Seedance 2.0 renders at most 15 s per clip, so longer videos are several clips.
+ * "magi" and "seedance" keep their ids from before the list grew, so saved choices still load.
+ */
+export const MODELS = [
+  { id: "magi", label: "Magi 2.0 · 1080p", per15: 37.5 },
+  { id: "s25_480", label: "Seedance 2.5 · 480p", per15: 45 },
+  { id: "seedance", label: "Seedance 2.5 · 720p", per15: 105 },
+  { id: "s25_1080", label: "Seedance 2.5 · 1080p", per15: 240 },
+  { id: "s20_720", label: "Seedance 2.0 · 720p", per15: 67.5 },
+  { id: "s20_1080", label: "Seedance 2.0 · 1080p", per15: 180 },
+] as const;
+export type ModelId = (typeof MODELS)[number]["id"];
+export type Rates = Record<ModelId, number>;
+export const DEFAULT_RATES = Object.fromEntries(MODELS.map((m) => [m.id, m.per15])) as Rates;
 
 export const FREQUENCIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 14 = 2 a day, the most the plan allows
 export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number };
 export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "magi", length: 30, perWeek: POSTS_PER_WEEK };
 
 /** Saved in Settings.planner. Keys of `allot`: group id. */
-export type PlannerConfig = { rate: number; seedanceRate: number; folderIds: string[]; allot: Record<string, Allot> };
+export type PlannerConfig = { rates: Rates; folderIds: string[]; allot: Record<string, Allot> };
 
 export function cleanPlanner(raw: unknown): PlannerConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const credits = (v: unknown, fallback: number) => {
     const n = Number(v);
-    return v !== undefined && v !== null && v !== "" && Number.isFinite(n) && n >= 0 && n <= 10000 ? Math.round(n) : fallback;
+    return v !== undefined && v !== null && v !== "" && Number.isFinite(n) && n >= 0 && n <= 10000 ? Math.round(n * 10) / 10 : fallback;
   };
   const allot: Record<string, Allot> = {};
   if (r.allot && typeof r.allot === "object") {
@@ -42,18 +49,19 @@ export function cleanPlanner(raw: unknown): PlannerConfig {
       allot[k] = { type, model, length, perWeek };
     }
   }
+  const saved = (r.rates && typeof r.rates === "object" ? r.rates : {}) as Record<string, unknown>;
+  // Before the model list, Magi was saved as `rate` (per 30 s) and Seedance 2.5 720p as `seedanceRate`.
+  const legacy: Partial<Rates> = { magi: r.rate === undefined ? undefined : credits(r.rate, DEFAULT_RATES.magi * 2) / 2, seedance: credits(r.seedanceRate, DEFAULT_RATES.seedance) };
+  const rates = Object.fromEntries(MODELS.map((m) => [m.id, credits(saved[m.id], legacy[m.id] ?? m.per15)])) as Rates;
   return {
-    rate: credits(r.rate, DEFAULT_RATE),
-    seedanceRate: credits(r.seedanceRate, DEFAULT_SEEDANCE_RATE),
+    rates,
     folderIds: Array.isArray(r.folderIds) ? r.folderIds.filter((x): x is string => typeof x === "string").slice(0, 50) : [],
     allot,
   };
 }
 
-export function creditsPerVideo(a: Pick<Allot, "type" | "length" | "model">, cfg: Pick<PlannerConfig, "rate" | "seedanceRate">) {
-  if (a.type !== "higgsfield") return 0;
-  const seed = a.model === "seedance";
-  return Math.round(((seed ? cfg.seedanceRate : cfg.rate) * a.length) / (seed ? 15 : 30));
+export function creditsPerVideo(a: Pick<Allot, "type" | "length" | "model">, rates: Rates) {
+  return a.type === "higgsfield" ? Math.round(((rates[a.model] ?? 0) * a.length) / 15) : 0;
 }
 
 /* ---------- weekly schedule ---------- */

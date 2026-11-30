@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, schedule, STEP_MIN, toCsv,
+  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
-import { Copy, Download, Minus, Plus } from "lucide-react";
-import { api, Avatar, BADGE_BG, Button, PageHeader, PlatformGlyph, useToast } from "./ui";
+import { Check, ChevronDown, Copy, Download, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import { api, Avatar, BADGE_BG, Button, Modal, PageHeader, PlatformGlyph, useToast } from "./ui";
 
 /** One planned channel: a connected account, or a platform the group still has to create. */
 type Slot = { key: string; group: GroupDTO; folderId: string; platform: string; account: AccountDTO | null; color: string };
@@ -86,9 +87,11 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
   cfg: PlannerConfig; setCfg: React.Dispatch<React.SetStateAction<PlannerConfig>>; folders: FolderDTO[]; planFolders: FolderDTO[];
   slots: Slot[]; allotOf: (k: string) => Allot; setAllot: (keys: string[], patch: Partial<Allot>) => void;
 }) {
+  const [picking, setPicking] = useState<GroupDTO | null>(null); // group whose model picker is open
+  const [pricing, setPricing] = useState(false);
   const groupsOf = (list: Slot[]) => [...new Map(list.map((s) => [s.group.id, s])).values()];
   const allGroups = groupsOf(slots);
-  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg) * allotOf(gid).perWeek;
+  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rates) * allotOf(gid).perWeek;
   const videos = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + allotOf(s.group.id).perWeek, 0);
   const sum = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + weekly(s.group.id), 0);
   const month = (w: number) => Math.round((w * 30) / 7);
@@ -102,7 +105,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
       groupsOf(slots.filter((s) => s.folderId === f.id)).map((s) => {
         const a = allotOf(s.group.id);
         const w = weekly(s.group.id);
-        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), modelLabel(a), a.length, creditsPerVideo(a, cfg), a.perWeek, w, month(w)];
+        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), modelLabel(a), a.length, creditsPerVideo(a, cfg.rates), a.perWeek, w, month(w)];
       }),
     ),
     ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", "", videos(slots), total, month(total)],
@@ -119,24 +122,9 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-line bg-surface px-4 py-3">
-        {MODELS.map((m) => {
-          const key = m.id === "seedance" ? "seedanceRate" : "rate";
-          return (
-            <label key={m.id} className="flex items-center gap-2 text-[13px] text-muted">
-              {m.label}
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                value={cfg[key]}
-                onChange={(e) => setCfg((c) => ({ ...c, [key]: Math.max(0, Math.round(Number(e.target.value) || 0)) }))}
-                className="tabular h-8 w-16 rounded-md border border-line bg-elev2 px-2 text-center text-[13px] font-semibold text-ink"
-                aria-label={`${m.label}: credits per ${m.per} seconds`}
-              />
-              credits per {m.per} s
-            </label>
-          );
-        })}
+        <button onClick={() => setPricing(true)} className="flex h-8 items-center gap-2 rounded-lg bg-elev2 px-3 text-[12.5px] font-medium text-ink hover:bg-[#3a3a3c]">
+          <SlidersHorizontal className="size-3.5" /> Model prices
+        </button>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[13px] text-muted">Folders in the plan</span>
           {folders.map((f) => {
@@ -184,15 +172,16 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
                     value={a.type}
                     onChange={(type) => setAllot([g.id], { type: type as ContentType })}
                   />
-                  <select
-                    value={a.model}
+                  <button
+                    onClick={() => setPicking(g)}
                     disabled={a.type !== "higgsfield"}
-                    onChange={(e) => setAllot([g.id], { model: e.target.value as ModelId })}
-                    aria-label={`${g.name}: Higgsfield model`}
-                    className="h-8 rounded-lg bg-elev2 px-2.5 text-[12.5px] font-medium text-ink disabled:opacity-35"
+                    aria-label={`${g.name}: Higgsfield model, ${modelName(a.model)}`}
+                    className="flex h-8 items-center gap-1.5 rounded-lg bg-elev2 pr-2 pl-3 text-[12.5px] font-medium text-ink hover:bg-[#3a3a3c] disabled:opacity-35 disabled:hover:bg-elev2"
                   >
-                    {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </select>
+                    {modelName(a.model)}
+                    <span className="tabular text-muted">· {creditsPerVideo({ ...a, type: "higgsfield" }, cfg.rates)}</span>
+                    <ChevronDown className="size-3.5 text-muted" />
+                  </button>
                   <Seg
                     label={`${g.name}: video length`}
                     options={LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
@@ -207,7 +196,91 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot }
           </section>
         );
       })}
+      {/* Portal: the page wrapper is transformed, which would pin a fixed dialog to it instead of the screen. */}
+      {typeof document !== "undefined" && createPortal(
+        <>
+      <AnimatePresence>
+        {picking && (
+          <ModelPicker
+            group={picking}
+            allot={allotOf(picking.id)}
+            rates={cfg.rates}
+            onPick={(model) => { setAllot([picking.id], { model }); setPicking(null); }}
+            onClose={() => setPicking(null)}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {pricing && <ModelPrices rates={cfg.rates} onChange={(rates) => setCfg((c) => ({ ...c, rates }))} onClose={() => setPricing(false)} />}
+      </AnimatePresence>
+        </>,
+        document.body,
+      )}
     </div>
+  );
+}
+
+/** Every model with what one video costs at this group's length; tap one to use it. */
+function ModelPicker({ group, allot, rates, onPick, onClose }: { group: GroupDTO; allot: Allot; rates: Rates; onPick: (m: ModelId) => void; onClose: () => void }) {
+  return (
+    <Modal title={<>{group.name} <span className="text-[13px] font-normal text-muted">· {allot.length}s video, {allot.perWeek} a week</span></>} onClose={onClose}>
+      <div role="radiogroup" aria-label={`${group.name}: Higgsfield model`} className="-mx-2 space-y-1">
+        {MODELS.map((m) => {
+          const on = m.id === allot.model;
+          const one = creditsPerVideo({ type: "higgsfield", model: m.id, length: allot.length }, rates);
+          return (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={on}
+              onClick={() => onPick(m.id)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${on ? "bg-accent/15 ring-1 ring-accent" : "hover:bg-elev"}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold">{m.label}</span>
+                <span className="tabular block text-[12px] text-muted">{rates[m.id]} credits per 15 s</span>
+              </span>
+              <span className="tabular text-right leading-tight">
+                <b className="block text-[15px]">{one.toLocaleString("en-US")}</b>
+                <span className="text-[11.5px] text-muted">{(one * allot.perWeek).toLocaleString("en-US")} / wk</span>
+              </span>
+              {on ? <Check className="size-4 text-accent" /> : <span className="size-4" />}
+            </button>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
+/** Credits per 15 s for each model, editable; defaults are the Higgsfield quotes. */
+function ModelPrices({ rates, onChange, onClose }: { rates: Rates; onChange: (r: Rates) => void; onClose: () => void }) {
+  return (
+    <Modal
+      title="Model prices"
+      onClose={onClose}
+      footer={<Button variant="ghost" onClick={() => onChange(DEFAULT_RATES)}>Reset to Higgsfield prices</Button>}
+    >
+      <p className="mb-3 text-[12.5px] text-muted">Credits for 15 seconds of video. Longer videos scale with length.</p>
+      <div className="space-y-2">
+        {MODELS.map((m) => (
+          <label key={m.id} className="flex items-center gap-3 text-[14px]">
+            <span className="flex-1 font-medium">{m.label}</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.5}
+              value={rates[m.id]}
+              onChange={(e) => onChange({ ...rates, [m.id]: Math.max(0, Math.round((Number(e.target.value) || 0) * 10) / 10) })}
+              className="tabular h-9 w-20 rounded-md border border-line bg-elev2 px-2 text-center text-[13.5px] font-semibold text-ink"
+              aria-label={`${m.label}: credits per 15 seconds`}
+            />
+            <span className="w-12 text-[12px] text-muted">/ 15 s</span>
+          </label>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
@@ -329,7 +402,8 @@ function GroupIcons({ slots, size = "size-6" }: { slots: Slot[]; size?: string }
 }
 
 const typeLabel = (a: Allot) => CONTENT_TYPES.find((t) => t.id === a.type)?.label ?? a.type;
-const modelLabel = (a: Allot) => (a.type === "higgsfield" ? (MODELS.find((m) => m.id === a.model)?.label ?? a.model) : "");
+const modelName = (id: ModelId) => MODELS.find((m) => m.id === id)?.label ?? id;
+const modelLabel = (a: Allot) => (a.type === "higgsfield" ? modelName(a.model) : "");
 /** The account a group posts to on a platform, as a handle; "not created yet" when it has none. */
 const handleOf = (slots: Slot[], gid: string, p: string) => {
   const a = slots.find((s) => s.group.id === gid && s.platform === p)?.account;
