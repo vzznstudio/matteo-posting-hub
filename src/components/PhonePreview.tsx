@@ -27,6 +27,12 @@ export function PhonePreview({ format, media, account, caption, music }: Props) 
   const song = music?.previewUrl;
   const songVolume = (music?.audio_volume ?? 50) / 100;
   useEffect(() => { if (audio.current) audio.current.volume = songVolume; }, [songVolume, song]);
+  // Picking a sound turns the sound on so you hear the mix right away (not on first load: browsers block sound before a tap).
+  // The song present when the preview opens (a restored draft, a queued post) stays muted until tapped.
+  const openingSong = useRef(song);
+  useEffect(() => {
+    if (song && song !== openingSong.current && navigator.userActivation?.hasBeenActive) setMuted(false);
+  }, [song]);
   useEffect(() => {
     const a = audio.current;
     if (!a) return;

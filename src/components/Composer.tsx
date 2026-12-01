@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, Pause, Play, RotateCcw, Scissors, Search, Send, Upload, User, Users, X } from "lucide-react";
+import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Scissors, Search, Send, Upload, User, Users, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
@@ -631,29 +631,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // One player for the whole list: tapping another song's play stops the current one.
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  useEffect(() => () => audio.current?.pause(), []);
-  const toggle = (t: Track) => {
-    audio.current ??= new Audio();
-    const a = audio.current;
-    if (playing === t.id) { a.pause(); setPlaying(null); return; }
-    a.src = t.previewUrl!;
-    a.onended = a.onerror = () => setPlaying(null);
-    a.play().then(() => setPlaying(t.id)).catch(() => setPlaying(null));
-  };
-  const play = (t: Track) =>
-    t.previewUrl ? (
-      <button
-        type="button"
-        onClick={() => toggle(t)}
-        aria-label={playing === t.id ? `Stop ${t.title}` : `Play ${t.title}`}
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-elev2 text-ink transition-colors hover:bg-[#3a3a3c]"
-      >
-        {playing === t.id ? <Pause className="size-4" /> : <Play className="size-4 translate-x-px" />}
-      </button>
-    ) : null;
+  // No player here: picking a sound plays it in the phone preview, mixed with the video at the slider volumes.
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -681,7 +659,6 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
             <div className="truncate font-semibold">{value.title}</div>
             <div className="truncate text-[12px] text-muted">{value.artist}</div>
           </div>
-          {play(value)}
           <Button size="sm" variant="ghost" onClick={() => onChange(null)}>Remove</Button>
         </div>
       )}
@@ -735,7 +712,6 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
               </span>
               {value?.id === t.id && <Check className="size-4 text-accent" />}
             </button>
-            {play(t)}
           </div>
         ))}
       </div>
