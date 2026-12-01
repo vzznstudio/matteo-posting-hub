@@ -165,7 +165,7 @@ function ReelScreen({ media, account, caption, music, muted, onToggleSound }: Om
         <span className="text-[17px] font-bold tracking-tight">Reels</span>
         <Camera className="size-5" />
       </div>
-      {isVideo && <SoundButton muted={muted} onClick={onToggleSound} className="top-[78px] right-3" />}
+      {isVideo && <SoundButton big muted={muted} onClick={onToggleSound} className="top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />}
       <div className="pointer-events-none absolute right-3 bottom-4 flex flex-col items-center gap-4 text-white">
         {[Heart, MessageCircle, Send].map((I, i) => (
           <span key={i} className="flex flex-col items-center gap-0.5 text-[10px]">
@@ -197,15 +197,15 @@ function ReelScreen({ media, account, caption, music, muted, onToggleSound }: Om
   );
 }
 
-function SoundButton({ muted, onClick, className }: { muted: boolean; onClick: () => void; className: string }) {
+function SoundButton({ muted, onClick, className, big = false }: { muted: boolean; onClick: () => void; className: string; big?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={muted ? "Turn sound on" : "Turn sound off"}
-      className={`absolute z-10 flex size-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm ${className}`}
+      className={`absolute z-10 flex items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm ${big ? "size-14" : "size-8"} ${className}`}
     >
-      {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+      {muted ? <VolumeX className={big ? "size-6" : "size-4"} /> : <Volume2 className={big ? "size-6" : "size-4"} />}
     </button>
   );
 }
