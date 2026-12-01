@@ -706,7 +706,9 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
           <span className="font-display text-[18px] ">Gallery</span>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-elev"><X className="size-5" /></button>
         </div>
-        <div className="grid flex-1 grid-cols-3 gap-1.5 overflow-y-auto p-4 sm:grid-cols-4">
+        {/* Scroll box and grid stay separate: a grid that is itself the flex-1 scroller squeezes its rows and the tiles overlap. */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {items.length === 0 && <p className="col-span-full py-12 text-center text-muted">Nothing here yet. Upload from the Create page or the Gallery.</p>}
           {items.map((m) => {
             const on = chosen.includes(m.id);
@@ -714,7 +716,7 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
               <button
                 key={m.id}
                 onClick={() => setChosen((c) => (single ? [m.id] : on ? c.filter((x) => x !== m.id) : [...c, m.id]))}
-                className={`relative aspect-square overflow-hidden rounded-lg bg-elev ring-2 transition ${on ? "ring-accent" : "ring-transparent"}`}
+                className={`relative aspect-[4/5] overflow-hidden rounded-lg bg-elev ring-2 transition ${on ? "ring-accent" : "ring-transparent"}`}
               >
                 <MediaTile m={m} />
                 {on && (
@@ -725,6 +727,7 @@ function GalleryPicker({ library, selected, filter, onClose, onPick }: {
               </button>
             );
           })}
+        </div>
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-6 py-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
