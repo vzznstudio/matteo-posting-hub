@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, ExternalLink, GripVertical, Plus, RefreshCw, RotateCw, Send, Trash2, X } from "lucide-react";
+import { ExternalLink, GripVertical, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
 import type { GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
@@ -344,7 +344,8 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
             disabled={busy !== null}
             onClick={() => {
               // Same key the Composer restores from; it drops media that is no longer in the gallery.
-              if (localStorage.getItem("hub:compose:v1") && !confirm("Replace the unsent post on the Create page with a copy of this one?")) return;
+              // Repost: opens Create with this post's groups, media, caption, title, sound and channel choices.
+              if (localStorage.getItem("hub:compose:v1") && !confirm("Replace the unsent post on the Create page with this one?")) return;
               localStorage.setItem("hub:compose:v1", JSON.stringify({
                 groupIds: post.groupId ? [post.groupId] : [], format: post.format, media: post.media, caption: post.caption,
                 title: post.title, music: post.music, excluded: post.targets.filter((t) => !t.enabled).map((t) => t.accountId), locked: false,
@@ -352,7 +353,7 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
               router.push("/");
             }}
           >
-            <Copy className="size-4" /> Duplicate
+            <Repeat2 className="size-4" /> Repost
           </Button>
           {editable && (
             <Button

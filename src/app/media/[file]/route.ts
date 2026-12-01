@@ -1,9 +1,29 @@
 import fs from "node:fs";
-import { Readable } from "node:stream";
 import { db } from "@/lib/db";
 import { filePath } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ file: string }> };
+
+/**
+ * Bytes start..end of a file as a web stream that reads only when asked. Readable.toWeb kept
+ * pushing after a browser hung up (video seeks), throwing "Controller is already closed" uncaught.
+ */
+function fileStream(p: string, start: number, end: number): ReadableStream<Uint8Array> {
+  let fh: fs.promises.FileHandle | null = null;
+  let pos = start;
+  const done = async () => { const h = fh; fh = null; await h?.close().catch(() => {}); };
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      fh ??= await fs.promises.open(p, "r");
+      const n = Math.min(256 * 1024, end - pos + 1);
+      const { bytesRead, buffer } = n > 0 ? await fh.read(Buffer.alloc(n), 0, n, pos) : { bytesRead: 0, buffer: Buffer.alloc(0) };
+      if (!bytesRead) { await done(); c.close(); return; }
+      pos += bytesRead;
+      c.enqueue(new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead));
+    },
+    cancel: done,
+  });
+}
 
 // Public, unguessable URL (/media/<cuid>.<ext>) so Postforme can fetch files. Range support for video scrubbing.
 export async function GET(req: Request, { params }: Ctx) {
@@ -28,13 +48,12 @@ export async function GET(req: Request, { params }: Ctx) {
     if (start >= size || start > end) {
       return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
     }
-    const stream = Readable.toWeb(fs.createReadStream(p, { start, end })) as ReadableStream;
-    return new Response(stream, {
+    return new Response(fileStream(p, start, end), {
       status: 206,
       headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) },
     });
   }
-  return new Response(Readable.toWeb(fs.createReadStream(p)) as ReadableStream, {
+  return new Response(fileStream(p, 0, size - 1), {
     headers: { ...headers, "Content-Length": String(size) },
   });
 }
