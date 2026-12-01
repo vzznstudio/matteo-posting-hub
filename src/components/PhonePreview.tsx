@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Bookmark, Camera, ChevronLeft, ChevronRight, Clapperboard, Heart, Home, ImageOff, MessageCircle,
@@ -21,6 +21,18 @@ export function PhonePreview({ format, media, account, caption, music }: Props) 
   const [muted, setMuted] = useState(true);
   const [full, setFull] = useState(false);
   const toggle = () => setMuted((m) => !m);
+  // The picked song plays under the video at its set volume, so sound on = the final mix.
+  // Only songs Instagram gives a preview clip for can play (not trending ones).
+  const audio = useRef<HTMLAudioElement>(null);
+  const song = music?.previewUrl;
+  const songVolume = (music?.audio_volume ?? 50) / 100;
+  useEffect(() => { if (audio.current) audio.current.volume = songVolume; }, [songVolume, song]);
+  useEffect(() => {
+    const a = audio.current;
+    if (!a) return;
+    if (muted) a.pause();
+    else { a.currentTime = 0; a.play().catch(() => {}); }
+  }, [muted, song]);
   useEffect(() => {
     if (!full) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
@@ -41,6 +53,7 @@ export function PhonePreview({ format, media, account, caption, music }: Props) 
   );
   return (
     <div className="mx-auto w-full max-w-[320px]">
+      {song && <audio ref={audio} src={song} loop preload="auto" />}
       {/* Titanium frame with side buttons, like a current iPhone Pro. */}
       <div className="relative rounded-[54px] bg-[linear-gradient(145deg,#5a5a5f,#2a2a2e_35%,#46464b_65%,#1f1f22)] p-[3px] shadow-[0_50px_90px_-30px_rgba(0,0,0,0.95)]">
         <span aria-hidden className="absolute top-[110px] -left-[3px] h-[26px] w-[3px] rounded-l bg-[#3c3c40]" />
