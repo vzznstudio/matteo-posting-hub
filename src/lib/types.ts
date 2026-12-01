@@ -45,7 +45,7 @@ export type MediaDTO = {
 };
 
 // audio_volume / video_volume: 0-100, passed to Postiz as Instagram music vs original sound levels.
-export type Track = { id: string; title: string; artist: string; image: string; audio_volume?: number; video_volume?: number };
+export type Track = { id: string; title: string; artist: string; image: string; previewUrl?: string; audio_volume?: number; video_volume?: number };
 
 export type TargetDTO = {
   accountId: string;

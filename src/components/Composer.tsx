@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, RotateCcw, Scissors, Search, Send, Upload, X } from "lucide-react";
+import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, Pause, Play, RotateCcw, Scissors, Search, Send, Upload, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
@@ -568,6 +568,29 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // One player for the whole list: tapping another song's play stops the current one.
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const toggle = (t: Track) => {
+    audio.current ??= new Audio();
+    const a = audio.current;
+    if (playing === t.id) { a.pause(); setPlaying(null); return; }
+    a.src = t.previewUrl!;
+    a.onended = a.onerror = () => setPlaying(null);
+    a.play().then(() => setPlaying(t.id)).catch(() => setPlaying(null));
+  };
+  const play = (t: Track) =>
+    t.previewUrl ? (
+      <button
+        type="button"
+        onClick={() => toggle(t)}
+        aria-label={playing === t.id ? `Stop ${t.title}` : `Play ${t.title}`}
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-elev2 text-ink transition-colors hover:bg-[#3a3a3c]"
+      >
+        {playing === t.id ? <Pause className="size-4" /> : <Play className="size-4 translate-x-px" />}
+      </button>
+    ) : null;
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -595,6 +618,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
             <div className="truncate font-semibold">{value.title}</div>
             <div className="truncate text-[12px] text-muted">{value.artist}</div>
           </div>
+          {play(value)}
           <Button size="sm" variant="ghost" onClick={() => onChange(null)}>Remove</Button>
         </div>
       )}
@@ -627,19 +651,24 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
         {loading && !tracks && <p className="px-2 py-4 text-[13px] text-muted">Loading music…</p>}
         {error && <p className="px-2 py-4 text-[13px] text-warn">Music unavailable: {error}</p>}
         {tracks?.length === 0 && !error && <p className="px-2 py-4 text-[13px] text-muted">No songs match “{q}”.</p>}
+        {!q && tracks?.length && !tracks.some((t) => t.previewUrl) ? (
+          <p className="px-2 pb-1 text-[12px] text-faint">Instagram has no previews for trending songs. Search a song to listen to it.</p>
+        ) : null}
         {tracks?.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => onChange({ ...t, audio_volume: value?.audio_volume ?? 50, video_volume: value?.video_volume ?? 100 })}
-            className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-elev ${value?.id === t.id ? "bg-elev" : ""}`}
-          >
-            <TrackArt t={t} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{t.title}</span>
-              <span className="block truncate text-[12px] text-muted">{t.artist}</span>
-            </span>
-            {value?.id === t.id && <Check className="size-4 text-accent" />}
-          </button>
+          <div key={t.id} className={`flex items-center gap-2 rounded-xl pr-2 transition-colors hover:bg-elev ${value?.id === t.id ? "bg-elev" : ""}`}>
+            <button
+              onClick={() => onChange({ ...t, audio_volume: value?.audio_volume ?? 50, video_volume: value?.video_volume ?? 100 })}
+              className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
+            >
+              <TrackArt t={t} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{t.title}</span>
+                <span className="block truncate text-[12px] text-muted">{t.artist}</span>
+              </span>
+              {value?.id === t.id && <Check className="size-4 text-accent" />}
+            </button>
+            {play(t)}
+          </div>
         ))}
       </div>
     </div>

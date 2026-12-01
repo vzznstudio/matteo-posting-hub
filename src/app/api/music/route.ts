@@ -24,6 +24,8 @@ export async function GET(req: Request) {
         title: String(t.title ?? t.name ?? "Untitled"),
         artist: String(t.artist ?? t.display_artist ?? t.artist_name ?? ""),
         image: String(t.image ?? t.cover_artwork_uri ?? t.thumbnail ?? ""),
+        // Instagram gives a preview clip for search results only; trending comes back without one.
+        previewUrl: String(t.previewUrl ?? t.preview_url ?? ""),
       }))
       .filter((t) => t.id);
     return NextResponse.json({ tracks });
