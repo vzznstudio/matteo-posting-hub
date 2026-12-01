@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, Pause, Play, RotateCcw, Scissors, Search, Send, Upload, X } from "lucide-react";
+import { ArrowUpDown, Check, Lock, LockOpen, Clapperboard, Eye, EyeOff, GalleryHorizontalEnd, GripVertical, ImagePlus, Images, Music2, Pause, Play, RotateCcw, Scissors, Search, Send, Upload, User, Users, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, MediaDTO, Track } from "@/lib/types";
 import { PLATFORM_LABEL, isCutOff } from "@/lib/types";
 import { CAROUSEL_MAX, musicApplies, supports, type Format } from "@/lib/rules";
@@ -27,9 +27,12 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
   const router = useRouter();
   const toast = useToast();
   const visibleGroups = groups.filter((g) => !g.hidden);
-  const firstGroup = () => { const id = visibleGroups.find((g) => g.accounts.length)?.id; return id ? [id] : []; };
   // Several groups can be picked; each gets its own post with the same content.
-  const [groupIds, setGroupIds] = useState<string[]>(firstGroup);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  // Picking is a flow: choose one or many, pick, then the list collapses to the picks so scrolling can't add one by mistake.
+  const [sendMode, setSendMode] = useState<"one" | "many" | null>(null);
+  const [picked, setPicked] = useState(false);
+  const resetSelection = () => { setGroupIds([]); setPicked(false); };
   const [format, setFormat] = useState<Format | null>(null);
   const [media, setMedia] = useState<MediaDTO[]>([]);
   const [uploading, setUploading] = useState<Uploading[]>([]);
@@ -88,6 +91,9 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
         const alive = new Set(library.map((m) => m.id));
         const ids: string[] = (saved.groupIds ?? (saved.groupId ? [saved.groupId] : [])).filter((id: string) => visibleGroups.some((g) => g.id === id));
         if (ids.length) setGroupIds(ids);
+        // Older drafts (and Duplicate) carry no mode: infer it and show the picks collapsed.
+        setSendMode(saved.sendMode ?? (ids.length ? (ids.length > 1 ? "many" : "one") : null));
+        setPicked(saved.picked ?? ids.length > 0);
         setFormat(saved.format ?? null);
         setMedia((saved.media ?? []).filter((m: MediaDTO) => alive.has(m.id)));
         setCaption(saved.caption ?? "");
@@ -105,19 +111,21 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
 
   useEffect(() => {
     if (!restored) return;
-    localStorage.setItem(STORE, JSON.stringify({ groupIds, format, media, caption, title, music, excluded: [...excluded], when, locked }));
-  }, [restored, groupIds, format, media, caption, title, music, excluded, when, locked]);
+    localStorage.setItem(STORE, JSON.stringify({ groupIds, sendMode, picked, format, media, caption, title, music, excluded: [...excluded], when, locked }));
+  }, [restored, groupIds, sendMode, picked, format, media, caption, title, music, excluded, when, locked]);
 
   // A group hidden via Arrange can't stay selected.
   useEffect(() => {
     if (!restored) return;
     const keep = groupIds.filter((id) => visibleGroups.some((g) => g.id === id));
-    if (keep.length !== groupIds.length) setGroupIds(keep.length ? keep : firstGroup());
+    if (keep.length !== groupIds.length) { setGroupIds(keep); if (!keep.length) setPicked(false); }
   }, [groups, restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function clearAll() {
     localStorage.removeItem(STORE);
-    setGroupIds(firstGroup());
+    setGroupIds([]);
+    setSendMode(null);
+    setPicked(false);
     setFormat(null);
     setMedia([]);
     setCaption("");
@@ -255,7 +263,12 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
             title={groupIds.length > 1 ? `Send to · ${groupIds.length} groups` : "Send to"}
             aside={
               <span className="flex items-center gap-1">
-                {!locked && (
+                {!locked && sendMode && (groupIds.length > 0 || picked) && (
+                  <button onClick={resetSelection} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-elev hover:text-ink">
+                    <RotateCcw className="size-3.5" /> Reset selection
+                  </button>
+                )}
+                {!locked && !picked && (
                   <button onClick={() => setArranging(true)} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-elev hover:text-ink">
                     <ArrowUpDown className="size-3.5" /> Arrange
                   </button>
@@ -272,19 +285,66 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
               </span>
             }
           >
-            {(locked ? [{ key: "locked", label: "", list: visibleGroups.filter((g) => groupIds.includes(g.id)) }] : [
+            {!sendMode ? (
+              <div className="grid grid-cols-2 gap-3">
+                {([
+                  { id: "one", icon: User, label: "Post to one account", hint: "Tap it and you're set" },
+                  { id: "many", icon: Users, label: "Post to many accounts", hint: "Pick several, then Done" },
+                ] as const).map(({ id, icon: Icon, label, hint }) => (
+                  <button key={id} onClick={() => setSendMode(id)} className="flex flex-col items-start gap-2 rounded-2xl border border-line p-4 text-left transition-colors hover:border-line-strong">
+                    <Icon className="size-5" />
+                    <span className="text-[15px] font-semibold">{label}</span>
+                    <span className="text-[12.5px] text-muted">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+            <>
+            {!picked && !locked && (
+              <div className="mb-3 flex items-center gap-2">
+                <div role="tablist" aria-label="Post to" className="flex rounded-lg bg-elev p-0.5">
+                  {([["one", "One account"], ["many", "Many accounts"]] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      role="tab"
+                      aria-selected={sendMode === id}
+                      onClick={() => { setSendMode(id); setGroupIds([]); }}
+                      className={`h-8 rounded-md px-3 text-[12.5px] font-medium ${sendMode === id ? "bg-elev2 text-ink" : "text-muted hover:text-ink"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {sendMode === "many" && (
+                  <Button size="sm" variant="primary" className="ml-auto" disabled={!groupIds.length} onClick={() => setPicked(true)}>
+                    Done{groupIds.length ? ` · ${groupIds.length}` : ""}
+                  </Button>
+                )}
+              </div>
+            )}
+            {[
               ...folders.map((f) => ({ key: f.id, label: f.name, list: visibleGroups.filter((g) => g.folderId === f.id) })),
               { key: "none", label: folders.length ? "Ungrouped" : "", list: visibleGroups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
-            ]).filter((b) => b.list.length).map((b) => (
-            <div key={b.key} className="mb-3 last:mb-0">
-            {b.label && <div className="mb-1.5 text-[11.5px] font-semibold text-faint">{b.label}</div>}
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            ].map((b) => ({ ...b, list: picked || locked ? b.list.filter((g) => groupIds.includes(g.id)) : b.list })).filter((b) => b.list.length).map((b) => (
+            <motion.div key={b.key} layout className="mb-3 last:mb-0">
+            {b.label && !picked && !locked && <div className="mb-1.5 text-[11.5px] font-semibold text-faint">{b.label}</div>}
+            <div className={`gap-2 ${picked || locked ? "flex flex-wrap" : "grid grid-cols-2 sm:flex sm:flex-wrap"}`}>
+              <AnimatePresence initial={false} mode="popLayout">
               {b.list.map((g) => {
                 const on = groupIds.includes(g.id);
                 return (
-                  <button
+                  <motion.button
                     key={g.id}
-                    onClick={() => { if (!locked) setGroupIds((ids) => (on ? ids.filter((id) => id !== g.id) : [...ids, g.id])); }}
+                    layout
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.92 }}
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={() => {
+                      if (locked || picked) return;
+                      if (sendMode === "one") { setGroupIds([g.id]); setPicked(true); }
+                      else setGroupIds((ids) => (on ? ids.filter((id) => id !== g.id) : [...ids, g.id]));
+                    }}
                     disabled={!g.accounts.length}
                     aria-pressed={on}
                     className={`flex min-h-11 min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,background] duration-200 disabled:opacity-40 sm:pr-3 ${
@@ -300,12 +360,15 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                     </span>
                     <span className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold">{g.name}</span>
                     {on && (locked ? <Lock className="size-3.5 shrink-0 text-accent" /> : <Check className="size-4 shrink-0 text-accent" />)}
-                  </button>
+                  </motion.button>
                 );
               })}
+              </AnimatePresence>
             </div>
-            </div>
+            </motion.div>
             ))}
+            </>
+            )}
           </Section>
 
           {/* Format: asked before anything else about the post */}
