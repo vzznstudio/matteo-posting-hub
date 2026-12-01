@@ -95,7 +95,7 @@ async function removeRemote(t: Target) {
  * Push a post to every enabled target. "schedule" uses post.scheduledAt; "now" publishes immediately.
  * Existing remote copies are replaced, which is how schedule edits reach every platform.
  */
-export async function pushPost(postId: string, mode: "schedule" | "now" = "schedule") {
+export async function pushPost(postId: string, mode: "schedule" | "now" = "schedule", only?: { failed: true; accountId?: string }) {
   const post = await loadPost(postId);
   if (!post) throw new Error("Post not found");
   const settings = await getSettings();
@@ -106,6 +106,8 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
 
   for (const t of post.targets) {
     if (t.status === "published") continue;
+    // Retry touches failed targets only, so a platform that already took the post isn't posted twice.
+    if (only && (t.status !== "failed" || (only.accountId && t.accountId !== only.accountId))) continue;
     const fit = supports(t.account.platform, post.format as Format, mimes);
     if (!t.enabled || !fit.ok) {
       await removeRemote(t).catch(() => {});
@@ -159,7 +161,16 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
       });
     }
   }
-  return refreshAggregate(postId, mode === "now" ? new Date() : undefined);
+  // A retry keeps the post's original time: the targets that went out did so then.
+  return refreshAggregate(postId, mode === "now" && !only ? new Date() : undefined);
+}
+
+/** Re-push only the failed targets (or one of them): still scheduled if the time is ahead, otherwise now. */
+export async function retryFailed(postId: string, accountId?: string) {
+  const post = await db.post.findUnique({ where: { id: postId } });
+  if (!post) throw new Error("Post not found");
+  const ahead = !!post.scheduledAt && post.scheduledAt.getTime() > Date.now() + 60_000;
+  return pushPost(postId, ahead ? "schedule" : "now", { failed: true, accountId });
 }
 
 /** Pull a post off every platform but keep it locally (queue toggle off). */

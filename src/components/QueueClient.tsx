@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, ExternalLink, GripVertical, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { Copy, ExternalLink, GripVertical, Plus, RefreshCw, RotateCw, Send, Trash2, X } from "lucide-react";
 import type { GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
@@ -266,7 +266,19 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
           )}
 
           <div>
-            <span className="mb-2 block text-[13px] text-muted">Channels</span>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[13px] text-muted">Channels</span>
+              {post.targets.filter((t) => t.status === "failed" && t.enabled).length > 1 && (
+                <Button
+                  size="sm"
+                  disabled={busy !== null}
+                  loading={busy === "retry"}
+                  onClick={() => run("retry", () => api(`/api/posts/${post.id}`, { method: "POST", json: { retry: true } }), "Retrying the failed channels")}
+                >
+                  <RotateCw className="size-3.5" /> Retry all failed
+                </Button>
+              )}
+            </div>
             <div className="overflow-hidden rounded-2xl border border-line">
               {post.targets.map((t) => {
                 const st = STATUS_STYLE[t.status] ?? STATUS_STYLE.pending;
@@ -279,6 +291,17 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
                         <span className={`size-1.5 rounded-full ${st.dot}`} /> {st.label} · <span className="text-muted">{PLATFORM_LABEL[t.account.platform]}</span>
                       </div>
                       {t.error && <p className="mt-1 text-[12px] break-words text-warn">{t.error}</p>}
+                      {t.status === "failed" && t.enabled && (
+                        <Button
+                          size="sm"
+                          className="mt-2"
+                          disabled={busy !== null}
+                          loading={busy === `retry-${t.accountId}`}
+                          onClick={() => run(`retry-${t.accountId}`, () => api(`/api/posts/${post.id}`, { method: "POST", json: { retry: true, accountId: t.accountId } }), `Retrying ${t.account.name}`)}
+                        >
+                          <RotateCw className="size-3.5" /> Retry
+                        </Button>
+                      )}
                     </div>
                     {t.url && (
                       <a href={t.url} target="_blank" rel="noreferrer" className="rounded-lg p-1.5 text-muted hover:bg-elev hover:text-ink" aria-label="Open published post">

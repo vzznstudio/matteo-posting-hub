@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { deletePost, pushPost, unschedulePost } from "@/lib/publish";
+import { deletePost, pushPost, retryFailed, unschedulePost } from "@/lib/publish";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,11 +40,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-// Publish now.
-export async function POST(_: Request, { params }: Ctx) {
+// Publish now. Body { retry: true, accountId? } re-pushes only the failed targets instead.
+export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
+  const b = await req.json().catch(() => ({}));
   try {
     await db.post.update({ where: { id }, data: { enabled: true } });
+    if (b.retry) return NextResponse.json(await retryFailed(id, typeof b.accountId === "string" ? b.accountId : undefined));
     return NextResponse.json(await pushPost(id, "now"));
   } catch (e) {
     return fail(e);
