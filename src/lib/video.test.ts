@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanSegments, editGraph } from "./video.ts";
+import { bakeArgs, cleanSegments, editGraph } from "./video.ts";
 
 test("cleanSegments clamps to the clip and drops slivers, keeping order", () => {
   const s = cleanSegments([{ start: 20, end: 99 }, { start: -3, end: 5 }, { start: 7, end: 7.1 }], 30);
@@ -23,4 +23,16 @@ test("editGraph joins segments with and without audio", () => {
   const silent = editGraph([{ start: 0, end: 3 }], false, 1);
   assert.ok(!silent.includes("[0:a]"));
   assert.match(silent, /\[v0\]concat=n=1:v=1:a=0\[vo\]$/);
+});
+
+test("bakeArgs mixes the looped sound with the original audio, or uses the sound alone", () => {
+  const mix = bakeArgs("in.mov", "s.m4a", "out.mp4", { music: 0.5, original: 1, hasAudio: true, h264: false }).join(" ");
+  assert.match(mix, /-stream_loop -1 -i s\.m4a/);
+  assert.match(mix, /\[0:a\]volume=1\.00\[va\];\[1:a\]volume=0\.50\[ma\];\[va\]\[ma\]amix=inputs=2:duration=first:normalize=0\[a\]/);
+  assert.match(mix, /-c:v libx264/);
+  assert.match(mix, /-shortest/);
+  const alone = bakeArgs("in.mp4", "s.m4a", "out.mp4", { music: 1, original: 0, hasAudio: true, h264: true }).join(" ");
+  assert.match(alone, /-filter_complex \[1:a\]volume=1\.00\[a\] /);
+  assert.match(alone, /-c:v copy/);
+  assert.equal(bakeArgs("v.mp4", "s", "o", { music: 1, original: 1, hasAudio: false, h264: true }).join(" ").includes("[0:a]"), false);
 });

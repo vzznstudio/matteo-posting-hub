@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { pushPost } from "@/lib/publish";
+import { bakeReel, pushPost } from "@/lib/publish";
+import type { Track } from "@/lib/types";
 import { CAROUSEL_MAX } from "@/lib/rules";
 
 // Body: { groupId, format, caption, title, music, mediaIds[], scheduledAt|null, mode: "schedule"|"now"|"draft", excludedAccountIds[] }
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
   const mediaIds: string[] = Array.isArray(b.mediaIds) ? b.mediaIds : [];
   if (!mediaIds.length) return NextResponse.json({ error: "Add at least one file" }, { status: 400 });
   if (mediaIds.length > CAROUSEL_MAX) return NextResponse.json({ error: `Up to ${CAROUSEL_MAX} files` }, { status: 400 });
-  const files = await db.media.findMany({ where: { id: { in: mediaIds }, trashedAt: null }, select: { mime: true } });
+  const files = await db.media.findMany({ where: { id: { in: mediaIds }, trashedAt: null }, select: { mime: true, fileName: true } });
   if (files.length !== mediaIds.length) return NextResponse.json({ error: "Some files are missing or in the bin" }, { status: 400 });
   const videos = files.filter((f) => f.mime.startsWith("video/")).length;
   if (b.format === "reel" && (files.length !== 1 || videos !== 1)) return NextResponse.json({ error: "A reel needs exactly one video" }, { status: 400 });
@@ -24,6 +25,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Pick a date and time" }, { status: 400 });
   }
 
+  // The reel's sound mixed into the video for TikTok/Facebook/YouTube (Instagram attaches it natively).
+  let bakedFile: string | null = null;
+  if (b.format === "reel" && b.music) {
+    try {
+      bakedFile = await bakeReel(files[0], b.music as Track);
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    }
+  }
+
   const post = await db.post.create({
     data: {
       groupId: group.id,
@@ -31,6 +42,7 @@ export async function POST(req: Request) {
       caption: String(b.caption ?? "").slice(0, 5000),
       title: String(b.title ?? "").slice(0, 100),
       music: b.format === "reel" && b.music ? b.music : undefined,
+      bakedFile,
       scheduledAt,
       enabled: b.mode !== "draft",
       media: { create: mediaIds.map((mediaId, position) => ({ mediaId, position })) },

@@ -4,7 +4,8 @@ import { postforme } from "./postforme";
 import fs from "node:fs";
 import path from "node:path";
 import { filePath, publicMediaUrl } from "./storage";
-import { toMp4 } from "./video";
+import { bakeAudio, toMp4 } from "./video";
+import { randomUUID } from "node:crypto";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
 import type { Track } from "./types";
 
@@ -35,6 +36,34 @@ async function uploadToPostiz(media: { fileName: string; originalName: string; m
     fs.rmSync(filePath(tmp), { force: true });
   }
 }
+
+/**
+ * Mix the picked reel sound into the video, for the platforms that can't attach Instagram sounds
+ * (TikTok, Facebook, YouTube). Returns the new file's name, or null when there's nothing to bake.
+ * Done when the post is created: Instagram's preview links expire after about 1.5 days.
+ */
+export async function bakeReel(media: { fileName: string; mime: string }, music: Track | null | undefined) {
+  if (!music?.previewUrl || music.bake === false || !media.mime.startsWith("video/")) return null;
+  const res = await fetch(music.previewUrl).catch(() => null);
+  if (!res?.ok) throw new Error("The sound's link has expired. Pick the sound again.");
+  const id = randomUUID();
+  const sound = filePath(`${id}.sound`);
+  const out = `baked-${id}.mp4`;
+  fs.writeFileSync(sound, Buffer.from(await res.arrayBuffer()));
+  const pct = (v: unknown, d: number) => Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : d)) / 100;
+  try {
+    await bakeAudio(filePath(media.fileName), sound, filePath(out), { music: pct(music.audio_volume, 50), original: pct(music.video_volume, 100) });
+  } catch (e) {
+    fs.rmSync(filePath(out), { force: true });
+    throw new Error(`Couldn't add the sound to the video: ${(e as Error).message.slice(0, 200)}`);
+  } finally {
+    fs.rmSync(sound, { force: true });
+  }
+  return out;
+}
+
+/** The file a platform gets: the baked copy for TikTok/Facebook/YouTube when there is one. */
+const bakedFor = (post: FullPost, platform: string) => (post.bakedFile && platform !== "instagram" ? post.bakedFile : null);
 
 async function postizMedia(post: FullPost) {
   const out: { id: string; path: string }[] = [];
@@ -69,10 +98,13 @@ function postizSettings(post: FullPost, platform: string, privacy: string) {
 }
 
 function pfmBody(post: FullPost, accountExternalId: string, privacy: string, when: Date | null) {
+  const baked = bakedFor(post, "tiktok");
   return {
     caption: post.caption,
     social_accounts: [accountExternalId],
-    media: post.media.map(({ media }) => ({ url: publicMediaUrl(media.id, media.fileName) })),
+    media: baked
+      ? [{ url: publicMediaUrl(path.parse(baked).name, baked) }]
+      : post.media.map(({ media }) => ({ url: publicMediaUrl(media.id, media.fileName) })),
     scheduled_at: when ? when.toISOString() : null,
     platform_configurations: {
       tiktok: { privacy_status: privacy, is_draft: false, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
@@ -103,6 +135,7 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
   if (mode === "schedule" && (!when || when.getTime() < Date.now() - 60_000)) throw new Error("Pick a time in the future");
   const mimes = post.media.map((m) => m.media.mime);
   let cachedPostizMedia: { id: string; path: string }[] | null = null;
+  let cachedBaked: { id: string; path: string }[] | null = null;
 
   for (const t of post.targets) {
     if (t.status === "published") continue;
@@ -120,7 +153,10 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
     try {
       if (t.account.provider === "postiz") {
         await removeRemote(t);
-        cachedPostizMedia ??= await postizMedia(post);
+        const baked = bakedFor(post, t.account.platform);
+        let image: { id: string; path: string }[];
+        if (baked) image = cachedBaked ??= [await postiz.upload(baked, "reel.mp4", "video/mp4")];
+        else image = cachedPostizMedia ??= await postizMedia(post);
         const res = await postiz.createPost({
           type: mode === "now" ? "now" : "schedule",
           date: (when ?? new Date()).toISOString(),
@@ -129,7 +165,7 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
           posts: [
             {
               integration: { id: t.account.externalId },
-              value: [{ content: post.caption, image: cachedPostizMedia }],
+              value: [{ content: post.caption, image }],
               settings: postizSettings(post, t.account.platform, settings.youtubePrivacy),
             },
           ],
@@ -190,6 +226,7 @@ export async function deletePost(postId: string) {
   if (!post) return;
   for (const t of post.targets) if (t.status !== "published") await removeRemote(t).catch(() => {});
   await db.post.delete({ where: { id: postId } });
+  if (post.bakedFile) fs.rmSync(filePath(post.bakedFile), { force: true });
 }
 
 async function refreshAggregate(postId: string, publishedAt?: Date) {

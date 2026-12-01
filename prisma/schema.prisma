@@ -80,6 +80,7 @@ model Post {
   caption     String       @default("")
   title       String       @default("") // YouTube title
   music       Json? // Instagram audio {id,title,artist,image}
+  bakedFile   String? // copy of the reel with the sound mixed in, for TikTok/Facebook/YouTube (file in UPLOAD_DIR)
   scheduledAt DateTime?
   enabled     Boolean      @default(true)
   status      String       @default("draft") // draft | scheduled | published | partial | failed

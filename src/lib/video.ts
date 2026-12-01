@@ -90,6 +90,33 @@ export async function toMp4(input: string, output: string) {
   await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 }
 
+/**
+ * ffmpeg args that mix a sound into a video: the sound loops to the video's length at `music`
+ * volume, the video's own audio stays at `original` (0-1 each). H.264 video is copied, anything
+ * else becomes H.264; output is an MP4 every platform takes.
+ */
+export function bakeArgs(input: string, sound: string, output: string, o: { music: number; original: number; hasAudio: boolean; h264: boolean }) {
+  const keep = o.hasAudio && o.original > 0;
+  const graph = keep
+    ? `[0:a]volume=${o.original.toFixed(2)}[va];[1:a]volume=${o.music.toFixed(2)}[ma];[va][ma]amix=inputs=2:duration=first:normalize=0[a]`
+    : `[1:a]volume=${o.music.toFixed(2)}[a]`;
+  return [
+    "-y", "-v", "error", "-i", input, "-stream_loop", "-1", "-i", sound,
+    "-filter_complex", graph, "-map", "0:v:0", "-map", "[a]",
+    ...(o.h264 ? ["-c:v", "copy"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]),
+    "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", output,
+  ];
+}
+
+export async function bakeAudio(input: string, sound: string, output: string, vol: { music: number; original: number }) {
+  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", input]);
+  const streams = (JSON.parse(stdout).streams ?? []) as { codec_type: string; codec_name: string }[];
+  const h264 = streams.find((s) => s.codec_type === "video")?.codec_name === "h264";
+  const hasAudio = streams.some((s) => s.codec_type === "audio");
+  // shortcut: runs in the request like editVideo; fine for reels, move to a job queue if clips get long.
+  await run("ffmpeg", bakeArgs(input, sound, output, { ...vol, hasAudio, h264 }), { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+}
+
 /** One JPEG strip of `count` evenly spaced frames, each `h` px tall, for the editor timeline. */
 export async function filmstrip(input: string, output: string, duration: number, count = 12, h = 96) {
   const fps = (count / Math.max(duration, 0.1)).toFixed(4);
