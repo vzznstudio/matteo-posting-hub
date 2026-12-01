@@ -292,8 +292,8 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                     }`}
                   >
                     <span className="flex shrink-0">
-                      {g.accounts.slice(0, 3).map((a, i) => (
-                        <span key={a.id} className={i ? "-ml-2" : ""} style={{ zIndex: 3 - i }}>
+                      {g.accounts.map((a, i) => (
+                        <span key={a.id} className={i ? "-ml-2" : ""} style={{ zIndex: g.accounts.length - i }}>
                           <Avatar account={a} size={22} ring={false} badge={false} />
                         </span>
                       ))}
