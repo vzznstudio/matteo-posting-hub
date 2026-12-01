@@ -74,6 +74,22 @@ export async function editVideo(input: string, output: string, o: { segments: Se
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
+/**
+ * MOV/WEBM to MP4 for Postiz, which only accepts real MP4 bytes. H.264/AAC streams are copied
+ * (seconds); anything else (HEVC, VP9, Opus...) is re-encoded to H.264/AAC for every platform.
+ */
+export async function toMp4(input: string, output: string) {
+  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", input]);
+  const streams = (JSON.parse(stdout).streams ?? []) as { codec_type: string; codec_name: string }[];
+  const v = streams.find((s) => s.codec_type === "video");
+  const a = streams.find((s) => s.codec_type === "audio");
+  const args = ["-y", "-v", "error", "-i", input, "-map", "0:v:0", "-map", "0:a:0?"];
+  args.push(...(v?.codec_name === "h264" ? ["-c:v", "copy"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]));
+  args.push(...(!a || a.codec_name === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]));
+  args.push("-movflags", "+faststart", output);
+  await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+}
+
 /** One JPEG strip of `count` evenly spaced frames, each `h` px tall, for the editor timeline. */
 export async function filmstrip(input: string, output: string, duration: number, count = 12, h = 96) {
   const fps = (count / Math.max(duration, 0.1)).toFixed(4);

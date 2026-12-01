@@ -1,7 +1,10 @@
 import { db, getSettings } from "./db";
 import { postiz } from "./postiz";
 import { postforme } from "./postforme";
-import { publicMediaUrl } from "./storage";
+import fs from "node:fs";
+import path from "node:path";
+import { filePath, publicMediaUrl } from "./storage";
+import { toMp4 } from "./video";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
 import type { Track } from "./types";
 
@@ -18,11 +21,26 @@ export function loadPost(id: string) {
   });
 }
 
+// Postiz rejects non-MP4 video ("Unsupported file type."), so MOV/WEBM go up as a temporary MP4
+// copy; the original stays for Postforme/TikTok, and postizPath caching means this runs once.
+async function uploadToPostiz(media: { fileName: string; originalName: string; mime: string }) {
+  if (!media.mime.startsWith("video/") || media.mime === "video/mp4") {
+    return postiz.upload(media.fileName, media.originalName, media.mime);
+  }
+  const tmp = `${path.parse(media.fileName).name}.postiz.mp4`;
+  try {
+    await toMp4(filePath(media.fileName), filePath(tmp));
+    return await postiz.upload(tmp, path.parse(media.originalName).name + ".mp4", "video/mp4");
+  } finally {
+    fs.rmSync(filePath(tmp), { force: true });
+  }
+}
+
 async function postizMedia(post: FullPost) {
   const out: { id: string; path: string }[] = [];
   for (const { media } of post.media) {
     if (!media.postizPath) {
-      const up = await postiz.upload(media.fileName, media.originalName, media.mime);
+      const up = await uploadToPostiz(media);
       await db.media.update({ where: { id: media.id }, data: { postizId: up.id, postizPath: up.path } });
       media.postizId = up.id;
       media.postizPath = up.path;
