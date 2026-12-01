@@ -39,9 +39,10 @@ export const postiz = {
       `/posts?startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`,
     ),
 
-  audioSearch: (integrationId: string, q: string) =>
+  // "music" = tracks cleared for third-party apps; "original_sound" = audio from other creators' reels.
+  audioSearch: (integrationId: string, q: string, type: "music" | "original_sound" = "music") =>
     call<{ output?: unknown; msg?: string }>(`/integration-trigger/${integrationId}`, {
       method: "POST",
-      body: JSON.stringify({ methodName: "audioSearch", data: { q, type: "music" } }),
+      body: JSON.stringify({ methodName: "audioSearch", data: { q, type } }),
     }),
 };

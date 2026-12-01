@@ -565,6 +565,8 @@ function Thumb({ m, index, showIndex, onRemove, onEdit }: { m: MediaDTO; index: 
 
 function MusicPicker({ accountId, value, onChange }: { accountId: string; value: Track | null; onChange: (t: Track | null) => void }) {
   const [q, setQ] = useState("");
+  // "music" = songs cleared for apps (few hits); "sound" = other creators' reel audio, where popular songs live.
+  const [kind, setKind] = useState<"music" | "sound">("music");
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -598,7 +600,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
       setLoading(true);
       setError(null);
       try {
-        const r = await api<{ tracks: Track[] }>(`/api/music?accountId=${accountId}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        const r = await api<{ tracks: Track[] }>(`/api/music?accountId=${accountId}&type=${kind}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
         setTracks(r.tracks);
       } catch (e) {
         if (!ctrl.signal.aborted) setError((e as Error).message);
@@ -607,7 +609,7 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
       }
     }, 350);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [q, accountId]);
+  }, [q, accountId, kind]);
 
   return (
     <div className="rounded-2xl border border-line p-3">
@@ -643,16 +645,36 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
           ))}
         </div>
       )}
+      <div role="tablist" aria-label="Audio type" className="mb-2 flex rounded-lg bg-elev p-0.5">
+        {([["music", "Music"], ["sound", "Reel sounds"]] as const).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={kind === k}
+            onClick={() => { setKind(k); setTracks(null); }}
+            className={`h-8 flex-1 rounded-md text-[12.5px] font-medium ${kind === k ? "bg-elev2 text-ink" : "text-muted hover:text-ink"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faint" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search songs, or browse trending" className="field pl-10" aria-label="Search music" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={kind === "music" ? "Search songs, or browse trending" : "Search reel sounds, e.g. One Dance"}
+          className="field pl-10"
+          aria-label="Search music"
+        />
       </div>
       <div className="mt-2 max-h-[260px] overflow-y-auto">
         {loading && !tracks && <p className="px-2 py-4 text-[13px] text-muted">Loading music…</p>}
         {error && <p className="px-2 py-4 text-[13px] text-warn">Music unavailable: {error}</p>}
         {tracks?.length === 0 && !error && <p className="px-2 py-4 text-[13px] text-muted">No songs match “{q}”.</p>}
         {!q && tracks?.length && !tracks.some((t) => t.previewUrl) ? (
-          <p className="px-2 pb-1 text-[12px] text-faint">Instagram has no previews for trending songs. Search a song to listen to it.</p>
+          <p className="px-2 pb-1 text-[12px] text-faint">Instagram has no previews for trending songs. Search a song, or try Reel sounds for popular tracks.</p>
         ) : null}
         {tracks?.map((t) => (
           <div key={t.id} className={`flex items-center gap-2 rounded-xl pr-2 transition-colors hover:bg-elev ${value?.id === t.id ? "bg-elev" : ""}`}>
