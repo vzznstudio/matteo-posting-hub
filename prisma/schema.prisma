@@ -120,11 +120,23 @@ model PostTarget {
 
 model Settings {
   id                Int    @id @default(1)
-  autoTrashDays     Int    @default(30) // 0 = never auto-trash
-  purgeDays         Int    @default(7)
+  autoTrashDays     Int    @default(90) // 0 = never auto-trash
+  purgeDays         Int    @default(30)
   youtubePrivacy    String @default("public")
   tiktokPrivacy     String @default("public")
   defaultPostTime   String @default("18:00")
   timezone          String @default("Europe/Rome")
   planner           Json? // credits + posting planner, see src/lib/planner.ts
+}
+
+/// What the hub did when publishing: sends per platform, conversions, bakes, retries, status changes. Kept 30 days.
+model Log {
+  id      String   @id @default(cuid())
+  at      DateTime @default(now())
+  level   String // info | warn | error
+  area    String // e.g. tiktok, instagram, convert, bake, queue, sync
+  message String
+  postId  String?
+
+  @@index([at])
 }

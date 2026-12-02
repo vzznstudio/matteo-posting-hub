@@ -6,6 +6,7 @@ import path from "node:path";
 import { filePath, publicMediaUrl } from "./storage";
 import { bakeAudio, toMp4, videoCodec } from "./video";
 import { randomUUID } from "node:crypto";
+import { log } from "./log";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
 import type { Track } from "./types";
 
@@ -52,9 +53,12 @@ export async function bakeReel(media: { fileName: string; mime: string }, music:
   fs.writeFileSync(sound, Buffer.from(await res.arrayBuffer()));
   const pct = (v: unknown, d: number) => Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : d)) / 100;
   try {
+    const t0 = Date.now();
     await bakeAudio(filePath(media.fileName), sound, filePath(out), { music: pct(music.audio_volume, 50), original: pct(music.video_volume, 100) });
+    await log("info", "bake", `Mixed "${music.title}" (${music.artist}) into the video at music ${Math.round(pct(music.audio_volume, 50) * 100)}%, original ${Math.round(pct(music.video_volume, 100) * 100)}% in ${((Date.now() - t0) / 1000).toFixed(1)}s (${out})`);
   } catch (e) {
     fs.rmSync(filePath(out), { force: true });
+    await log("error", "bake", `Couldn't mix "${music.title}" into the video: ${(e as Error).message.slice(0, 300)}`);
     throw new Error(`Couldn't add the sound to the video: ${(e as Error).message.slice(0, 200)}`);
   } finally {
     fs.rmSync(sound, { force: true });
@@ -102,12 +106,22 @@ function postizSettings(post: FullPost, platform: string, privacy: string) {
  * while the same clips as H.264 MP4 kept their sound. The copy is made once, next to the original
  * (<id>.h264.mp4, served at /media/<id>.h264.mp4); videos already in H.264 MP4 go as they are.
  */
-export async function tiktokMediaUrl(media: { id: string; fileName: string; mime: string }) {
+export async function tiktokMediaUrl(media: { id: string; fileName: string; mime: string; originalName?: string }, postId?: string) {
   if (!media.mime.startsWith("video/")) return publicMediaUrl(media.id, media.fileName);
   const copy = `${media.id}.h264.mp4`;
-  if (!fs.existsSync(filePath(copy))) {
-    if (media.mime === "video/mp4" && (await videoCodec(filePath(media.fileName))) === "h264") return publicMediaUrl(media.id, media.fileName);
+  const name = media.originalName ?? media.fileName;
+  if (fs.existsSync(filePath(copy))) {
+    await log("info", "convert", `${name}: reusing the H.264 MP4 copy made earlier (${copy})`, postId);
+  } else {
+    const codec = await videoCodec(filePath(media.fileName));
+    if (media.mime === "video/mp4" && codec === "h264") {
+      await log("info", "convert", `${name}: already H.264 MP4, sent as it is`, postId);
+      return publicMediaUrl(media.id, media.fileName);
+    }
+    const t0 = Date.now();
     await toMp4(filePath(media.fileName), filePath(copy));
+    const after = await videoCodec(filePath(copy));
+    await log("info", "convert", `${name}: converted ${codec ?? "?"} ${media.mime} to ${after} MP4 in ${((Date.now() - t0) / 1000).toFixed(1)}s (${copy})`, postId);
   }
   return publicMediaUrl(`${media.id}.h264`, copy);
 }
@@ -119,7 +133,7 @@ async function pfmBody(post: FullPost, accountExternalId: string, privacy: strin
     social_accounts: [accountExternalId],
     media: baked
       ? [{ url: publicMediaUrl(path.parse(baked).name, baked) }]
-      : await Promise.all(post.media.map(async ({ media }) => ({ url: await tiktokMediaUrl(media) }))),
+      : await Promise.all(post.media.map(async ({ media }) => ({ url: await tiktokMediaUrl(media, post.id) }))),
     scheduled_at: when ? when.toISOString() : null,
     platform_configurations: {
       tiktok: { privacy_status: privacy, is_draft: false, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
@@ -151,8 +165,11 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
   const mimes = post.media.map((m) => m.media.mime);
   let cachedPostizMedia: { id: string; path: string }[] | null = null;
   let cachedBaked: { id: string; path: string }[] | null = null;
+  const timing = mode === "now" ? "now" : `for ${when?.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  if (only) await log("info", "queue", `Retrying failed channels${only.accountId ? " (one channel)" : ""}, ${timing}`, postId);
 
   for (const t of post.targets) {
+    const who = `${t.account.platform} @${t.account.handle ?? t.account.name}`;
     if (t.status === "published") continue;
     // Retry touches failed targets only, so a platform that already took the post isn't posted twice.
     if (only && (t.status !== "failed" || (only.accountId && t.accountId !== only.accountId))) continue;
@@ -163,6 +180,7 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
         where: { id: t.id },
         data: { remoteId: null, status: fit.ok ? "pending" : "skipped", error: fit.ok ? null : fit.reason },
       });
+      if (!fit.ok) await log("warn", t.account.platform, `${who}: skipped, ${fit.reason}`, postId);
       continue;
     }
     try {
@@ -189,6 +207,8 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
           where: { id: t.id },
           data: { remoteId: res[0]?.postId ?? null, status: "scheduled", error: null },
         });
+        const audio = t.account.platform === "instagram" && (postizSettings(post, "instagram", "") as { audio?: unknown }).audio ? ", Instagram sound attached" : "";
+        await log("info", t.account.platform, `${who}: sent to Postiz ${timing}, file ${baked ? `${baked} (sound baked in)` : post.media.map((m) => m.media.originalName).join(", ")}${audio}`, postId);
       } else {
         const body = await pfmBody(post, t.account.externalId, settings.tiktokPrivacy, when);
         let res: { id: string };
@@ -204,12 +224,14 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
           res = await postforme.createPost(body);
         }
         await db.postTarget.update({ where: { id: t.id }, data: { remoteId: res.id, status: "scheduled", error: null } });
+        await log("info", t.account.platform, `${who}: sent to Postforme ${timing}, file ${body.media.map((m) => m.url.split("/").pop()).join(", ")}`, postId);
       }
     } catch (e) {
       await db.postTarget.update({
         where: { id: t.id },
         data: { status: "failed", error: (e as Error).message.slice(0, 500) },
       });
+      await log("error", t.account.platform, `${who}: send failed: ${(e as Error).message}`, postId);
     }
   }
   // A retry keeps the post's original time: the targets that went out did so then.
@@ -250,6 +272,7 @@ export async function forgetPost(postId: string) {
   if (!post) return;
   await db.post.delete({ where: { id: postId } });
   if (post.bakedFile) fs.rmSync(filePath(post.bakedFile), { force: true });
+  await log("info", "queue", "Removed from the hub only (left on the platforms)", postId);
 }
 
 async function refreshAggregate(postId: string, publishedAt?: Date) {
@@ -283,11 +306,13 @@ export async function syncStatuses() {
         if (!p) continue;
         if (p.state === "PUBLISHED") {
           await db.postTarget.update({ where: { id: t.id }, data: { status: "published", url: p.releaseURL } });
+          await log("info", t.account.platform, `@${t.account.handle ?? t.account.name}: published${p.releaseURL ? ` ${p.releaseURL}` : ""}`, t.postId);
         } else if (p.state === "ERROR") {
           await db.postTarget.update({
             where: { id: t.id },
             data: { status: "failed", error: p.error || "The platform rejected the post" },
           });
+          await log("error", t.account.platform, `@${t.account.handle ?? t.account.name}: failed on the platform: ${p.error || "rejected"}`, t.postId);
         } else continue;
       } else {
         const { data } = await postforme.results(t.remoteId!);
@@ -299,6 +324,9 @@ export async function syncStatuses() {
             ? { status: "published", url: r.platform_data?.url ?? null }
             : { status: "failed", error: JSON.stringify(r.error).slice(0, 500) },
         });
+        await log(r.success ? "info" : "error", t.account.platform, r.success
+          ? `@${t.account.handle ?? t.account.name}: published${r.platform_data?.url ? ` ${r.platform_data.url}` : ""}`
+          : `@${t.account.handle ?? t.account.name}: failed on the platform: ${JSON.stringify(r.error).slice(0, 300)}`, t.postId);
       }
       touched.add(t.postId);
     } catch {

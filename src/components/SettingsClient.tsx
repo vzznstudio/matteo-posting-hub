@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ScrollText } from "lucide-react";
 import { api, Button, PageHeader, useToast } from "./ui";
 
 type S = { autoTrashDays: number; purgeDays: number; youtubePrivacy: string; tiktokPrivacy: string; defaultPostTime: string };
@@ -43,7 +45,14 @@ export function SettingsClient({ settings, stats }: { settings: S; stats: { acco
 
   return (
     <div className="mx-auto max-w-[760px] px-4 py-8 md:px-10 md:py-12">
-      <PageHeader title="Settings" />
+      <PageHeader
+        title="Settings"
+        actions={
+          <Link href="/settings/logs" className="flex min-h-10 items-center gap-1.5 rounded-lg bg-elev px-3 text-[13px] font-medium text-ink hover:bg-elev2">
+            <ScrollText className="size-3.5" /> Logs
+          </Link>
+        }
+      />
 
       <Block title="Storage & recycle bin" note="Files used by a post that hasn't published yet are never moved or deleted.">
         <Row label="Move files to the bin after" hint="0 keeps files forever">
