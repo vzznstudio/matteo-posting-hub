@@ -90,6 +90,12 @@ export async function toMp4(input: string, output: string) {
   await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 }
 
+/** The first video stream's codec name ("h264", "hevc"...), or null when there is none. */
+export async function videoCodec(file: string) {
+  const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", file]);
+  return stdout.trim() || null;
+}
+
 /**
  * ffmpeg args that mix a sound into a video: the sound loops to the video's length at `music`
  * volume, the video's own audio stays at `original` (0-1 each). H.264 video is copied, anything

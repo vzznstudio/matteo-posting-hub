@@ -31,7 +31,13 @@ export async function GET(req: Request, { params }: Ctx) {
   const id = file.replace(/\.[a-z0-9]+$/i, "");
   // A reel with its sound baked in (baked-<uuid>.mp4) is served from its post, not the gallery.
   const baked = id.startsWith("baked-") ? await db.post.findFirst({ where: { bakedFile: file }, select: { bakedFile: true } }) : null;
-  const m = baked ? { fileName: baked.bakedFile!, mime: "video/mp4" } : await db.media.findUnique({ where: { id } });
+  // TikTok's H.264 MP4 copy of a gallery video (<id>.h264.mp4), made by tiktokMediaUrl.
+  const h264 = id.endsWith(".h264") ? await db.media.findUnique({ where: { id: id.slice(0, -5) }, select: { id: true } }) : null;
+  const m = baked
+    ? { fileName: baked.bakedFile!, mime: "video/mp4" }
+    : h264
+      ? { fileName: `${h264.id}.h264.mp4`, mime: "video/mp4" }
+      : await db.media.findUnique({ where: { id } });
   if (!m) return new Response("Not found", { status: 404 });
   const p = filePath(m.fileName);
   if (!fs.existsSync(p)) return new Response("Gone", { status: 410 });

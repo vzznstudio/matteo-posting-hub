@@ -4,7 +4,7 @@ import { postforme } from "./postforme";
 import fs from "node:fs";
 import path from "node:path";
 import { filePath, publicMediaUrl } from "./storage";
-import { bakeAudio, toMp4 } from "./video";
+import { bakeAudio, toMp4, videoCodec } from "./video";
 import { randomUUID } from "node:crypto";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
 import type { Track } from "./types";
@@ -97,14 +97,29 @@ function postizSettings(post: FullPost, platform: string, privacy: string) {
   return {};
 }
 
-function pfmBody(post: FullPost, accountExternalId: string, privacy: string, when: Date | null) {
+/**
+ * TikTok gets videos as H.264 MP4 only: HEVC .mov files posted through the API came out muted,
+ * while the same clips as H.264 MP4 kept their sound. The copy is made once, next to the original
+ * (<id>.h264.mp4, served at /media/<id>.h264.mp4); videos already in H.264 MP4 go as they are.
+ */
+export async function tiktokMediaUrl(media: { id: string; fileName: string; mime: string }) {
+  if (!media.mime.startsWith("video/")) return publicMediaUrl(media.id, media.fileName);
+  const copy = `${media.id}.h264.mp4`;
+  if (!fs.existsSync(filePath(copy))) {
+    if (media.mime === "video/mp4" && (await videoCodec(filePath(media.fileName))) === "h264") return publicMediaUrl(media.id, media.fileName);
+    await toMp4(filePath(media.fileName), filePath(copy));
+  }
+  return publicMediaUrl(`${media.id}.h264`, copy);
+}
+
+async function pfmBody(post: FullPost, accountExternalId: string, privacy: string, when: Date | null) {
   const baked = bakedFor(post, "tiktok");
   return {
     caption: post.caption,
     social_accounts: [accountExternalId],
     media: baked
       ? [{ url: publicMediaUrl(path.parse(baked).name, baked) }]
-      : post.media.map(({ media }) => ({ url: publicMediaUrl(media.id, media.fileName) })),
+      : await Promise.all(post.media.map(async ({ media }) => ({ url: await tiktokMediaUrl(media) }))),
     scheduled_at: when ? when.toISOString() : null,
     platform_configurations: {
       tiktok: { privacy_status: privacy, is_draft: false, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
@@ -175,7 +190,7 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
           data: { remoteId: res[0]?.postId ?? null, status: "scheduled", error: null },
         });
       } else {
-        const body = pfmBody(post, t.account.externalId, settings.tiktokPrivacy, when);
+        const body = await pfmBody(post, t.account.externalId, settings.tiktokPrivacy, when);
         let res: { id: string };
         if (t.remoteId && mode === "schedule") {
           try {

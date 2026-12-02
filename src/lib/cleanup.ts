@@ -36,5 +36,6 @@ export async function purgeMedia(id: string, fileName: string) {
   await db.postMedia.deleteMany({ where: { mediaId: id } });
   await db.media.delete({ where: { id } });
   await fs.rm(filePath(fileName), { force: true });
+  await fs.rm(filePath(`${id}.h264.mp4`), { force: true }); // TikTok's H.264 copy, if one was made
   for (const f of [`${id}.jpg`, `${id}-poster.jpg`]) await fs.rm(path.join(UPLOAD_DIR, "strips", f), { force: true }); // thumbnail caches
 }
