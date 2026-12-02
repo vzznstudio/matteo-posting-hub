@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { deletePost, pushPost, retryFailed, unschedulePost } from "@/lib/publish";
+import { deletePost, forgetPost, pushPost, retryFailed, unschedulePost } from "@/lib/publish";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -53,10 +53,12 @@ export async function POST(req: Request, { params }: Ctx) {
   }
 }
 
-export async function DELETE(_: Request, { params }: Ctx) {
+// ?local=1 removes the post from the hub only, leaving every platform alone.
+export async function DELETE(req: Request, { params }: Ctx) {
   const { id } = await params;
   try {
-    await deletePost(id);
+    if (new URL(req.url).searchParams.get("local") === "1") await forgetPost(id);
+    else await deletePost(id);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return fail(e);

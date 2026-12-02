@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ExternalLink, GripVertical, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, ExternalLink, GripVertical, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
 import type { GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
@@ -20,7 +20,36 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
   const [filter, setFilter] = useState<string>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  // Select mode: tap rows to pick them, then remove them from the hub only (platforms untouched).
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState(false);
   useEffect(() => setPosts(initial), [initial]);
+  const pick = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+
+  async function removeFromHub(ids: string[]) {
+    const stillLive = posts.filter((p) => ids.includes(p.id) && p.enabled && p.status !== "published" && p.scheduledAt && new Date(p.scheduledAt) > new Date()).length;
+    const n = ids.length;
+    const msg = `Remove ${n} post${n > 1 ? "s" : ""} from the hub? Nothing is deleted on Instagram, TikTok, Facebook or YouTube.`
+      + (stillLive ? `\n\n${stillLive} of them ${stillLive > 1 ? "are" : "is"} still scheduled and will STILL go out on the platforms.` : "");
+    if (!confirm(msg)) return false;
+    setRemoving(true);
+    try {
+      for (const id of ids) await api(`/api/posts/${id}?local=1`, { method: "DELETE" });
+      setPosts((all) => all.filter((p) => !ids.includes(p.id)));
+      setPicked(new Set());
+      setSelecting(false);
+      toast(`Removed ${n} from the hub`);
+      router.refresh();
+      return true;
+    } catch (e) {
+      toast((e as Error).message, "error");
+      router.refresh();
+      return false;
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   async function sync(silent = false) {
     setSyncing(true);
@@ -90,6 +119,9 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
         sub="Drag to swap time slots. Switch a post off to pull it from every platform without deleting it."
         actions={
           <>
+            <Button size="sm" onClick={() => { setSelecting((s) => !s); setPicked(new Set()); }}>
+              {selecting ? <X className="size-3.5" /> : <CheckCircle2 className="size-3.5" />} {selecting ? "Cancel" : "Select"}
+            </Button>
             <Button size="sm" onClick={() => sync()} loading={syncing}>{!syncing && <RefreshCw className="size-3.5" />} Check status</Button>
             <Button size="sm" variant="primary" onClick={() => router.push("/")}><Plus className="size-3.5" /> New post</Button>
           </>
@@ -120,7 +152,7 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
           <SortableContext items={sortedUpcoming.map((p) => p.id)} strategy={verticalListSortingStrategy}>
             <ul className="space-y-2">
               {sortedUpcoming.map((p) => (
-                <Row key={p.id} post={p} draggable={!!p.scheduledAt} onOpen={() => setOpenId(p.id)} onToggle={(v) => toggle(p, v)} />
+                <Row key={p.id} post={p} draggable={!!p.scheduledAt && !selecting} onOpen={() => (selecting ? pick(p.id) : setOpenId(p.id))} onToggle={selecting ? undefined : (v) => toggle(p, v)} selected={selecting ? picked.has(p.id) : undefined} />
               ))}
             </ul>
           </SortableContext>
@@ -132,18 +164,34 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
           <h2 className="mt-14 mb-3 text-[13px] font-semibold text-muted">History <span className="tabular text-faint">· {history.length}</span></h2>
           <ul className="space-y-2">
             {history.map((p) => (
-              <Row key={p.id} post={p} draggable={false} onOpen={() => setOpenId(p.id)} />
+              <Row key={p.id} post={p} draggable={false} onOpen={() => (selecting ? pick(p.id) : setOpenId(p.id))} selected={selecting ? picked.has(p.id) : undefined} />
             ))}
           </ul>
         </>
       )}
 
-      <AnimatePresence>{open && <Detail key={open.id} post={open} onClose={() => setOpenId(null)} />}</AnimatePresence>
+      <AnimatePresence>
+        {selecting && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed inset-x-4 bottom-28 z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-2xl border border-line-strong bg-elev/95 px-4 py-3 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl md:bottom-8"
+          >
+            <span className="flex-1 text-[13px] text-muted">{picked.size ? `${picked.size} selected · stays on the platforms` : "Tap posts to select them"}</span>
+            <Button size="sm" variant="danger" disabled={!picked.size} loading={removing} onClick={() => removeFromHub([...picked])}>
+              <Trash2 className="size-3.5" /> Remove from hub
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>{open && <Detail key={open.id} post={open} onClose={() => setOpenId(null)} onRemove={() => removeFromHub([open.id]).then((ok) => ok && setOpenId(null))} />}</AnimatePresence>
     </div>
   );
 }
 
-function Row({ post: p, draggable, onOpen, onToggle }: { post: PostDTO; draggable: boolean; onOpen: () => void; onToggle?: (v: boolean) => void }) {
+function Row({ post: p, draggable, onOpen, onToggle, selected }: { post: PostDTO; draggable: boolean; onOpen: () => void; onToggle?: (v: boolean) => void; selected?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id, disabled: !draggable });
   const cover = p.media[0];
   const st = STATUS_STYLE[p.enabled ? p.status : "draft"] ?? STATUS_STYLE.draft;
@@ -153,8 +201,13 @@ function Row({ post: p, draggable, onOpen, onToggle }: { post: PostDTO; draggabl
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`group flex items-center gap-3 rounded-2xl border bg-surface p-2.5 pr-4 transition-[border-color,box-shadow,opacity] md:gap-4 ${
         isDragging ? "relative z-10 border-line-strong shadow-[0_24px_48px_-12px_rgba(0,0,0,0.9)]" : "border-line hover:border-line-strong"
-      } ${!p.enabled && onToggle ? "opacity-55" : ""}`}
+      } ${!p.enabled && onToggle ? "opacity-55" : ""} ${selected ? "border-accent! bg-accent/10" : ""}`}
     >
+      {selected !== undefined && (
+        <span aria-hidden className={`ml-1 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-accent bg-accent text-white" : "border-line-strong"}`}>
+          {selected && <Check className="size-3" strokeWidth={3} />}
+        </span>
+      )}
       {onToggle && (
         <button
           {...attributes}
@@ -166,7 +219,7 @@ function Row({ post: p, draggable, onOpen, onToggle }: { post: PostDTO; draggabl
           <GripVertical className="size-4" />
         </button>
       )}
-      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left md:gap-4">
+      <button onClick={onOpen} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-3 text-left md:gap-4">
         <span className="relative h-[72px] w-[56px] shrink-0 overflow-hidden rounded-lg bg-elev">
           {cover && (cover.mime.startsWith("video/") ? (
             <video src={`${cover.url}#t=0.1`} className="size-full object-cover" muted preload="metadata" />
@@ -203,7 +256,7 @@ function Row({ post: p, draggable, onOpen, onToggle }: { post: PostDTO; draggabl
   );
 }
 
-function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
+function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => void; onRemove: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [when, setWhen] = useState(post.scheduledAt ? toLocalInput(new Date(post.scheduledAt)) : "");
@@ -328,6 +381,14 @@ function Detail({ post, onClose }: { post: PostDTO; onClose: () => void }) {
               <p className="rounded-2xl bg-elev px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-line">{post.caption}</p>
             </div>
           )}
+
+          <button type="button" onClick={onRemove} disabled={busy !== null} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:border-line-strong disabled:opacity-50">
+            <Trash2 className="size-4 shrink-0 text-muted" />
+            <span>
+              <span className="block text-[13.5px] font-semibold">Remove from hub only</span>
+              <span className="block text-[12px] text-muted">Clears it from this queue. Nothing is deleted or changed on the platforms.</span>
+            </span>
+          </button>
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-line px-6 py-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
           <Button

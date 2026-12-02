@@ -244,6 +244,14 @@ export async function deletePost(postId: string) {
   if (post.bakedFile) fs.rmSync(filePath(post.bakedFile), { force: true });
 }
 
+/** Remove a post from the hub only: nothing is deleted on any platform, Postiz or Postforme. Media stays in the gallery. */
+export async function forgetPost(postId: string) {
+  const post = await db.post.findUnique({ where: { id: postId }, select: { bakedFile: true } });
+  if (!post) return;
+  await db.post.delete({ where: { id: postId } });
+  if (post.bakedFile) fs.rmSync(filePath(post.bakedFile), { force: true });
+}
+
 async function refreshAggregate(postId: string, publishedAt?: Date) {
   const post = await loadPost(postId);
   if (!post) return null;
