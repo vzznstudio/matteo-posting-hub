@@ -147,8 +147,9 @@ async function removeRemote(t: Target) {
     if (t.account.provider === "postiz") await postiz.deletePost(t.remoteId);
     else await postforme.deletePost(t.remoteId);
   } catch (e) {
-    // Already gone upstream is fine; anything else surfaces on the target.
-    if (!/ 404/.test((e as Error).message)) throw e;
+    // Already gone upstream is fine, and so is a Postforme post it already processed (failed or published):
+    // it can't be deleted and won't run again, so a retry just creates a new one. Anything else surfaces on the target.
+    if (!/ 404|Can only delete scheduled or draft posts/.test((e as Error).message)) throw e;
   }
 }
 
