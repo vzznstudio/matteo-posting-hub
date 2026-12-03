@@ -31,6 +31,7 @@ test("bakeArgs mixes the looped sound with the original audio, or uses the sound
   assert.match(mix, /\[0:a\]volume=1\.00\[va\];\[1:a\]volume=0\.50\[ma\];\[va\]\[ma\]amix=inputs=2:duration=first:normalize=0\[a\]/);
   assert.match(mix, /-c:v libx264/);
   assert.match(mix, /-shortest/);
+  assert.match(mix, /-c:a aac -b:a 192k -ar 48000 -ac 2/); // TikTok: AAC stereo, 44.1/48 kHz, 128k+
   const alone = bakeArgs("in.mp4", "s.m4a", "out.mp4", { music: 1, original: 0, hasAudio: true, h264: true }).join(" ");
   assert.match(alone, /-filter_complex \[1:a\]volume=1\.00\[a\] /);
   assert.match(alone, /-c:v copy/);

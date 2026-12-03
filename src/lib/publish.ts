@@ -105,7 +105,8 @@ function postizSettings(post: FullPost, platform: string, privacy: string) {
 /**
  * TikTok gets videos as H.264 MP4 only: HEVC .mov files posted through the API came out muted,
  * while the same clips as H.264 MP4 kept their sound. The copy is made once, next to the original
- * (<id>.h264.mp4, served at /media/<id>.h264.mp4); videos already in H.264 MP4 go as they are.
+ * (<id>.h264.mp4, served at /media/<id>.h264.mp4). Every video gets the copy so its audio meets
+ * TikTok's spec (AAC stereo 48 kHz 192k); H.264 video is copied, so it takes seconds.
  */
 export async function tiktokMediaUrl(media: { id: string; fileName: string; mime: string; originalName?: string }, postId?: string) {
   if (!media.mime.startsWith("video/")) return publicMediaUrl(media.id, media.fileName);
@@ -115,10 +116,6 @@ export async function tiktokMediaUrl(media: { id: string; fileName: string; mime
     await log("info", "convert", `${name}: reusing the H.264 MP4 copy made earlier (${copy})`, postId);
   } else {
     const codec = await videoCodec(filePath(media.fileName));
-    if (media.mime === "video/mp4" && codec === "h264") {
-      await log("info", "convert", `${name}: already H.264 MP4, sent as it is`, postId);
-      return publicMediaUrl(media.id, media.fileName);
-    }
     const t0 = Date.now();
     await toMp4(filePath(media.fileName), filePath(copy));
     const after = await videoCodec(filePath(copy));

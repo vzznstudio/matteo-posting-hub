@@ -66,13 +66,16 @@ export function editGraph(segs: Segment[], audio: boolean, gain: number, f: { w:
 export async function editVideo(input: string, output: string, o: { segments: Segment[]; gain: number; hasAudio: boolean; w: number; h: number; fps: number }) {
   const audio = o.hasAudio && o.gain > 0;
   const args = ["-y", "-v", "error", "-i", input, "-filter_complex", editGraph(o.segments, audio, o.gain, { w: even(o.w), h: even(o.h), fps: o.fps }), "-map", "[vo]"];
-  if (audio) args.push("-map", "[ao]", "-c:a", "aac", "-b:a", "192k");
+  if (audio) args.push("-map", "[ao]", ...AUDIO_OUT);
   args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output);
   // shortcut: runs in the request (fine for reels up to a few minutes); move to a job queue if clips get long.
   await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 }
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/** TikTok's audio spec, used for every output: AAC stereo, 48 kHz, 192 kbps. */
+export const AUDIO_OUT = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"];
 
 /**
  * MOV/WEBM to MP4 for Postiz, which only accepts real MP4 bytes. H.264/AAC streams are copied
@@ -85,7 +88,8 @@ export async function toMp4(input: string, output: string) {
   const a = streams.find((s) => s.codec_type === "audio");
   const args = ["-y", "-v", "error", "-i", input, "-map", "0:v:0", "-map", "0:a:0?"];
   args.push(...(v?.codec_name === "h264" ? ["-c:v", "copy"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]));
-  args.push(...(!a || a.codec_name === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]));
+  // Audio always re-encoded (cheap): sources came in mono, at 12-51 kbps, or 44.1/48 kHz mixed.
+  if (a) args.push(...AUDIO_OUT);
   args.push("-movflags", "+faststart", output);
   await run("ffmpeg", args, { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 }
@@ -110,7 +114,7 @@ export function bakeArgs(input: string, sound: string, output: string, o: { musi
     "-y", "-v", "error", "-i", input, "-stream_loop", "-1", "-i", sound,
     "-filter_complex", graph, "-map", "0:v:0", "-map", "[a]",
     ...(o.h264 ? ["-c:v", "copy"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]),
-    "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", output,
+    ...AUDIO_OUT, "-shortest", "-movflags", "+faststart", output,
   ];
 }
 
