@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { log } from "@/lib/log";
+import { resendGroupTikTok } from "@/lib/publish";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 // Body: { name?, accountIds? } — accountIds is the full ordered membership.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const { name, accountIds, folderId } = await req.json();
+  const { name, accountIds, folderId, tiktokDraft, blendSound } = await req.json();
+  const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true } });
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
   }
@@ -22,6 +25,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   await db.$transaction(async (tx) => {
     if (folderId !== undefined) await tx.group.update({ where: { id }, data: { folderId: folderId || null } });
+    if (typeof tiktokDraft === "boolean") await tx.group.update({ where: { id }, data: { tiktokDraft } });
+    if (typeof blendSound === "boolean") await tx.group.update({ where: { id }, data: { blendSound } });
     if (typeof name === "string" && name.trim()) {
       await tx.group.update({ where: { id }, data: { name: name.trim().slice(0, 60) } });
     }
@@ -32,7 +37,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
       });
     }
   });
-  return NextResponse.json({ ok: true });
+  // Draft mode changed: upcoming TikTok posts already on Postforme must be re-sent with the new setting.
+  let resent = 0;
+  if (typeof tiktokDraft === "boolean" && before && before.tiktokDraft !== tiktokDraft) {
+    resent = await resendGroupTikTok(id);
+    await log("info", "tiktok", `Group TikTok draft mode turned ${tiktokDraft ? "on" : "off"}; re-sent ${resent} upcoming TikTok post${resent === 1 ? "" : "s"}`);
+  }
+  return NextResponse.json({ ok: true, resent });
 }
 
 export async function DELETE(_: Request, { params }: Ctx) {

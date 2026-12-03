@@ -39,6 +39,8 @@ model Group {
   folderId  String?
   folder    Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
   hidden    Boolean        @default(false) // hidden from the Create page
+  tiktokDraft Boolean      @default(false) // TikTok posts go to the app's drafts; API-published ones got muted on some accounts
+  blendSound  Boolean      @default(true) // mix the picked reel sound into the video for TikTok, Facebook, YouTube
   createdAt DateTime       @default(now())
   accounts  GroupAccount[]
   posts     Post[]

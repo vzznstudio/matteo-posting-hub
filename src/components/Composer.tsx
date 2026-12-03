@@ -506,7 +506,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                         <div className={`truncate text-[12px] ${blocked || off ? "text-warn" : "text-muted"}`}>
                           {off ? "Reconnect needed, will be skipped" : blocked ? fit.reason : PLATFORM_LABEL[a.platform]}
                           {!off && !blocked && showMusic && music
-                            ? musicApplies(a.platform, format ?? "reel") ? " · with music" : music.bake !== false && music.previewUrl ? " · sound mixed in" : ""
+                            ? musicApplies(a.platform, format ?? "reel") ? " · with music" : music.previewUrl && chosen.find((g) => g.accounts.some((x) => x.id === a.id))?.blendSound ? " · sound mixed in" : ""
                             : ""}
                         </div>
                       </div>
@@ -683,13 +683,9 @@ function MusicPicker({ accountId, value, onChange }: { accountId: string; value:
               )}
             </div>
           ))}
-          <div className="mt-1 flex items-center gap-3 border-t border-line pt-2">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12.5px] font-medium">Add this sound to TikTok, Facebook and YouTube</span>
-              <span className="block text-[11.5px] text-muted">Mixed into the video at these volumes. Instagram attaches it itself.</span>
-            </span>
-            <Toggle label="Add the sound to the other platforms" checked={value.bake !== false} onChange={(v) => onChange({ ...value, bake: v })} />
-          </div>
+          <p className="mt-1 border-t border-line pt-2 text-[11.5px] text-muted">
+            Instagram attaches the sound itself. Groups with &ldquo;Blend sound&rdquo; on (Setup → edit group) get it mixed into the video for TikTok, Facebook and YouTube at these volumes.
+          </p>
         </div>
       )}
       <div className="relative">

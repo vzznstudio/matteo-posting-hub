@@ -19,6 +19,7 @@ export function loadPost(id: string) {
     include: {
       media: { include: { media: true }, orderBy: { position: "asc" } },
       targets: { include: { account: true } },
+      group: { select: { tiktokDraft: true } },
     },
   });
 }
@@ -136,7 +137,8 @@ async function pfmBody(post: FullPost, accountExternalId: string, privacy: strin
       : await Promise.all(post.media.map(async ({ media }) => ({ url: await tiktokMediaUrl(media, post.id) }))),
     scheduled_at: when ? when.toISOString() : null,
     platform_configurations: {
-      tiktok: { privacy_status: privacy, is_draft: false, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
+      // Draft: lands in the TikTok app's drafts to publish there (the group setting; API-published posts got muted on some accounts).
+      tiktok: { privacy_status: privacy, is_draft: !!post.group?.tiktokDraft, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
     },
   };
 }
@@ -157,7 +159,7 @@ async function removeRemote(t: Target) {
  * Push a post to every enabled target. "schedule" uses post.scheduledAt; "now" publishes immediately.
  * Existing remote copies are replaced, which is how schedule edits reach every platform.
  */
-export async function pushPost(postId: string, mode: "schedule" | "now" = "schedule", only?: { failed: true; accountId?: string }) {
+export async function pushPost(postId: string, mode: "schedule" | "now" = "schedule", only?: { failed?: true; accountId?: string; platform?: string }) {
   const post = await loadPost(postId);
   if (!post) throw new Error("Post not found");
   const settings = await getSettings();
@@ -167,13 +169,13 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
   let cachedPostizMedia: { id: string; path: string }[] | null = null;
   let cachedBaked: { id: string; path: string }[] | null = null;
   const timing = mode === "now" ? "now" : `for ${when?.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-  if (only) await log("info", "queue", `Retrying failed channels${only.accountId ? " (one channel)" : ""}, ${timing}`, postId);
+  if (only?.failed) await log("info", "queue", `Retrying failed channels${only.accountId ? " (one channel)" : ""}, ${timing}`, postId);
 
   for (const t of post.targets) {
     const who = `${t.account.platform} @${t.account.handle ?? t.account.name}`;
     if (t.status === "published") continue;
     // Retry touches failed targets only, so a platform that already took the post isn't posted twice.
-    if (only && (t.status !== "failed" || (only.accountId && t.accountId !== only.accountId))) continue;
+    if (only && ((only.failed && t.status !== "failed") || (only.accountId && t.accountId !== only.accountId) || (only.platform && t.account.platform !== only.platform))) continue;
     const fit = supports(t.account.platform, post.format as Format, mimes);
     if (!t.enabled || !fit.ok) {
       await removeRemote(t).catch(() => {});
@@ -225,7 +227,7 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
           res = await postforme.createPost(body);
         }
         await db.postTarget.update({ where: { id: t.id }, data: { remoteId: res.id, status: "scheduled", error: null } });
-        await log("info", t.account.platform, `${who}: sent to Postforme ${timing}, file ${body.media.map((m) => m.url.split("/").pop()).join(", ")}`, postId);
+        await log("info", t.account.platform, `${who}: sent to Postforme ${timing}${post.group?.tiktokDraft ? " as a draft (publish it in the TikTok app)" : ""}, file ${body.media.map((m) => m.url.split("/").pop()).join(", ")}`, postId);
       }
     } catch (e) {
       await db.postTarget.update({
@@ -237,6 +239,16 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
   }
   // A retry keeps the post's original time: the targets that went out did so then.
   return refreshAggregate(postId, mode === "now" && !only ? new Date() : undefined);
+}
+
+/** Re-send a group's upcoming TikTok posts, e.g. after its draft setting changed. Other platforms are left alone. */
+export async function resendGroupTikTok(groupId: string) {
+  const posts = await db.post.findMany({
+    where: { groupId, enabled: true, scheduledAt: { gt: new Date(Date.now() + 2 * 60_000) }, targets: { some: { status: "scheduled", account: { platform: "tiktok" } } } },
+    select: { id: true },
+  });
+  for (const p of posts) await pushPost(p.id, "schedule", { platform: "tiktok" });
+  return posts.length;
 }
 
 /** Re-push only the failed targets (or one of them): still scheduled if the time is ahead, otherwise now. */

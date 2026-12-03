@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
   // The reel's sound mixed into the video for TikTok/Facebook/YouTube (Instagram attaches it natively).
   let bakedFile: string | null = null;
-  if (b.format === "reel" && b.music) {
+  if (b.format === "reel" && b.music && group.blendSound) {
     try {
       bakedFile = await bakeReel(files[0], b.music as Track);
     } catch (e) {

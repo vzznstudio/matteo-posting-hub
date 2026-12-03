@@ -10,7 +10,7 @@ export type AccountDTO = {
   profileUrl: string | null;
 };
 
-export type GroupDTO = { id: string; name: string; folderId: string | null; hidden: boolean; accounts: AccountDTO[] };
+export type GroupDTO = { id: string; name: string; folderId: string | null; hidden: boolean; tiktokDraft: boolean; blendSound: boolean; accounts: AccountDTO[] };
 export type FolderDTO = { id: string; name: string };
 
 /** Where "open profile" goes. direct=false means it's a search, not the exact page. */

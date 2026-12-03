@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, Folder as 
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import Link from "next/link";
-import { api, Avatar, Button, Modal, PageHeader, useEscape, useFinePointer, useToast } from "./ui";
+import { api, Avatar, Button, Modal, PageHeader, Toggle, useEscape, useFinePointer, useToast } from "./ui";
 
 export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[]; accounts: AccountDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
@@ -78,7 +78,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
       const g = await api<{ id: string; name: string }>("/api/groups", { method: "POST", json: { name: newName } });
       setNewName("");
       router.refresh();
-      setEditing({ id: g.id, name: g.name, folderId: null, hidden: false, accounts: [] });
+      setEditing({ id: g.id, name: g.name, folderId: null, hidden: false, tiktokDraft: false, blendSound: true, accounts: [] });
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -473,6 +473,8 @@ function GroupEditor({ group, accounts, folders, takenIds, onClose }: { group: G
   const [name, setName] = useState(group.name);
   const [folderId, setFolderId] = useState(group.folderId ?? "");
   const [members, setMembers] = useState<AccountDTO[]>(group.accounts);
+  const [tiktokDraft, setTiktokDraft] = useState(group.tiktokDraft);
+  const [blendSound, setBlendSound] = useState(group.blendSound);
   const [saving, setSaving] = useState(false);
   // One account belongs to one group: accounts used elsewhere are not offered.
   const available = accounts.filter((a) => !members.some((m) => m.id === a.id) && !takenIds.has(a.id));
@@ -491,8 +493,8 @@ function GroupEditor({ group, accounts, folders, takenIds, onClose }: { group: G
   async function save() {
     setSaving(true);
     try {
-      await api(`/api/groups/${group.id}`, { method: "PATCH", json: { name, folderId: folderId || null, accountIds: members.map((m) => m.id) } });
-      toast(`${name} saved`);
+      const r = await api<{ resent?: number }>(`/api/groups/${group.id}`, { method: "PATCH", json: { name, folderId: folderId || null, accountIds: members.map((m) => m.id), tiktokDraft, blendSound } });
+      toast(r.resent ? `${name} saved · ${r.resent} upcoming TikTok post${r.resent > 1 ? "s" : ""} updated` : `${name} saved`);
       router.refresh();
       onClose();
     } catch (e) {
@@ -543,6 +545,21 @@ function GroupEditor({ group, accounts, folders, takenIds, onClose }: { group: G
                 ))}
               </select>
             </label>
+          </div>
+
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
+            {([
+              [tiktokDraft, setTiktokDraft, "TikTok as draft", "Posts land in the TikTok app's drafts at their time; you publish them there. Use it when TikTok mutes API posts. Changing it updates this group's upcoming TikTok posts."],
+              [blendSound, setBlendSound, "Blend sound", "Mix the picked reel sound into the video for TikTok, Facebook and YouTube. Instagram always attaches it itself. Applies to posts made after you change it."],
+            ] as const).map(([on, set, label, hint]) => (
+              <div key={label} className="flex items-center gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-semibold">{label}</span>
+                  <span className="block text-[12px] text-muted">{hint}</span>
+                </span>
+                <Toggle label={label} checked={on} onChange={set} />
+              </div>
+            ))}
           </div>
 
           <div>

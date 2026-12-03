@@ -7,17 +7,19 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Check, CheckCircle2, ExternalLink, GripVertical, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
-import type { GroupDTO, PostDTO } from "@/lib/types";
+import type { FolderDTO, GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
 import { api, Avatar, Button, formatWhen, PageHeader, STATUS_STYLE, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 
-export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; groups: GroupDTO[] }) {
+export function QueueClient({ posts: initial, groups, folders }: { posts: PostDTO[]; groups: GroupDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
   const toast = useToast();
   const [posts, setPosts] = useState(initial);
-  const [filter, setFilter] = useState<string>("all");
+  // Filter: one folder (or all), then any number of its groups (none picked = all of them).
+  const [folder, setFolder] = useState<string | null>(null);
+  const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   // Select mode: tap rows to pick them, then remove them from the hub only (platforms untouched).
@@ -65,7 +67,14 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
   }
   useEffect(() => { sync(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visible = posts.filter((p) => filter === "all" || p.groupId === filter);
+  const folderOf = new Map(groups.map((g) => [g.id, g.folderId]));
+  const inFolder = (gid: string | null) => !folder || (!!gid && folderOf.get(gid) === folder);
+  const visible = posts.filter((p) => inFolder(p.groupId) && (!pickedGroups.size || (!!p.groupId && pickedGroups.has(p.groupId))));
+  const postCount = (gid: string) => posts.filter((p) => p.groupId === gid).length;
+  // Only folders and groups that have posts, so the filter stays short.
+  const groupChips = groups.filter((g) => postCount(g.id) && inFolder(g.id));
+  const folderChips = folders.filter((f) => groups.some((g) => g.folderId === f.id && postCount(g.id)));
+  const chip = (on: boolean) => `flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors ${on ? "border-ink bg-ink text-bg" : "border-line text-muted hover:text-ink"}`;
   const isDone = (p: PostDTO) => p.status === "published" || p.status === "failed" || (p.status === "partial" && !!p.scheduledAt && new Date(p.scheduledAt) < new Date());
   const upcoming = visible.filter((p) => !isDone(p));
   const history = visible.filter(isDone).reverse();
@@ -128,17 +137,37 @@ export function QueueClient({ posts: initial, groups }: { posts: PostDTO[]; grou
         }
       />
 
-      <div className="-mx-4 mb-8 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0">
-        {[{ id: "all", name: "All groups" }, ...groups].map((g) => (
-          <button
-            key={g.id}
-            onClick={() => setFilter(g.id)}
-            className={`relative shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors ${filter === g.id ? "text-bg" : "text-muted hover:text-ink"}`}
-          >
-            {filter === g.id && <motion.span layoutId="queue-filter" className="absolute inset-0 rounded-full bg-ink" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-            <span className="relative">{g.name}</span>
-          </button>
-        ))}
+      <div className="mb-8 space-y-2">
+        {folderChips.length > 0 && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Folder">
+            <button className={chip(!folder)} aria-pressed={!folder} onClick={() => { setFolder(null); setPickedGroups(new Set()); }}>All folders</button>
+            {folderChips.map((f) => (
+              <button key={f.id} className={chip(folder === f.id)} aria-pressed={folder === f.id} onClick={() => { setFolder(folder === f.id ? null : f.id); setPickedGroups(new Set()); }}>
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Groups">
+          {groupChips.map((g) => {
+            const on = pickedGroups.has(g.id);
+            return (
+              <button
+                key={g.id}
+                aria-pressed={on}
+                onClick={() => setPickedGroups((s) => { const n = new Set(s); if (!n.delete(g.id)) n.add(g.id); return n; })}
+                className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${on ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`}
+              >
+                {g.name} <span className="tabular text-faint">{postCount(g.id)}</span>
+              </button>
+            );
+          })}
+          {pickedGroups.size > 0 && (
+            <button onClick={() => setPickedGroups(new Set())} className="flex h-8 items-center gap-1 px-2 text-[12.5px] text-muted hover:text-ink">
+              <X className="size-3.5" /> Clear
+            </button>
+          )}
+        </div>
       </div>
 
       <h2 className="mb-3 text-[13px] font-semibold text-muted">Up next <span className="tabular text-faint">· {sortedUpcoming.length}</span></h2>
