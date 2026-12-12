@@ -13,9 +13,9 @@ with `hub.mjs`; the runner only steps in when Claude crashes, times out, or hits
 
 ## Setup (once, on the VPS)
 
-Run as a normal user, not root.
+On Matteo's VPS it runs as root, using the Claude Code already logged in there.
 
-1. `adduser hubrunner`, then as that user:
+1. (Optional) a separate user.
 2. Claude Code: `npm install -g @anthropic-ai/claude-code`, then `claude` and log in with Matteo's Max account (a person does this).
 3. Higgsfield in Claude Code: add the Higgsfield MCP server with `claude mcp add` and finish its login (a person does this). Check with `claude mcp list`.
 4. Skills in `~/.claude/skills/`: `viral-scout` and `watch`.
@@ -24,7 +24,8 @@ Run as a normal user, not root.
    HUB_URL=https://matteopostinghub.vzzn.studio
    AGENT_TOKEN=<the hub's runner token>
    ```
-6. Permissions for unattended runs, `~/.claude/settings.json` (`permissions.allow`): `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill`, `Agent`, `WebFetch`, and the Higgsfield server (`mcp__<name>`).
+6. Permissions: `run.mjs` pre-allows `Bash Read Write Edit Glob Grep Skill Agent WebFetch TodoWrite mcp__claude_ai_Higgsfield` (override with `RUNNER_ALLOWED_TOOLS` in `.env`). Optional `CLAUDE_MODEL`.
+   Unattended login: `claude setup-token`, then `CLAUDE_CODE_OAUTH_TOKEN=<token>` in `.env`; a normal login can end after a few days.
 7. `node ~/runner/run.mjs --check` must print the claude version and `hub: OK`.
 8. `crontab -e`: `*/5 * * * * cd ~/runner && node run.mjs >> ~/runner/runner.log 2>&1`
 
