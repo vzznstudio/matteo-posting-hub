@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { approveReference } from "@/lib/jobs-db";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+// Body: { action: "approve", groupIds[] } | { action: "reject" } | { action: "reopen" }
+export async function POST(req: Request, { params }: Ctx) {
+  const { id } = await params;
+  const b = await req.json();
+  if (b.action === "approve") {
+    const groupIds: string[] = Array.isArray(b.groupIds) ? b.groupIds.map(String) : [];
+    if (!groupIds.length) return NextResponse.json({ error: "Pick at least one character" }, { status: 400 });
+    try {
+      return NextResponse.json({ made: await approveReference(id, groupIds) });
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    }
+  }
+  if (b.action === "reject" || b.action === "reopen") {
+    await db.reference.update({ where: { id }, data: { status: b.action === "reject" ? "rejected" : "pending", decidedAt: b.action === "reject" ? new Date() : null } });
+    return NextResponse.json({ ok: true });
+  }
+  return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+}

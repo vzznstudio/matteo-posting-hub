@@ -9,6 +9,7 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 | `/` Create | Pick a group, choose **Reel** or **Carousel**, add media, caption, music (Instagram carousels only), then schedule, post now or save a draft. Live Instagram phone preview. |
 | `/queue` | Upcoming and past posts. Drag to swap time slots, toggle a post off to pull it from every platform, edit the time once to move it everywhere. |
 | `/gallery` | Every uploaded file. Move to the recycle bin, restore, or delete forever. |
+| `/research` | Viral pipeline. **Review**: approve viral reels for all characters of a niche, one persona, or single groups. **Pipeline**: Claude's jobs. **Characters**: each group's niche, persona and character. |
 | `/setup` | Group accounts (one box per brand), refresh connected accounts, connect a new TikTok. |
 | `/settings` | Recycle-bin timings (default: bin after 30 days, delete after 7), posting defaults. |
 
@@ -18,6 +19,10 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 - Editing a time: Postiz copies are deleted and recreated; Postforme copies are updated in place.
 - Platform rules (`src/lib/rules.ts`): a reel is one video; a carousel is 2–10 items. YouTube skips carousels; Facebook and TikTok skip carousels that contain video.
 - Statuses are checked every 5 minutes, and whenever the Queue opens.
+
+## Viral pipeline
+
+Research finds reels that beat their account's normal views; Matteo approves them on `/research`; each approval takes the group's next free Planner slot and queues a generate job. Claude Code on the VPS does the work: see [runner/README.md](runner/README.md). Agent API: `/api/agent/*`, bearer token.
 
 ## Deploy on Easypanel
 

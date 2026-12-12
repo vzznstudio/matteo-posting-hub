@@ -1,0 +1,84 @@
+// Viral pipeline timing: pure functions, shared by server and tests. Times are planned in the hub's
+// time zone (Settings.timezone, Europe/Rome) and stored as UTC.
+import { DEFAULT_ALLOT, schedule, type PlannerConfig } from "./planner.ts";
+
+/** Offset of `tz` from UTC at `at`, in ms (Rome summer time: +2 h). */
+export function tzOffset(at: Date, tz: string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(at).map((x) => [x.type, x.value]),
+  );
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** Local wall time (date as y/m/d, minutes after midnight) in `tz` -> the UTC instant. */
+export function localToUtc(y: number, m: number, d: number, minute: number, tz: string) {
+  const guess = Date.UTC(y, m - 1, d, 0, minute);
+  const first = guess - tzOffset(new Date(guess), tz);
+  return new Date(guess - tzOffset(new Date(first), tz)); // second pass lands right across DST changes
+}
+
+/** Local calendar date of `at` in `tz`, and its weekday with Monday = 0. */
+export function localDate(at: Date, tz: string) {
+  const l = new Date(at.getTime() + tzOffset(at, tz));
+  return { y: l.getUTCFullYear(), m: l.getUTCMonth() + 1, d: l.getUTCDate(), weekday: (l.getUTCDay() + 6) % 7, minute: l.getUTCHours() * 60 + l.getUTCMinutes() };
+}
+
+/** Monday (y/m/d) of the week holding `at`, shifted by `weeks`. */
+export function weekStart(at: Date, tz: string, weeks = 0) {
+  const l = localDate(at, tz);
+  const mon = new Date(Date.UTC(l.y, l.m - 1, l.d - l.weekday + weeks * 7));
+  return { y: mon.getUTCFullYear(), m: mon.getUTCMonth() + 1, d: mon.getUTCDate() };
+}
+
+/**
+ * Which day makes the video for a post, by the post's weekday (Mon = 0): days before the post.
+ * Sunday makes Monday and Tuesday, Tuesday makes Wednesday and Thursday, Wednesday makes Friday and
+ * Saturday, Thursday makes Sunday.
+ */
+export const GEN_DAYS_BEFORE = [1, 2, 1, 2, 2, 3, 3];
+export const GEN_MINUTE = 9 * 60; // generation runs from 09:00 on its day
+export const MIN_LEAD_H = 6; // a newly approved video never takes a slot sooner than this
+
+/** When the generate job for a post at `slotAt` becomes due. Already past: now. */
+export function generationDue(slotAt: Date, tz: string, now = new Date()) {
+  const l = localDate(slotAt, tz);
+  const due = localToUtc(l.y, l.m, l.d - GEN_DAYS_BEFORE[l.weekday], GEN_MINUTE, tz);
+  return due < now ? now : due;
+}
+
+/**
+ * The groups the Planner's posting plan schedules, in its order (folder order, then group order):
+ * groups in the planned folders, minus manual and paused ones. Same keys and order as the Posting
+ * plan page, so schedule() gives the same times there and here.
+ */
+export function plannedGroupIds(groups: { id: string; folderId: string | null }[], folderOrder: string[], planner: PlannerConfig) {
+  const idx = new Map(folderOrder.map((f, i) => [f, i]));
+  const allot = (id: string) => planner.allot[id] ?? DEFAULT_ALLOT;
+  return groups
+    .filter((g) => g.folderId && planner.folderIds.includes(g.folderId))
+    .sort((a, b) => (idx.get(a.folderId!) ?? 0) - (idx.get(b.folderId!) ?? 0)) // stable: keeps group order inside a folder
+    .filter((g) => allot(g.id).type !== "manual" && allot(g.id).perWeek > 0)
+    .map((g) => g.id);
+}
+
+/** The planned post times of `groupId` for the next `weeks` weeks, never sooner than MIN_LEAD_H, earliest first. */
+export function groupSlots(groupId: string, plannedIds: string[], planner: PlannerConfig, tz: string, now = new Date(), weeks = 3) {
+  const plan = schedule(plannedIds, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.key === groupId);
+  const earliest = now.getTime() + MIN_LEAD_H * 3600_000;
+  const out: Date[] = [];
+  for (let w = 0; w < weeks; w++) {
+    const s = weekStart(now, tz, w);
+    for (const p of plan) {
+      const at = localToUtc(s.y, s.m, s.d + p.day, p.minute, tz);
+      if (at.getTime() >= earliest) out.push(at);
+    }
+  }
+  return out.sort((a, b) => a.getTime() - b.getTime());
+}
+
+/** Sunday 00:30 (local) of the week holding `at`: when the weekly research run is due. */
+export function researchDue(at: Date, tz: string) {
+  const s = weekStart(at, tz);
+  return localToUtc(s.y, s.m, s.d + 6, 30, tz);
+}

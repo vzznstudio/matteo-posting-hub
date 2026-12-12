@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generationDue, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
+import { cleanPlanner, schedule } from "./planner.ts";
+
+const TZ = "Europe/Rome";
+const iso = (d: Date) => d.toISOString();
+
+test("time zone: Rome is +1 in winter, +2 in summer, and local times convert both ways", () => {
+  assert.equal(tzOffset(new Date("2026-12-13T12:00:00Z"), TZ), 3600_000);
+  assert.equal(tzOffset(new Date("2026-07-13T12:00:00Z"), TZ), 7200_000);
+  assert.equal(iso(localToUtc(2026, 12, 14, 18 * 60, TZ)), "2026-12-14T17:00:00.000Z");
+  assert.equal(iso(localToUtc(2026, 3, 29, 18 * 60, TZ)), "2026-03-29T16:00:00.000Z"); // DST starts that night
+  const l = localDate(new Date("2026-12-13T23:30:00Z"), TZ); // 00:30 Monday in Rome
+  assert.deepEqual([l.d, l.weekday, l.minute], [14, 0, 30]);
+});
+
+test("weeks start on Monday", () => {
+  assert.deepEqual(weekStart(new Date("2026-12-13T10:00:00Z"), TZ), { y: 2026, m: 12, d: 7 }); // Sunday 13th -> Monday 7th
+  assert.deepEqual(weekStart(new Date("2026-12-13T10:00:00Z"), TZ, 1), { y: 2026, m: 12, d: 14 });
+});
+
+test("generation day: Sun makes Mon+Tue, Tue makes Wed+Thu, Wed makes Fri+Sat, Thu makes Sun", () => {
+  const now = new Date("2026-12-01T00:00:00Z");
+  const madeOn = (day: number) => localDate(generationDue(localToUtc(2026, 12, 14 + day, 18 * 60, TZ), TZ, now), TZ);
+  const expect = [13, 13, 15, 15, 16, 16, 17]; // Sun 13, Sun 13, Tue 15, Tue 15, Wed 16, Wed 16, Thu 17
+  for (let day = 0; day < 7; day++) {
+    const g = madeOn(day);
+    assert.equal(g.d, expect[day], `post on day ${day}`);
+    assert.equal(g.minute, 9 * 60);
+  }
+  // Approved late: due immediately.
+  const late = new Date("2026-12-14T10:00:00Z");
+  assert.equal(iso(generationDue(localToUtc(2026, 12, 14, 20 * 60, TZ), TZ, late)), iso(late));
+});
+
+test("planned groups: planned folders in folder order, no manual or paused groups", () => {
+  const planner = cleanPlanner({ folderIds: ["f2", "f1"], allot: { m: { type: "manual", model: "magi", length: 30, perWeek: 7 }, z: { type: "higgsfield", model: "magi", length: 30, perWeek: 0 } } });
+  const groups = [{ id: "a", folderId: "f2" }, { id: "b", folderId: "f1" }, { id: "m", folderId: "f1" }, { id: "z", folderId: "f1" }, { id: "x", folderId: "f3" }, { id: "c", folderId: "f1" }];
+  assert.deepEqual(plannedGroupIds(groups, ["f1", "f2", "f3"], planner), ["b", "c", "a"]);
+});
+
+test("group slots: exactly the Posting plan's times, never sooner than 6 h, earliest first", () => {
+  const planner = cleanPlanner({ allot: { g1: { type: "higgsfield", model: "magi", length: 30, perWeek: 3 } } });
+  const now = new Date("2026-12-13T16:00:00Z"); // Sunday 17:00 in Rome
+  const slots = groupSlots("g1", ["g1", "g2"], planner, TZ, now, 2);
+  const plan = schedule(["g1", "g2"], (k) => (k === "g1" ? 3 : 7)).filter((p) => p.key === "g1");
+  assert.deepEqual(slots.map((s) => { const l = localDate(s, TZ); return [l.weekday, l.minute]; }), plan.map((p) => [p.day, p.minute]));
+  assert.equal(slots.length, 3, "3 a week; this week is over by Sunday 17:00 + 6 h, so only next week counts");
+  assert.ok(slots.every((s) => s.getTime() >= now.getTime() + 6 * 3600_000));
+  assert.ok(slots.every((s, i) => i === 0 || s >= slots[i - 1]));
+  assert.equal(localDate(slots[0], TZ).d >= 14, true);
+});
+
+test("research is due Sunday 00:30", () => {
+  const due = researchDue(new Date("2026-12-10T10:00:00Z"), TZ);
+  const l = localDate(due, TZ);
+  assert.deepEqual([l.d, l.weekday, l.minute], [13, 6, 30]);
+});

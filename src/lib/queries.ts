@@ -33,12 +33,15 @@ export async function getGroups(): Promise<GroupDTO[]> {
     orderBy: { position: "asc" },
     include: { accounts: { include: { account: true }, orderBy: { position: "asc" } } },
   });
-  return groups.map((g) => ({ id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, tiktokDraft: g.tiktokDraft, blendSound: g.blendSound, accounts: g.accounts.map((ga) => toAccount(ga.account)) }));
+  return groups.map((g) => ({
+    id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, tiktokDraft: g.tiktokDraft, blendSound: g.blendSound,
+    niche: g.niche, persona: g.persona, character: g.character, accounts: g.accounts.map((ga) => toAccount(ga.account)),
+  }));
 }
 
 export async function getMedia(trashed: boolean) {
   const rows = await db.media.findMany({
-    where: { trashedAt: trashed ? { not: null } : null },
+    where: { trashedAt: trashed ? { not: null } : null, source: "upload" }, // reference clips live on the Research page
     orderBy: trashed ? { trashedAt: "desc" } : { createdAt: "desc" },
   });
   return rows.map(toMedia);
@@ -77,4 +80,48 @@ export async function getPlannerData() {
   const planner = cleanPlanner(s.planner);
   if (s.planner === null) planner.folderIds = folders.filter((f) => /character/i.test(f.name)).map((f) => f.id);
   return { groups, folders, planner };
+}
+
+/* ---------- viral pipeline ---------- */
+
+export type ReferenceDTO = {
+  id: string; niche: string; url: string; handle: string | null; views: number | null; medianViews: number | null; multiple: number | null;
+  likes: number | null; postedAt: string | null; caption: string; summary: string; brief: string; score: number | null;
+  clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string;
+};
+export type JobDTO = {
+  id: string; kind: string; status: string; dueAt: string; slotAt: string | null; groupId: string | null; referenceId: string | null;
+  referenceLabel: string | null; postId: string | null; attempts: number; note: string; error: string | null; updatedAt: string;
+};
+
+export async function getResearchData() {
+  const recent = new Date(Date.now() - 14 * 86400_000);
+  const [refs, jobs, groups] = await Promise.all([
+    db.reference.findMany({
+      where: { OR: [{ status: { in: ["new", "pending"] } }, { decidedAt: { gte: recent } }] },
+      orderBy: [{ score: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+      take: 200,
+    }),
+    db.job.findMany({
+      where: { OR: [{ status: { in: ["queued", "running", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
+      orderBy: [{ dueAt: "asc" }],
+      include: { reference: { select: { summary: true, url: true, handle: true } } },
+      take: 300,
+    }),
+    getGroups(),
+  ]);
+  const mediaIds = refs.flatMap((r) => [r.clipMediaId, r.thumbMediaId]).filter((x): x is string => !!x);
+  const media = new Map((await db.media.findMany({ where: { id: { in: mediaIds } } })).map((m) => [m.id, mediaUrl(m.id, m.fileName)]));
+  const references: ReferenceDTO[] = refs.map((r) => ({
+    id: r.id, niche: r.niche, url: r.url, handle: r.handle, views: r.views, medianViews: r.medianViews, multiple: r.multiple, likes: r.likes,
+    postedAt: r.postedAt?.toISOString() ?? null, caption: r.caption, summary: r.summary, brief: r.brief, score: r.score,
+    clipUrl: r.clipMediaId ? media.get(r.clipMediaId) ?? null : null, thumbUrl: r.thumbMediaId ? media.get(r.thumbMediaId) ?? null : null,
+    source: r.source, status: r.status, approvedFor: r.approvedFor, createdAt: r.createdAt.toISOString(),
+  }));
+  const jobRows: JobDTO[] = jobs.map((j) => ({
+    id: j.id, kind: j.kind, status: j.status, dueAt: j.dueAt.toISOString(), slotAt: j.slotAt?.toISOString() ?? null, groupId: j.groupId,
+    referenceId: j.referenceId, referenceLabel: j.reference ? j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url) : null,
+    postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(),
+  }));
+  return { references, jobs: jobRows, groups };
 }

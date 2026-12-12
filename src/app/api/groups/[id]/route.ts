@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // Body: { name?, accountIds? } — accountIds is the full ordered membership.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const { name, accountIds, folderId, tiktokDraft, blendSound } = await req.json();
+  const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character } = await req.json();
   const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true } });
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
@@ -27,6 +27,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (folderId !== undefined) await tx.group.update({ where: { id }, data: { folderId: folderId || null } });
     if (typeof tiktokDraft === "boolean") await tx.group.update({ where: { id }, data: { tiktokDraft } });
     if (typeof blendSound === "boolean") await tx.group.update({ where: { id }, data: { blendSound } });
+    // Viral pipeline: niche picks which references the group remakes, persona is its approval tag.
+    const tag = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase().slice(0, 40) || null : undefined);
+    if (tag(niche) !== undefined) await tx.group.update({ where: { id }, data: { niche: tag(niche) } });
+    if (tag(persona) !== undefined) await tx.group.update({ where: { id }, data: { persona: tag(persona) } });
+    if (typeof character === "string") await tx.group.update({ where: { id }, data: { character: character.trim().slice(0, 2000) } });
     if (typeof name === "string" && name.trim()) {
       await tx.group.update({ where: { id }, data: { name: name.trim().slice(0, 60) } });
     }

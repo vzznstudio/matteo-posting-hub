@@ -1,0 +1,391 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
+import { Check, ChevronDown, ExternalLink, Link2, RotateCw, Sparkles, X } from "lucide-react";
+import type { GroupDTO } from "@/lib/types";
+import type { JobDTO, ReferenceDTO } from "@/lib/queries";
+import { api, Button, formatWhen, PageHeader, useToast } from "./ui";
+
+type Tab = "review" | "pipeline" | "characters";
+type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[] };
+
+const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
+
+export function ResearchClient({ tab, references, jobs, groups }: Props) {
+  const router = useRouter();
+  // Running work changes on its own: refresh every 30 s while anything is open.
+  const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => router.refresh(), 30_000);
+    return () => clearInterval(t);
+  }, [live, router]);
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "review", label: `Review${references.filter((r) => r.status === "pending").length ? ` · ${references.filter((r) => r.status === "pending").length}` : ""}` },
+    { id: "pipeline", label: "Pipeline" },
+    { id: "characters", label: "Characters" },
+  ];
+  return (
+    <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
+      <PageHeader
+        title="Research"
+        sub="Reels that beat their account's normal views. Approve them for your characters: Claude remakes them and schedules them by the Planner."
+        actions={
+          <div className="flex rounded-full bg-elev p-[3px]">
+            {tabs.map((t) => (
+              <Link key={t.id} href={`/research?tab=${t.id}`} className={`relative rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${tab === t.id ? "text-ink" : "text-muted hover:text-ink"}`}>
+                {tab === t.id && <motion.span layoutId="research-tab" className="absolute inset-0 rounded-full bg-[#636366]/60 shadow-[0_2px_8px_rgba(0,0,0,0.4)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+                <span className="relative">{t.label}</span>
+              </Link>
+            ))}
+          </div>
+        }
+      />
+      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} />}
+      {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
+      {tab === "characters" && <Characters groups={groups} />}
+    </div>
+  );
+}
+
+/* ---------- review ---------- */
+
+function Review({ references, jobs, groups }: Omit<Props, "tab">) {
+  const router = useRouter();
+  const toast = useToast();
+  const niches = useMemo(() => [...new Set(groups.map((g) => g.niche).filter((n): n is string => !!n))].sort(), [groups]);
+  const [niche, setNiche] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const shown = references.filter((r) => !niche || r.niche === niche);
+  const open = shown.filter((r) => r.status === "pending" || r.status === "new");
+  const decided = shown.filter((r) => r.status === "approved" || r.status === "rejected");
+  const research = jobs.find((j) => j.kind === "research" && ["queued", "running", "deferred"].includes(j.status));
+
+  async function runResearch() {
+    setBusy(true);
+    try {
+      await api("/api/jobs", { method: "POST" });
+      toast("Research queued. Claude picks it up within 5 minutes.");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!niches.length) {
+    return (
+      <div className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">
+        No group has a niche yet. Open <Link href="/research?tab=characters" className="text-accent">Characters</Link> and give each pipeline group its niche
+        (for example nutrition, cartoon, drama) and a persona tag (for example young, old).
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip on={niche === null} onClick={() => setNiche(null)}>All niches</Chip>
+        {niches.map((n) => <Chip key={n} on={niche === n} onClick={() => setNiche(n)}>{n}</Chip>)}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setAdding((v) => !v)}><Link2 className="size-4" /> Add reel by link</Button>
+          <Button size="sm" variant="primary" loading={busy} disabled={!!research} onClick={runResearch}>
+            <Sparkles className="size-4" /> {research ? `Research ${research.status}` : "Run research now"}
+          </Button>
+        </div>
+      </div>
+      {adding && <AddByLink niches={niches} onDone={() => { setAdding(false); router.refresh(); }} />}
+
+      {open.length === 0 && (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">
+          Nothing to review. Research runs every Sunday at 00:30; you can also run it now or add a reel by link.
+        </p>
+      )}
+      <div className="space-y-4">
+        {open.map((r) => <ReferenceCard key={r.id} r={r} groups={groups.filter((g) => g.niche === r.niche)} />)}
+      </div>
+
+      {decided.length > 0 && (
+        <details className="rounded-2xl border border-line bg-surface">
+          <summary className="cursor-pointer px-5 py-4 text-[15px] font-semibold">Decided in the last two weeks · {decided.length}</summary>
+          <div className="divide-y divide-line border-t border-line">
+            {decided.map((r) => <DecidedRow key={r.id} r={r} groups={groups} jobs={jobs.filter((j) => j.referenceId === r.id)} />)}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} className={`min-h-9 rounded-full border px-3.5 text-[13.5px] capitalize transition-colors ${on ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:border-line-strong hover:text-ink"}`}>
+      {children}
+    </button>
+  );
+}
+
+function AddByLink({ niches, onDone }: { niches: string[]; onDone: () => void }) {
+  const toast = useToast();
+  const [url, setUrl] = useState("");
+  const [niche, setNiche] = useState(niches[0] ?? "");
+  const [busy, setBusy] = useState(false);
+  async function add() {
+    setBusy(true);
+    try {
+      await api("/api/references", { method: "POST", json: { url, niche } });
+      toast("Added. Claude watches it and writes the brief within a few minutes.");
+      onDone();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
+      <label className="block min-w-[240px] flex-1">
+        <span className="mb-2 block text-[13px] text-muted">Reel link</span>
+        <input className="field w-full" placeholder="https://www.instagram.com/reel/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="mb-2 block text-[13px] text-muted">Niche</span>
+        <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)}>
+          {niches.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <Button variant="primary" loading={busy} disabled={!url.trim()} onClick={add}>Add</Button>
+    </div>
+  );
+}
+
+function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const personas = [...new Set(groups.map((g) => g.persona).filter((p): p is string => !!p))].sort();
+  const all = groups.map((g) => g.id);
+  const isAll = all.length > 0 && all.every((id) => picked.has(id));
+  const setMany = (ids: string[], on: boolean) => setPicked((s) => { const n = new Set(s); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
+  const personaIds = (p: string) => groups.filter((g) => g.persona === p).map((g) => g.id);
+
+  async function decide(action: "approve" | "reject") {
+    setBusy(action);
+    try {
+      const res = await api<{ made?: { groupId: string; slotAt: string }[] }>(`/api/references/${r.id}`, { method: "POST", json: { action, groupIds: [...picked] } });
+      if (action === "approve") {
+        const n = res.made?.length ?? 0;
+        toast(n ? `Approved for ${n} character${n > 1 ? "s" : ""}. Generation is queued.` : "Approved, but no slot: the group must be in the Planner's posting plan (see Settings > Logs)", n ? "ok" : "error");
+      }
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <article className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[220px_1fr] sm:p-5">
+      <div className="overflow-hidden rounded-xl bg-elev">
+        {r.clipUrl ? (
+          <video src={r.clipUrl} poster={r.thumbUrl ?? undefined} controls playsInline preload="metadata" className="aspect-[9/16] w-full bg-black object-contain" />
+        ) : (
+          <div className="flex aspect-[9/16] w-full items-center justify-center p-4 text-center text-[13px] text-faint">
+            {r.status === "new" ? "Claude is watching this reel…" : "No clip saved"}
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+          <span className="rounded-full bg-elev2 px-2.5 py-0.5 capitalize text-ink">{r.niche}</span>
+          {r.handle && <span>@{r.handle}</span>}
+          <span className="tabular">{compact(r.views)} views</span>
+          {r.multiple != null && <span className="tabular font-semibold text-ok">{r.multiple.toFixed(1)}× normal</span>}
+          {r.score != null && <span className="tabular">score {Math.round(r.score)}</span>}
+          <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent">Original <ExternalLink className="size-3.5" /></a>
+        </div>
+        <p className="text-[15px] leading-relaxed text-ink">{r.summary || (r.status === "new" ? "Waiting for Claude's brief." : r.caption.slice(0, 300) || "No summary.")}</p>
+        {r.brief && (
+          <details className="rounded-xl border border-line bg-elev">
+            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-[13.5px] text-muted"><ChevronDown className="size-4" /> Full brief</summary>
+            <pre className="max-h-[420px] overflow-auto px-3 pb-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
+          </details>
+        )}
+        {r.status === "pending" && (
+          <div className="space-y-3 border-t border-line pt-3">
+            <div className="text-[13px] text-muted">Approve for</div>
+            {groups.length === 0 ? (
+              <p className="text-[13.5px] text-faint">No group has the niche "{r.niche}". Set it in Characters.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Chip on={isAll} onClick={() => setMany(all, !isAll)}>All {r.niche}</Chip>
+                {personas.map((p) => {
+                  const ids = personaIds(p);
+                  const on = ids.every((id) => picked.has(id));
+                  return <Chip key={p} on={on} onClick={() => setMany(ids, !on)}>Only {p}</Chip>;
+                })}
+                {groups.map((g) => (
+                  <Chip key={g.id} on={picked.has(g.id)} onClick={() => setMany([g.id], !picked.has(g.id))}>
+                    <span className="normal-case">{g.name}</span>{g.persona ? <span className="ml-1 text-faint">· {g.persona}</span> : null}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" loading={busy === "approve"} disabled={!picked.size || !!busy} onClick={() => decide("approve")}>
+                <Check className="size-4" /> Approve{picked.size ? ` for ${picked.size}` : ""}
+              </Button>
+              <Button loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Reject</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function DecidedRow({ r, groups, jobs }: { r: ReferenceDTO; groups: GroupDTO[]; jobs: JobDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const name = (id: string) => groups.find((g) => g.id === id)?.name ?? "Deleted group";
+  async function reopen() {
+    try {
+      await api(`/api/references/${r.id}`, { method: "POST", json: { action: "reopen" } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-start gap-3 px-5 py-3.5 text-[14px]">
+      <div className="min-w-0 flex-1">
+        <div className="truncate">{r.summary || r.url}</div>
+        <div className="mt-1 text-[12.5px] text-muted">
+          {r.status === "rejected" ? "Rejected" : r.approvedFor.map(name).join(", ") || "Approved"}
+          {jobs.length > 0 && ` · ${jobs.map((j) => `${name(j.groupId ?? "")}: ${j.status}`).join(" · ")}`}
+        </div>
+      </div>
+      <Button size="sm" onClick={reopen}>{r.status === "rejected" ? "Review again" : "Approve for more"}</Button>
+    </div>
+  );
+}
+
+/* ---------- pipeline ---------- */
+
+const JOB_STYLE: Record<string, string> = {
+  queued: "text-muted", deferred: "text-warn", running: "text-accent", done: "text-ok", failed: "text-danger", cancelled: "text-faint",
+};
+const KIND: Record<string, string> = { research: "Research", brief: "Watch & brief", generate: "Generate" };
+
+function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const name = (id: string | null) => (id ? groups.find((g) => g.id === id)?.name ?? "Deleted group" : "");
+  const open = jobs.filter((j) => ["running", "queued", "deferred"].includes(j.status));
+  const failed = jobs.filter((j) => j.status === "failed");
+  const done = jobs.filter((j) => j.status === "done" || j.status === "cancelled").reverse();
+  async function act(id: string, action: "retry" | "cancel") {
+    try {
+      await api(`/api/jobs/${id}`, { method: "POST", json: { action } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+  const row = (j: JobDTO) => (
+    <div key={j.id} className="flex flex-wrap items-start gap-3 px-5 py-3.5 text-[14px]">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="font-semibold">{KIND[j.kind] ?? j.kind}</span>
+          {j.groupId && <span className="text-muted">· {name(j.groupId)}</span>}
+          <span className={`text-[12.5px] font-medium capitalize ${JOB_STYLE[j.status] ?? ""}`}>{j.status}{j.attempts > 1 ? ` · try ${j.attempts}` : ""}</span>
+        </div>
+        {j.referenceLabel && <div className="mt-0.5 truncate text-[13px] text-muted">{j.referenceLabel}</div>}
+        {/* Times are in the viewer's own locale and zone, so the server's render may differ: */}
+        <div className="mt-0.5 text-[12.5px] text-faint tabular" suppressHydrationWarning>
+          {j.slotAt && <>Posts {formatWhen(j.slotAt)} · </>}
+          {j.status === "done" ? `Finished ${formatWhen(j.updatedAt)}` : `${j.status === "running" ? "Started" : "Due"} ${formatWhen(j.status === "running" ? j.updatedAt : j.dueAt)}`}
+        </div>
+        {j.note && <div className="mt-1 text-[13px] text-ink/85">{j.note}</div>}
+        {j.error && <div className="mt-1 text-[13px] text-danger">{j.error}</div>}
+      </div>
+      <div className="flex gap-2">
+        {j.postId && <Link href="/queue" className="text-[13px] text-accent">In Queue</Link>}
+        {["failed", "cancelled", "deferred", "queued"].includes(j.status) && j.status !== "queued" && <Button size="sm" onClick={() => act(j.id, "retry")}><RotateCw className="size-3.5" /> Retry</Button>}
+        {["queued", "deferred", "failed"].includes(j.status) && <Button size="sm" onClick={() => act(j.id, "cancel")}>Cancel</Button>}
+      </div>
+    </div>
+  );
+  const section = (title: string, list: JobDTO[], empty: string) => (
+    <section className="rounded-2xl border border-line bg-surface">
+      <h2 className="border-b border-line px-5 py-3.5 text-[15px] font-semibold">{title} · {list.length}</h2>
+      {list.length ? <div className="divide-y divide-line">{list.map(row)}</div> : <p className="px-5 py-4 text-[14px] text-faint">{empty}</p>}
+    </section>
+  );
+  return (
+    <div className="space-y-5">
+      <p className="text-[13.5px] text-muted">
+        Claude Code on the server checks for due work every 5 minutes and does one job at a time. Sunday makes Monday and Tuesday's videos, Tuesday makes
+        Wednesday and Thursday's, Wednesday makes Friday and Saturday's, Thursday makes Sunday's.
+      </p>
+      {failed.length > 0 && section("Needs a look", failed, "")}
+      {section("Up next", open, "Nothing queued.")}
+      {section("Done in the last two weeks", done, "Nothing yet.")}
+    </div>
+  );
+}
+
+/* ---------- characters ---------- */
+
+function Characters({ groups }: { groups: GroupDTO[] }) {
+  const niches = [...new Set(groups.map((g) => g.niche).filter((n): n is string => !!n))].sort();
+  return (
+    <div className="space-y-4">
+      <p className="text-[13.5px] text-muted">
+        A group with a niche takes part in research. References of a niche can be approved for every group in it, or only for one persona.
+        "Character" tells Claude who appears in this group's videos: the Higgsfield Soul ID or element name, and a short description.
+      </p>
+      <datalist id="niches">{niches.map((n) => <option key={n} value={n} />)}</datalist>
+      {groups.map((g) => <CharacterRow key={g.id} g={g} />)}
+    </div>
+  );
+}
+
+function CharacterRow({ g }: { g: GroupDTO }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [niche, setNiche] = useState(g.niche ?? "");
+  const [persona, setPersona] = useState(g.persona ?? "");
+  const [character, setCharacter] = useState(g.character);
+  const [busy, setBusy] = useState(false);
+  const dirty = niche !== (g.niche ?? "") || persona !== (g.persona ?? "") || character !== g.character;
+  async function save() {
+    setBusy(true);
+    try {
+      await api(`/api/groups/${g.id}`, { method: "PATCH", json: { niche, persona, character } });
+      toast(`Saved ${g.name}`);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-[170px_150px_120px_1fr_auto] lg:items-start">
+      <div className="pt-2 text-[15px] font-semibold sm:col-span-2 lg:col-span-1">{g.name}</div>
+      <input className="field" list="niches" placeholder="Niche (none = off)" value={niche} onChange={(e) => setNiche(e.target.value)} aria-label={`Niche of ${g.name}`} />
+      <input className="field" placeholder="Persona" value={persona} onChange={(e) => setPersona(e.target.value)} aria-label={`Persona of ${g.name}`} />
+      <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: Soul ID / element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
+      <Button variant="primary" loading={busy} disabled={!dirty} onClick={save}>Save</Button>
+    </div>
+  );
+}

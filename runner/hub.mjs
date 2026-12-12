@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+// Small client for the hub's agent API, used by the runner and by Claude inside a job.
+// Reads HUB_URL and AGENT_TOKEN from the environment (the runner sets them from runner/.env).
+//
+//   node hub.mjs job <jobId>                         the job's full context (JSON)
+//   node hub.mjs note <jobId> "<text>"               progress line on the panel; also keeps the job alive
+//   node hub.mjs upload <file> [--reference]         upload a video/image; prints {"id","url"}. --reference = a source clip
+//   node hub.mjs reference <file.json>               create/update a reference (see the API route for fields)
+//   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   schedule a generate job's video
+//   node hub.mjs done <jobId> ["<note>"]
+//   node hub.mjs fail <jobId> "<reason>"
+//   node hub.mjs defer <jobId> <minutes> "<reason>"
+import fs from "node:fs";
+import path from "node:path";
+
+const HUB = (process.env.HUB_URL || "").replace(/\/$/, "");
+const TOKEN = process.env.AGENT_TOKEN || "";
+if (!HUB || !TOKEN) { console.error("HUB_URL and AGENT_TOKEN must be set"); process.exit(1); }
+const auth = { Authorization: `Bearer ${TOKEN}` };
+
+export async function call(method, route, body) {
+  const res = await fetch(HUB + route, {
+    method,
+    headers: { ...auth, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 500) }; }
+  if (!res.ok) throw new Error(`${method} ${route} -> ${res.status}: ${json.error || text.slice(0, 300)}`);
+  return json;
+}
+
+const TYPES = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+
+async function upload(file, reference) {
+  const type = TYPES[path.extname(file).toLowerCase()];
+  if (!type) throw new Error(`Unsupported file type: ${file}`);
+  const q = new URLSearchParams({ name: path.basename(file), type, source: reference ? "reference" : "upload" });
+  const res = await fetch(`${HUB}/api/agent/upload?${q}`, {
+    method: "PUT", headers: { ...auth, "content-type": type, "content-length": String(fs.statSync(file).size) },
+    body: fs.createReadStream(file), duplex: "half",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`upload -> ${res.status}: ${json.error || ""}`);
+  return json;
+}
+
+const flag = (args, name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+
+async function main() {
+  const [cmd, ...a] = process.argv.slice(2);
+  let out;
+  switch (cmd) {
+    case "job": out = await call("GET", `/api/agent/jobs/${a[0]}`); break;
+    case "note": out = await call("POST", `/api/agent/jobs/${a[0]}`, { note: a.slice(1).join(" ") }); break;
+    case "upload": out = await upload(a[0], a.includes("--reference")); break;
+    case "reference": out = await call("POST", "/api/agent/references", JSON.parse(fs.readFileSync(a[0], "utf8"))); break;
+    case "post": {
+      const capFile = flag(a, "--caption-file");
+      out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
+      break;
+    }
+    case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;
+    case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
+    case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
+    default:
+      console.error("usage: hub.mjs job|note|upload|reference|post|done|fail|defer ...");
+      process.exit(1);
+  }
+  console.log(JSON.stringify(out));
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("hub.mjs")) {
+  main().catch((e) => { console.error(e.message); process.exit(1); });
+}

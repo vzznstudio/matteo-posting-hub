@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// The runner: cron starts it every 5 minutes on the VPS. It asks the hub for one due job and, when
+// there is one, runs a fresh headless Claude Code session for it (`claude -p`), with the job's
+// instructions from prompts/<kind>.md. One job at a time (lock file). Claude reports progress and
+// results itself through hub.mjs; this script only handles what Claude can't: a crash, a timeout,
+// or a usage limit.
+//
+//   node runner/run.mjs            claim and run one due job
+//   node runner/run.mjs --check    test the hub connection and the claude command, run nothing
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+// runner/.env: HUB_URL, AGENT_TOKEN, optional CLAUDE_BIN, WORK_DIR
+for (const line of fs.existsSync(path.join(DIR, ".env")) ? fs.readFileSync(path.join(DIR, ".env"), "utf8").split("\n") : []) {
+  const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+  if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+}
+const HUB = (process.env.HUB_URL || "").replace(/\/$/, "");
+const TOKEN = process.env.AGENT_TOKEN || "";
+const CLAUDE = process.env.CLAUDE_BIN || "claude";
+const WORK = process.env.WORK_DIR || path.join(DIR, "work");
+const LOCK = path.join(DIR, ".lock");
+const TIMEOUT_MIN = { research: 150, brief: 40, generate: 80 };
+
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+async function call(method, route, body) {
+  const res = await fetch(HUB + route, {
+    method,
+    headers: { Authorization: `Bearer ${TOKEN}`, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${route} -> ${res.status}: ${json.error || ""}`);
+  return json;
+}
+
+// A lock older than the longest job is left over from a crash.
+function takeLock() {
+  if (fs.existsSync(LOCK) && Date.now() - fs.statSync(LOCK).mtimeMs < 160 * 60_000) return false;
+  fs.writeFileSync(LOCK, String(process.pid));
+  return true;
+}
+
+function prompt(ctx, jobDir) {
+  const kind = ctx.job.kind;
+  const file = path.join(DIR, "prompts", `${kind}.md`);
+  if (!fs.existsSync(file)) throw new Error(`No prompt for job kind "${kind}"`);
+  fs.writeFileSync(path.join(jobDir, "context.json"), JSON.stringify(ctx, null, 2));
+  return [
+    fs.readFileSync(path.join(DIR, "prompts", "_common.md"), "utf8"),
+    fs.readFileSync(file, "utf8"),
+    `\n## This job\n\nJob id: ${ctx.job.id}\nWorking folder: ${jobDir}\nFull context: ${path.join(jobDir, "context.json")}\nHub client: node ${path.join(DIR, "hub.mjs")}\n`,
+  ].join("\n\n");
+}
+
+// Claude's own messages when the plan's 5-hour or weekly limit is hit.
+const LIMIT = /usage limit|limit reached|rate limit|reached your .* limit|resets at/i;
+
+async function runJob(ctx) {
+  const id = ctx.job.id;
+  const jobDir = path.join(WORK, `${new Date().toISOString().slice(0, 10)}-${ctx.job.kind}-${id}`);
+  fs.mkdirSync(jobDir, { recursive: true });
+  const text = prompt(ctx, jobDir);
+  const minutes = TIMEOUT_MIN[ctx.job.kind] ?? 60;
+  log(`job ${id} (${ctx.job.kind}) starting, timeout ${minutes} min`);
+  const out = fs.openSync(path.join(jobDir, "claude.log"), "a");
+  const child = spawn(CLAUDE, ["-p", text, "--output-format", "text"], {
+    cwd: jobDir, env: { ...process.env, HUB_URL: HUB, AGENT_TOKEN: TOKEN, JOB_ID: id }, stdio: ["ignore", out, out], detached: true,
+  });
+  const timer = setTimeout(() => { log(`job ${id} timed out`); try { process.kill(-child.pid, "SIGTERM"); } catch {} }, minutes * 60_000);
+  // A claude that can't even start (not installed, not logged in) still ends the job, below.
+  const code = await new Promise((r) => { child.on("close", r); child.on("error", (e) => { fs.appendFileSync(path.join(jobDir, "claude.log"), `\n${e.message}\n`); r(-1); }); });
+  clearTimeout(timer);
+  const tail = fs.readFileSync(path.join(jobDir, "claude.log"), "utf8").slice(-1500);
+  // Claude marks the job done/failed itself. If it is still running here, the session ended without saying.
+  const now = await call("GET", `/api/agent/jobs/${id}`).catch(() => null);
+  if (now?.job && now.job.status === "running") {
+    if (LIMIT.test(tail)) await call("POST", `/api/agent/jobs/${id}`, { status: "deferred", retryInMinutes: 60, error: "Claude usage limit reached; retrying in an hour" });
+    else await call("POST", `/api/agent/jobs/${id}`, { status: "failed", error: `Claude ended (exit ${code}) without finishing. Last output: ${tail.slice(-600)}` });
+  }
+  log(`job ${id} finished, exit ${code}`);
+}
+
+async function main() {
+  if (!HUB || !TOKEN) throw new Error("Set HUB_URL and AGENT_TOKEN in runner/.env");
+  if (process.argv.includes("--check")) {
+    const v = spawnSync(CLAUDE, ["--version"], { encoding: "utf8" });
+    log("claude:", v.error ? `NOT FOUND (${v.error.message})` : v.stdout.trim());
+    const res = await fetch(`${HUB}/api/agent/jobs/none`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    log("hub:", res.status === 404 ? "OK (token accepted)" : `answered ${res.status}`);
+    return;
+  }
+  if (!takeLock()) return; // another job is still running
+  try {
+    const ctx = await call("POST", "/api/agent/claim");
+    if (!ctx.job) return;
+    await runJob(ctx);
+  } finally {
+    fs.rmSync(LOCK, { force: true });
+  }
+}
+
+main().catch((e) => { log("runner error:", e.message); process.exit(1); });

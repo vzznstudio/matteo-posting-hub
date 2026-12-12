@@ -33,17 +33,20 @@ model Folder {
 }
 
 model Group {
-  id        String         @id @default(cuid())
-  name      String
-  position  Int            @default(0)
-  folderId  String?
-  folder    Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  hidden    Boolean        @default(false) // hidden from the Create page
-  tiktokDraft Boolean      @default(false) // TikTok posts go to the app's drafts; API-published ones got muted on some accounts
-  blendSound  Boolean      @default(true) // mix the picked reel sound into the video for TikTok, Facebook, YouTube
-  createdAt DateTime       @default(now())
-  accounts  GroupAccount[]
-  posts     Post[]
+  id          String         @id @default(cuid())
+  name        String
+  position    Int            @default(0)
+  folderId    String?
+  folder      Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  hidden      Boolean        @default(false) // hidden from the Create page
+  tiktokDraft Boolean        @default(false) // TikTok posts go to the app's drafts; API-published ones got muted on some accounts
+  blendSound  Boolean        @default(true) // mix the picked reel sound into the video for TikTok, Facebook, YouTube
+  niche       String? // viral pipeline: which references this group remakes, e.g. "nutrition", "cartoon"
+  persona     String? // short tag for approvals, e.g. "young", "old"
+  character   String         @default("") // how Claude draws this group's character: Higgsfield Soul ID / element / description
+  createdAt   DateTime       @default(now())
+  accounts    GroupAccount[]
+  posts       Post[]
 }
 
 model GroupAccount {
@@ -67,6 +70,7 @@ model Media {
   duration     Float?
   createdAt    DateTime    @default(now())
   trashedAt    DateTime?
+  source       String      @default("upload") // upload | reference (a source clip under review, kept out of the gallery)
   /// Cached Postiz upload so re-scheduling does not re-upload
   postizId     String?
   postizPath   String?
@@ -84,6 +88,7 @@ model Post {
   music       Json? // Instagram audio {id,title,artist,image}
   bakedFile   String? // copy of the reel with the sound mixed in, for TikTok/Facebook/YouTube (file in UPLOAD_DIR)
   scheduledAt DateTime?
+  referenceId String? // the viral reference this post remakes
   enabled     Boolean      @default(true)
   status      String       @default("draft") // draft | scheduled | published | partial | failed
   createdAt   DateTime     @default(now())
@@ -106,29 +111,30 @@ model PostMedia {
 }
 
 model PostTarget {
-  id         String  @id @default(cuid())
-  postId     String
-  accountId  String
-  enabled    Boolean @default(true)
-  remoteId   String? // Postiz post id or Postforme social-post id
-  status     String  @default("pending") // pending | scheduled | published | failed | skipped
-  error      String?
-  url        String?
-  post       Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
-  account    Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id        String  @id @default(cuid())
+  postId    String
+  accountId String
+  enabled   Boolean @default(true)
+  remoteId  String? // Postiz post id or Postforme social-post id
+  status    String  @default("pending") // pending | scheduled | published | failed | skipped
+  error     String?
+  url       String?
+  post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([postId, accountId])
 }
 
 model Settings {
-  id                Int    @id @default(1)
-  autoTrashDays     Int    @default(90) // 0 = never auto-trash
-  purgeDays         Int    @default(30)
-  youtubePrivacy    String @default("public")
-  tiktokPrivacy     String @default("public")
-  defaultPostTime   String @default("18:00")
-  timezone          String @default("Europe/Rome")
-  planner           Json? // credits + posting planner, see src/lib/planner.ts
+  id              Int    @id @default(1)
+  autoTrashDays   Int    @default(90) // 0 = never auto-trash
+  purgeDays       Int    @default(30)
+  youtubePrivacy  String @default("public")
+  tiktokPrivacy   String @default("public")
+  defaultPostTime String @default("18:00")
+  timezone        String @default("Europe/Rome")
+  planner         Json? // credits + posting planner, see src/lib/planner.ts
+  agentToken        String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
 }
 
 /// What the hub did when publishing: sends per platform, conversions, bakes, retries, status changes. Kept 30 days.
@@ -141,4 +147,53 @@ model Log {
   postId  String?
 
   @@index([at])
+}
+
+/// A viral reel found by research (or pasted by hand) that Matteo approves for remaking.
+model Reference {
+  id           String    @id @default(cuid())
+  niche        String
+  url          String
+  shortcode    String?   @unique
+  handle       String?
+  views        Int?
+  medianViews  Int?
+  multiple     Float?
+  likes        Int?
+  postedAt     DateTime?
+  caption      String    @default("")
+  summary      String    @default("") // what happens, in two or three lines
+  brief        String    @default("") // full remake brief (markdown): shot list, script, prompts
+  score        Float? // opportunity score 0-100
+  clipMediaId  String? // the source clip, for watching in the panel
+  thumbMediaId String?
+  source       String    @default("scout") // scout | link | repost
+  status       String    @default("new") // new (waiting for Claude to watch it) | pending | approved | rejected
+  approvedFor  String[]  @default([]) // group ids
+  createdAt    DateTime  @default(now())
+  decidedAt    DateTime?
+  jobs         Job[]
+
+  @@index([status])
+}
+
+/// Work for Claude Code on the VPS. The runner claims due jobs one at a time.
+model Job {
+  id          String     @id @default(cuid())
+  kind        String // research | brief | generate
+  status      String     @default("queued") // queued | running | done | failed | deferred | cancelled
+  dueAt       DateTime   @default(now())
+  slotAt      DateTime? // generate: when the post goes out
+  referenceId String?
+  groupId     String?
+  postId      String?
+  attempts    Int        @default(0)
+  leaseUntil  DateTime?
+  note        String     @default("") // last progress line from Claude
+  error       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  reference   Reference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueAt])
 }

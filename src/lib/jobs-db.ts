@@ -1,0 +1,125 @@
+import { db, getSettings } from "./db";
+import { log } from "./log";
+import { cleanPlanner } from "./planner";
+import { generationDue, groupSlots, plannedGroupIds, researchDue } from "./pipeline";
+import { createPost } from "./createPost";
+import { publicMediaUrl } from "./storage";
+
+const LEASE_MIN = 90; // a run that goes quiet this long is treated as crashed and retried
+export const MAX_ATTEMPTS = 3;
+
+
+/**
+ * Approve a reference for some groups: each group gets its next free planned slot, and a generate
+ * job due on that slot's generation day (now, if that day has passed).
+ */
+export async function approveReference(referenceId: string, groupIds: string[]) {
+  const [ref, groups, folders, s] = await Promise.all([
+    db.reference.findUnique({ where: { id: referenceId } }),
+    db.group.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true } }),
+    db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true } }),
+    getSettings(),
+  ]);
+  if (!ref) throw new Error("That reference no longer exists");
+  const planner = cleanPlanner(s.planner);
+  const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
+  const now = new Date();
+  const made: { groupId: string; slotAt: Date }[] = [];
+  for (const groupId of groupIds) {
+    const g = groups.find((x) => x.id === groupId);
+    if (!g) continue;
+    if (await db.job.findFirst({ where: { kind: "generate", referenceId, groupId, status: { notIn: ["cancelled", "failed"] } } })) continue; // already approved for it
+    const [jobs, posts] = await Promise.all([
+      db.job.findMany({ where: { kind: "generate", groupId, status: { notIn: ["cancelled", "failed"] }, slotAt: { gte: now } }, select: { slotAt: true } }),
+      db.post.findMany({ where: { groupId, scheduledAt: { gte: now } }, select: { scheduledAt: true } }),
+    ]);
+    const taken = new Set([...jobs.map((j) => j.slotAt!.getTime()), ...posts.map((p) => p.scheduledAt!.getTime())]);
+    if (!planned.includes(groupId)) { await log("warn", "pipeline", `"${g.name}" is not in the Planner's posting plan (planned folder, not manual, posts a week above 0), so it has no slots`); continue; }
+    const slotAt = groupSlots(groupId, planned, planner, s.timezone, now).find((t) => !taken.has(t.getTime()));
+    if (!slotAt) { await log("warn", "pipeline", `No free slot in the next 3 weeks for "${g.name}"; raise its posts a week in the Planner`); continue; }
+    await db.job.create({ data: { kind: "generate", referenceId, groupId, slotAt, dueAt: generationDue(slotAt, s.timezone, now) } });
+    made.push({ groupId, slotAt });
+    await log("info", "pipeline", `Approved "${ref.summary.slice(0, 60) || ref.url}" for "${g.name}": posts ${slotAt.toISOString()}`);
+  }
+  await db.reference.update({
+    where: { id: referenceId },
+    data: { status: "approved", decidedAt: now, approvedFor: [...new Set([...ref.approvedFor, ...made.map((m) => m.groupId)])] },
+  });
+  return made;
+}
+
+/**
+ * The next due job, claimed for the runner. A running job whose lease ran out crashed: it is
+ * retried, or failed after MAX_ATTEMPTS. One job at a time: nothing is handed out while another runs.
+ */
+export async function claimJob() {
+  const now = new Date();
+  const stale = await db.job.findMany({ where: { status: "running", leaseUntil: { lt: now } } });
+  for (const j of stale) {
+    const failed = j.attempts >= MAX_ATTEMPTS;
+    await db.job.update({ where: { id: j.id }, data: { status: failed ? "failed" : "queued", leaseUntil: null, error: failed ? "Stopped responding too many times" : j.error } });
+    await log(failed ? "error" : "warn", "pipeline", `${j.kind} job ${j.id} stopped responding; ${failed ? "gave up" : "will retry"}`);
+  }
+  if (await db.job.count({ where: { status: "running" } })) return null;
+  const job = await db.job.findFirst({ where: { status: { in: ["queued", "deferred"] }, dueAt: { lte: now } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] });
+  if (!job) return null;
+  const claimed = await db.job.updateMany({
+    where: { id: job.id, status: job.status },
+    data: { status: "running", attempts: { increment: 1 }, leaseUntil: new Date(now.getTime() + LEASE_MIN * 60_000), error: null },
+  });
+  return claimed.count ? db.job.findUnique({ where: { id: job.id } }) : null;
+}
+
+/** Everything Claude needs for a job, in one object. */
+export async function jobContext(jobId: string) {
+  const job = await db.job.findUnique({ where: { id: jobId }, include: { reference: true } });
+  if (!job) return null;
+  const group = job.groupId
+    ? await db.group.findUnique({ where: { id: job.groupId }, include: { accounts: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
+    : null;
+  const clip = job.reference?.clipMediaId ? await db.media.findUnique({ where: { id: job.reference.clipMediaId } }) : null;
+  const groups = await db.group.findMany({ where: { niche: { not: null } }, select: { id: true, name: true, niche: true, persona: true, character: true } });
+  // The Planner's choice for this group: model and length.
+  const planner = cleanPlanner((await getSettings()).planner);
+  const allot = group ? planner.allot[group.id] ?? null : null; // keyed by group id
+  return {
+    job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note },
+    reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
+    group: group && { id: group.id, name: group.name, niche: group.niche, persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
+    niches: [...new Set(groups.map((g) => g.niche!))],
+    groups,
+  };
+}
+
+/** Generate job finished: Claude uploaded the video. Schedule it at the job's slot through the normal post path. */
+export async function finishGenerate(jobId: string, b: { mediaId: string; caption?: string; title?: string }) {
+  const job = await db.job.findUnique({ where: { id: jobId } });
+  if (!job || job.kind !== "generate" || !job.groupId || !job.slotAt) throw new Error("Not a generate job");
+  if (job.postId) return db.post.findUnique({ where: { id: job.postId } }); // already posted: a retried call
+  // A slot that passed while generating moves to 20 minutes from now, rather than failing.
+  const at = job.slotAt.getTime() > Date.now() + 10 * 60_000 ? job.slotAt : new Date(Date.now() + 20 * 60_000);
+  try {
+    const post = await createPost({
+      groupId: job.groupId, format: "reel", caption: b.caption, title: b.title, mediaIds: [b.mediaId],
+      scheduledAt: at, mode: "schedule", referenceId: job.referenceId,
+    });
+    // A send that failed on a platform still leaves the post in the Queue, where it can be retried.
+    const sent = post && post.status !== "failed" && post.status !== "partial";
+    await db.job.update({ where: { id: jobId }, data: { status: "done", postId: post?.id, leaseUntil: null, note: sent ? `Scheduled for ${at.toLocaleString("en-GB", { timeZone: (await getSettings()).timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Made, but sending to a platform failed: retry it in the Queue" } });
+    return post;
+  } catch (e) {
+    const id = (e as { id?: string }).id;
+    if (id) await db.job.update({ where: { id: jobId }, data: { postId: id } }); // the post exists; a send failed (see Queue)
+    throw e;
+  }
+}
+
+/** The weekly research run: one per week, due Sunday 00:30. Called by the background timer. */
+export async function ensureWeeklyResearch() {
+  const s = await getSettings();
+  const due = researchDue(new Date(), s.timezone);
+  if (due > new Date()) return;
+  if (await db.job.findFirst({ where: { kind: "research", dueAt: { gte: due } } })) return;
+  await db.job.create({ data: { kind: "research", dueAt: due } });
+  await log("info", "pipeline", "Weekly research queued");
+}
