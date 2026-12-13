@@ -6,6 +6,7 @@
 //   node hub.mjs note <jobId> "<text>"               progress line on the panel; also keeps the job alive
 //   node hub.mjs upload <file> [--reference]         upload a video/image; prints {"id","url"}. --reference = a source clip
 //   node hub.mjs reference <file.json>               create/update a reference (see the API route for fields)
+//   node hub.mjs known                               shortcodes of every reel the hub has ever had (skip these)
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   schedule a generate job's video
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
@@ -55,6 +56,7 @@ async function main() {
     case "note": out = await call("POST", `/api/agent/jobs/${a[0]}`, { note: a.slice(1).join(" ") }); break;
     case "upload": out = await upload(a[0], a.includes("--reference")); break;
     case "reference": out = await call("POST", "/api/agent/references", JSON.parse(fs.readFileSync(a[0], "utf8"))); break;
+    case "known": out = await call("GET", "/api/agent/references"); break;
     case "post": {
       const capFile = flag(a, "--caption-file");
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });

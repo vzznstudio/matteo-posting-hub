@@ -26,9 +26,18 @@ export async function POST(req: Request) {
     ? await db.reference.findUnique({ where: { id: String(b.id) } })
     : shortcode ? await db.reference.findUnique({ where: { shortcode } }) : null;
   if (existing) {
-    if (existing.status === "approved") delete clean.status; // never knock an approved reel back to review
+    // Seen before: only its numbers refresh. A decided reel (approved or rejected) never comes back to review.
+    if (existing.status !== "new") delete clean.status;
     return NextResponse.json(await db.reference.update({ where: { id: existing.id }, data: clean }));
   }
   if (!clean.url || !clean.niche) return NextResponse.json({ error: "url and niche are required" }, { status: 400 });
   return NextResponse.json(await db.reference.create({ data: { ...(clean as { url: string; niche: string }), status: (clean.status as string) ?? "pending" } }));
+}
+
+// Every reel the hub has ever had, so research skips them before watching. { shortcodes: string[] }
+export async function GET(req: Request) {
+  const denied = await agentDenied(req);
+  if (denied) return denied;
+  const rows = await db.reference.findMany({ where: { shortcode: { not: null } }, select: { shortcode: true } });
+  return NextResponse.json({ shortcodes: rows.map((r) => r.shortcode) });
 }
