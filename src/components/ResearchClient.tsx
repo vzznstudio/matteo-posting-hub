@@ -223,6 +223,9 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
             <pre className="max-h-[420px] overflow-auto px-3 pb-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
           </details>
         )}
+        {r.status === "new" && (
+          <Button size="sm" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Remove</Button>
+        )}
         {r.status === "pending" && (
           <div className="space-y-3 border-t border-line pt-3">
             <div className="text-[13px] text-muted">Approve for</div>

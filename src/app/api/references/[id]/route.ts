@@ -18,6 +18,8 @@ export async function POST(req: Request, { params }: Ctx) {
     }
   }
   if (b.action === "reject" || b.action === "reopen") {
+    // Rejecting a reel Claude hasn't watched yet also stops that work.
+    if (b.action === "reject") await db.job.updateMany({ where: { referenceId: id, kind: "brief", status: { in: ["queued", "deferred"] } }, data: { status: "cancelled" } });
     await db.reference.update({ where: { id }, data: { status: b.action === "reject" ? "rejected" : "pending", decidedAt: b.action === "reject" ? new Date() : null } });
     return NextResponse.json({ ok: true });
   }

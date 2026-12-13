@@ -15,6 +15,10 @@ export async function POST(req: Request, { params }: Ctx) {
   } else if (action === "cancel") {
     if (job.status === "done") return NextResponse.json({ error: "Already done" }, { status: 409 });
     await db.job.update({ where: { id }, data: { status: "cancelled", leaseUntil: null } });
+    // A reel added by link that was never briefed has nothing left to review: take it off the Review page.
+    if (job.kind === "brief" && job.referenceId) {
+      await db.reference.updateMany({ where: { id: job.referenceId, status: "new" }, data: { status: "rejected", decidedAt: new Date() } });
+    }
   } else return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   return NextResponse.json({ ok: true });
 }
