@@ -10,7 +10,7 @@
 //   node hub.mjs result <jobId> <finds.json>          a research run's log of every reel it read
 //   node hub.mjs status                              what the pipeline is doing: jobs, reels per group, research coverage
 //   node hub.mjs tracker-url                         the read-only tracker connector's URL, to add in claude.ai (keep it private)
-//   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   schedule a generate job's video
+//   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   send a generate job's video for approval
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
 //   node hub.mjs defer <jobId> <minutes> "<reason>"

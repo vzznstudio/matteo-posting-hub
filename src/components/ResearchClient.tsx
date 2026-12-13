@@ -9,16 +9,24 @@ import type { FolderDTO, GroupDTO } from "@/lib/types";
 import type { CharacterPlanDTO, FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
 import { refId } from "@/lib/ids";
+import type { OutputDTO, WeekDTO, WeekPlanDTO } from "@/lib/week";
+import { Outputs, WeekGrid, WeekPicker } from "./ResearchWeek";
 
-type Tab = "review" | "plan" | "pipeline" | "references" | "mix" | "characters";
+type Tab = "review" | "output" | "plan" | "pipeline" | "references" | "mix" | "characters";
 type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean };
-type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO; folders: FolderDTO[] };
+type Props = {
+  tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO; folders: FolderDTO[];
+  weeks: WeekDTO[]; weekPlan: WeekPlanDTO; outputs: OutputDTO[];
+};
 /** Is this posting group in that reference group (share above 0)? */
 const inRg = (g: GroupDTO, rg: string) => g.mix.some((m) => m.rg === rg);
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs, plan, folders }: Props) {
+export function ResearchClient({ tab, references: all, jobs, groups, referenceGroups, runs, plan, folders, weeks, weekPlan, outputs }: Props) {
+  // Reels to review are the ones research found in the chosen week; the rest show whatever week it is.
+  const wk = weekPlan.week;
+  const references = all.filter((r) => !["new", "pending"].includes(r.status) || (r.createdAt >= wk.start && r.createdAt < wk.end));
   const router = useRouter();
   // Running work changes on its own: refresh every 30 s while anything is open.
   const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
@@ -29,7 +37,8 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
   }, [live, router]);
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "review", label: `Review${references.filter((r) => r.status === "pending").length ? ` · ${references.filter((r) => r.status === "pending").length}` : ""}` },
+    { id: "review", label: `Reference review${references.filter((r) => r.status === "pending").length ? ` · ${references.filter((r) => r.status === "pending").length}` : ""}` },
+    { id: "output", label: `Output approval${outputs.length ? ` · ${outputs.length}` : ""}` },
     { id: "plan", label: "Plan" },
     { id: "pipeline", label: "Pipeline" },
     { id: "references", label: "Reference groups" },
@@ -52,19 +61,21 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
           </div>
         }
       />
+      {(tab === "review" || tab === "plan") && <WeekPicker weeks={weeks} week={wk.id} tab={tab} />}
       {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} runs={runs} />}
+      {tab === "output" && <Outputs outputs={outputs} />}
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
       {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
       {tab === "characters" && <Characters groups={groups} referenceGroups={referenceGroups} />}
       {tab === "mix" && <Mix groups={groups} referenceGroups={referenceGroups} folders={folders} />}
-      {tab === "plan" && <Plan plan={plan} groups={groups} />}
+      {tab === "plan" && <><WeekGrid plan={weekPlan} /><Plan plan={plan} groups={groups} /></>}
     </div>
   );
 }
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan" | "folders">) {
+function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan" | "folders" | "weeks" | "weekPlan" | "outputs">) {
   const router = useRouter();
   const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
@@ -543,6 +554,7 @@ const VIDEO_STATE: Record<string, { label: string; cls: string }> = {
   queued: { label: "waiting", cls: "text-muted" },
   deferred: { label: "paused", cls: "text-warn" },
   running: { label: "making", cls: "text-accent" },
+  review: { label: "awaiting approval", cls: "text-warn" },
   done: { label: "scheduled", cls: "text-ok" },
   failed: { label: "failed", cls: "text-danger" },
   cancelled: { label: "cancelled", cls: "text-faint" },
@@ -660,7 +672,7 @@ function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
   const router = useRouter();
   const toast = useToast();
   const name = (id: string | null) => (id ? groups.find((g) => g.id === id)?.name ?? "Deleted group" : "");
-  const open = jobs.filter((j) => ["running", "queued", "deferred"].includes(j.status));
+  const open = jobs.filter((j) => ["running", "review", "queued", "deferred"].includes(j.status));
   const failed = jobs.filter((j) => j.status === "failed");
   const done = jobs.filter((j) => j.status === "done" || j.status === "cancelled").reverse();
   async function act(id: string, action: "retry" | "cancel") {
@@ -1017,7 +1029,7 @@ function MixGroup({ g, referenceGroups }: { g: GroupDTO; referenceGroups: Refere
 
 /* ---------- plan ---------- */
 
-const VIDEO_JOB: Record<string, string> = { queued: "to be made", deferred: "to be made", running: "making", done: "made", failed: "failed", cancelled: "planned" };
+const VIDEO_JOB: Record<string, string> = { queued: "to be made", deferred: "to be made", running: "making", review: "awaiting approval", done: "made", failed: "failed", cancelled: "planned" };
 const ITEM_STATE: Record<string, { label: string; cls: string }> = {
   planned: { label: "planned", cls: "text-muted" },
   made: { label: "made", cls: "text-ok" },

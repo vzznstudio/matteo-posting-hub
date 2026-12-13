@@ -34,7 +34,7 @@ export async function rollOver(now = new Date()) {
   let n = 0;
   for (const a of stale) {
     const j = a.jobId ? jobs.get(a.jobId) : null;
-    if (j && ["queued", "running", "deferred"].includes(j.status)) continue; // being made: it posts a little late
+    if (j && ["queued", "running", "deferred", "review"].includes(j.status)) continue; // being made or awaiting approval: it posts a little late
     await db.assignment.update({ where: { id: a.id }, data: { status: "queued", slotAt: null, jobId: null, rolled: { increment: 1 } } });
     n++;
   }

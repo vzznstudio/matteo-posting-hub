@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
+  CONTENT_TYPES, creditsPerVideo, DAYS, GROUP_COLORS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, SlidersHorizontal } from "lucide-react";
@@ -16,8 +16,7 @@ import { api, Avatar, BADGE_BG, Button, Modal, PageHeader, PlatformGlyph, useToa
 /** One planned channel: a connected account, or a platform the group still has to create. */
 type Slot = { key: string; group: GroupDTO; folderId: string; platform: string; account: AccountDTO | null; color: string };
 
-// Distinct on black; one per group, in group order.
-const COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078"];
+const COLORS = GROUP_COLORS;
 
 type Props = { view: "credits" | "posts"; groups: GroupDTO[]; folders: FolderDTO[]; planner: PlannerConfig };
 

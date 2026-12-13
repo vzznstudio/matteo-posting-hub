@@ -24,6 +24,8 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!job) return NextResponse.json({ error: "No such job" }, { status: 404 });
   const data: Record<string, unknown> = {};
   if (typeof b.note === "string") { data.note = b.note.slice(0, 500); data.leaseUntil = new Date(Date.now() + 90 * 60_000); }
+  // Awaiting approval: only the person decides now.
+  if (job.status === "review" && b.status) return NextResponse.json({ ok: true, ignored: "The video is waiting for approval" });
   if (["done", "failed", "deferred"].includes(b.status)) {
     data.status = b.status;
     data.leaseUntil = null;

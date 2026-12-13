@@ -6,15 +6,15 @@ import { finishGenerate } from "@/lib/jobs-db";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// A generate job's video is ready. Body: { mediaId, caption, title } -> scheduled on every channel of the group.
+// A generate job's video is ready. Body: { mediaId, caption, title } -> waits on Research > Output approval.
 export async function POST(req: Request, { params }: Ctx) {
   const denied = await agentDenied(req);
   if (denied) return denied;
   const { id } = await params;
   const b = await req.json();
   try {
-    const post = await finishGenerate(id, { mediaId: String(b.mediaId), caption: b.caption, title: b.title });
-    return NextResponse.json({ ok: true, postId: post?.id ?? null });
+    const r = await finishGenerate(id, { mediaId: String(b.mediaId), caption: b.caption, title: b.title });
+    return NextResponse.json({ ok: true, ...r, next: "The video waits for a person's approval. Your work on this job is done: do not call done." });
   } catch (e) {
     const msg = (e as Error).message;
     await db.job.update({ where: { id }, data: { error: msg.slice(0, 2000) } }).catch(() => {});

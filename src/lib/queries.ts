@@ -118,7 +118,7 @@ export async function getResearchData() {
       take: 200,
     }),
     db.job.findMany({
-      where: { hiddenAt: null, OR: [{ status: { in: ["queued", "running", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
+      where: { hiddenAt: null, OR: [{ status: { in: ["queued", "running", "review", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
       orderBy: [{ dueAt: "asc" }],
       include: { reference: { select: { num: true, summary: true, url: true, handle: true } } },
       take: 300,

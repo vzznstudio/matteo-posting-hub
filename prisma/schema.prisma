@@ -190,7 +190,7 @@ model Reference {
 model Job {
   id          String     @id @default(cuid())
   kind        String // research | brief | generate
-  status      String     @default("queued") // queued | running | done | failed | deferred | cancelled
+  status      String     @default("queued") // queued | running | review (video made, awaiting approval) | done | failed | deferred | cancelled
   dueAt       DateTime   @default(now())
   slotAt      DateTime? // generate: when the post goes out
   referenceId String?

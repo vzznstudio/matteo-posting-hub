@@ -67,6 +67,8 @@ export function creditsPerVideo(a: Pick<Allot, "type" | "length" | "model">, rat
 /* ---------- weekly schedule ---------- */
 
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// One colour per group, distinct on black, in the Planner's group order (Planner page and Research > Plan).
+export const GROUP_COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078"];
 /** How much of the week's posting lands on each day: Fri-Sun heaviest, Monday lightest. */
 export const DAY_WEIGHT = [0.55, 0.8, 0.9, 1, 1.5, 1.65, 1.6];
 export const FIRST_MIN = 16 * 60; // 16:00

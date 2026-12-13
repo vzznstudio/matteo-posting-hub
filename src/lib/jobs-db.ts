@@ -104,11 +104,43 @@ export async function jobContext(jobId: string) {
   };
 }
 
-/** Generate job finished: Claude uploaded the video. Schedule it at the job's slot through the normal post path. */
-export async function finishGenerate(jobId: string, b: { mediaId: string; caption?: string; title?: string }) {
+type Output = { mediaId: string; caption?: string; title?: string };
+const payloadOf = (p: unknown) => (p && typeof p === "object" && !Array.isArray(p) ? (p as Record<string, unknown>) : {});
+
+/** Generate job finished: Claude uploaded the video. It waits on Research > Output approval until a person approves it. */
+export async function finishGenerate(jobId: string, b: Output) {
   const job = await db.job.findUnique({ where: { id: jobId } });
   if (!job || job.kind !== "generate" || !job.groupId || !job.slotAt) throw new Error("Not a generate job");
-  if (job.postId) return db.post.findUnique({ where: { id: job.postId } }); // already posted: a retried call
+  if (job.postId) return { waiting: false }; // already approved and posted: a retried call
+  if (!(await db.media.findUnique({ where: { id: b.mediaId } }))) throw new Error("No such upload: upload the video first");
+  const p = payloadOf(job.payload);
+  await db.job.update({
+    where: { id: jobId },
+    data: { status: "review", leaseUntil: null, error: null, note: "Ready: waiting for approval on Research > Output approval", payload: { ...p, output: { mediaId: b.mediaId, caption: b.caption ?? "", title: b.title ?? "" } } as never },
+  });
+  await log("info", "pipeline", `Video of job ${jobId} is ready and waiting for approval`);
+  return { waiting: true };
+}
+
+/** A person rejected the video: Claude makes it again with their note, then it comes back for approval. */
+export async function remakeOutput(jobId: string, note: string) {
+  const job = await db.job.findUnique({ where: { id: jobId } });
+  if (!job || job.status !== "review") throw new Error("This video isn't waiting for approval");
+  const p = payloadOf(job.payload);
+  const feedback = [...(Array.isArray(p.feedback) ? p.feedback : []), { note: note.trim().slice(0, 1000), at: new Date().toISOString(), output: p.output ?? null }];
+  await db.job.update({ where: { id: jobId }, data: { status: "queued", dueAt: new Date(), attempts: 0, error: null, note: `Remaking: ${note.trim().slice(0, 200)}`, payload: { ...p, output: undefined, feedback } as never } });
+  await log("info", "pipeline", `Video of job ${jobId} sent back to remake: ${note.trim().slice(0, 200)}`);
+}
+
+/** A person approved the video: schedule it at the job's slot through the normal post path. */
+export async function approveOutput(jobId: string, edits: { caption?: string; title?: string } = {}) {
+  const job = await db.job.findUnique({ where: { id: jobId } });
+  if (!job || job.kind !== "generate" || !job.groupId || !job.slotAt) throw new Error("Not a generate job");
+  if (job.postId) return db.post.findUnique({ where: { id: job.postId } }); // already posted: a double click
+  if (job.status !== "review") throw new Error("This video isn't waiting for approval");
+  const out = payloadOf(job.payload).output as Output | undefined;
+  if (!out?.mediaId) throw new Error("No video on this job");
+  const b = { mediaId: out.mediaId, caption: typeof edits.caption === "string" ? edits.caption : out.caption, title: typeof edits.title === "string" ? edits.title : out.title };
   // A slot that passed while generating moves to 20 minutes from now, rather than failing.
   const at = job.slotAt.getTime() > Date.now() + 10 * 60_000 ? job.slotAt : new Date(Date.now() + 20 * 60_000);
   try {
@@ -120,7 +152,7 @@ export async function finishGenerate(jobId: string, b: { mediaId: string; captio
     const sent = post && post.status !== "failed" && post.status !== "partial";
     // The character's log: this reel is made, with its post.
     await db.assignment.updateMany({ where: { jobId }, data: { status: "made", postId: post?.id ?? null } });
-    await db.job.update({ where: { id: jobId }, data: { status: "done", postId: post?.id, leaseUntil: null, note: sent ? `Scheduled for ${at.toLocaleString("en-GB", { timeZone: (await getSettings()).timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Made, but sending to a platform failed: retry it in the Queue" } });
+    await db.job.update({ where: { id: jobId }, data: { status: "done", postId: post?.id, leaseUntil: null, note: sent ? "Approved. " +  `Scheduled for ${at.toLocaleString("en-GB", { timeZone: (await getSettings()).timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Made, but sending to a platform failed: retry it in the Queue" } });
     return post;
   } catch (e) {
     const id = (e as { id?: string }).id;
