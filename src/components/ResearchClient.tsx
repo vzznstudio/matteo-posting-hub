@@ -108,6 +108,7 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   const router = useRouter();
   const toast = useToast();
   const [count, setCount] = useState(Math.min(20, rg.handles.length || 20));
+  const [reels, setReels] = useState(10);
   const [busy, setBusy] = useState(false);
   const [showFinds, setShowFinds] = useState(false);
   const open = runs.find((r) => ["queued", "running", "deferred"].includes(r.status));
@@ -122,8 +123,8 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   async function run() {
     setBusy(true);
     try {
-      await api("/api/jobs", { method: "POST", json: { referenceGroupId: rg.id, accounts: count } });
-      toast(`Research queued for ${rg.name}: ${count} accounts. Claude starts within 5 minutes.`);
+      await api("/api/jobs", { method: "POST", json: { referenceGroupId: rg.id, accounts: count, reels } });
+      toast(`Research queued for ${rg.name}: ${count} accounts, ${reels} reels to find. Claude starts within 5 minutes.`);
       router.refresh();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -164,6 +165,11 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
               <input type="number" min={1} max={Math.min(40, rg.handles.length || 40)} value={count} onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
                 className="field h-10 w-24 tabular" aria-label={`Accounts to research in ${rg.name}`} />
             </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[12.5px] text-muted">Reels to find</span>
+              <input type="number" min={1} max={50} value={reels} onChange={(e) => setReels(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+                className="field h-10 w-24 tabular" aria-label={`Reels to bring back for ${rg.name}`} />
+            </label>
             <Button variant="primary" loading={busy} disabled={!canRun || !!open} onClick={run}>
               <Sparkles className="size-4" /> {open ? `Research ${open.status === "running" ? "running" : "queued"}` : `Run research for ${rg.name}`}
             </Button>
@@ -173,7 +179,7 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
           {open && (
             <>
               <dt className="text-faint">Now</dt>
-              <dd className="text-accent">{open.accounts} accounts, {open.status === "running" ? "researching" : "queued, Claude starts within 5 minutes"}{open.note ? ` · ${open.note}` : ""}</dd>
+              <dd className="text-accent">{open.accounts} accounts{open.pick ? `, ${open.pick} reels to find` : ""}, {open.status === "running" ? "researching" : "queued, Claude starts within 5 minutes"}{open.note ? ` · ${open.note}` : ""}</dd>
             </>
           )}
           <dt className="text-faint">Last run</dt>

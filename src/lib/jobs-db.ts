@@ -122,7 +122,7 @@ export const MAX_ACCOUNTS_PER_RUN = 40; // viral-scout's own safety limit per co
  * Queue research for one reference group: the `count` accounts researched longest ago, so a big list
  * rotates over several runs. Returns null when one is already waiting or running for that group.
  */
-export async function queueResearch(referenceGroupId: string, count: number, dueAt = new Date()) {
+export async function queueResearch(referenceGroupId: string, count: number, dueAt = new Date(), pick = 10) {
   const rg = await db.referenceGroup.findUnique({ where: { id: referenceGroupId } });
   if (!rg) throw new Error("That reference group no longer exists");
   if (!rg.handles.length) throw new Error(`"${rg.name}" has no accounts to watch yet`);
@@ -130,8 +130,9 @@ export async function queueResearch(referenceGroupId: string, count: number, due
   if (open.some((j) => (j.payload as { referenceGroup?: string } | null)?.referenceGroup === rg.name)) return null;
   const n = Math.min(MAX_ACCOUNTS_PER_RUN, Math.max(1, Math.round(count)), rg.handles.length);
   const handles = pickHandles(rg.handles, (rg.researchedAt ?? {}) as Record<string, string>, n);
-  const job = await db.job.create({ data: { kind: "research", dueAt, payload: { referenceGroup: rg.name, handles, by: rg.rankBy } } });
-  await log("info", "pipeline", `Research queued for "${rg.name}": ${handles.length} of ${rg.handles.length} accounts`);
+  const reels = Math.min(50, Math.max(1, Math.round(pick)));
+  const job = await db.job.create({ data: { kind: "research", dueAt, payload: { referenceGroup: rg.name, handles, by: rg.rankBy, pick: reels } } });
+  await log("info", "pipeline", `Research queued for "${rg.name}": ${handles.length} of ${rg.handles.length} accounts, ${reels} reels to find`);
   return job;
 }
 

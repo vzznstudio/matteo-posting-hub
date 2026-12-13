@@ -90,7 +90,7 @@ export type ReferenceDTO = {
   clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string; decidedAt: string | null;
 };
 export type ReferenceGroupDTO = { id: string; name: string; handles: string[]; rankBy: string; researched: number };
-export type ResearchRunDTO = { id: string; group: string; status: string; dueAt: string; updatedAt: string; accounts: number; finds: FindDTO[] | null; note: string; error: string | null };
+export type ResearchRunDTO = { id: string; group: string; status: string; dueAt: string; updatedAt: string; accounts: number; pick: number | null; finds: FindDTO[] | null; note: string; error: string | null };
 export type FindDTO = { handle: string; code: string; views: number; likes: number | null; comments: number | null; postedAt: string | null };
 export type JobDTO = {
   id: string; kind: string; status: string; dueAt: string; slotAt: string | null; groupId: string | null; referenceId: string | null;
@@ -141,9 +141,9 @@ export async function getResearchData() {
   const referenceGroups: ReferenceGroupDTO[] = rgs.map((r) => ({ id: r.id, name: r.name, handles: r.handles, rankBy: r.rankBy, researched: Object.keys((r.researchedAt ?? {}) as object).length }));
   // Research runs by group, newest first, with every reel each one found.
   const runs: ResearchRunDTO[] = (await db.job.findMany({ where: { kind: "research", hiddenAt: null }, orderBy: { createdAt: "desc" }, take: 40 })).map((j) => {
-    const p = (j.payload ?? {}) as { referenceGroup?: string; handles?: string[] };
+    const p = (j.payload ?? {}) as { referenceGroup?: string; handles?: string[]; pick?: number };
     const r = (j.result ?? null) as { finds?: FindDTO[] } | null;
-    return { id: j.id, group: p.referenceGroup ?? "", status: j.status, dueAt: j.dueAt.toISOString(), updatedAt: j.updatedAt.toISOString(), accounts: p.handles?.length ?? 0, finds: r?.finds ?? null, note: j.note, error: j.error };
+    return { id: j.id, group: p.referenceGroup ?? "", status: j.status, dueAt: j.dueAt.toISOString(), updatedAt: j.updatedAt.toISOString(), accounts: p.handles?.length ?? 0, pick: p.pick ?? null, finds: r?.finds ?? null, note: j.note, error: j.error };
   });
   return { references, jobs: jobRows, groups, referenceGroups, runs };
 }
