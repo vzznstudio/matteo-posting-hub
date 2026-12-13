@@ -44,6 +44,8 @@ model Group {
   niche       String? // viral pipeline: which references this group remakes, e.g. "nutrition", "cartoon"
   persona     String? // short tag for approvals, e.g. "young", "old"
   character   String         @default("") // how Claude draws this group's character: Higgsfield Soul ID / element / description
+  sheets      String[]       @default([]) // character sheet images (Media ids, source "sheet"), in order
+  sheetOn     Boolean        @default(false) // every generation for this group uses its sheets
   createdAt   DateTime       @default(now())
   accounts    GroupAccount[]
   posts       Post[]
@@ -71,7 +73,7 @@ model Media {
   duration     Float?
   createdAt    DateTime    @default(now())
   trashedAt    DateTime?
-  source       String      @default("upload") // upload | reference (a source clip under review, kept out of the gallery)
+  source       String      @default("upload") // upload | reference (a source clip under review) | sheet (a character sheet); only uploads show in the gallery
   /// Cached Postiz upload so re-scheduling does not re-upload
   postizId     String?
   postizPath   String?

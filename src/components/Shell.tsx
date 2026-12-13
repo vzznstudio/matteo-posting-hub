@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, MotionConfig } from "motion/react";
-import { CalendarClock, CalendarRange, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarRange, Contact, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
 import { ToastProvider } from "./ui";
 
-const NAV = [
+const NAV: { href: string; label: string; short?: string; icon: typeof Images }[] = [
   { href: "/", label: "Create", icon: PlusSquare },
   { href: "/queue", label: "Queue", icon: CalendarClock },
   { href: "/gallery", label: "Gallery", icon: Images },
   { href: "/research", label: "Research", icon: Sparkles },
   { href: "/planner", label: "Planner", icon: CalendarRange },
   { href: "/setup", label: "Setup", icon: UsersRound },
+  { href: "/characters", label: "Character sheets", short: "Sheets", icon: Contact },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];
 
@@ -90,7 +91,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             style={{ bottom: "max(10px, env(safe-area-inset-bottom))" }}
           >
             <div className="glass mx-auto flex h-[62px] max-w-[460px] items-center rounded-full p-1">
-              {NAV.map(({ href, label, icon: Icon }) => {
+              {NAV.map(({ href, label, short, icon: Icon }) => {
                 const on = active(href);
                 return (
                   <Link
@@ -108,7 +109,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       />
                     )}
                     <Icon className="relative size-[22px]" strokeWidth={on ? 2.3 : 1.8} />
-                    <span className="relative">{label}</span>
+                    <span className="relative">{short ?? label}</span>
                   </Link>
                 );
               })}

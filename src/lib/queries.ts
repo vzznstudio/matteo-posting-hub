@@ -34,7 +34,9 @@ export async function getGroups(): Promise<GroupDTO[]> {
     orderBy: { position: "asc" },
     include: { accounts: { include: { account: true }, orderBy: { position: "asc" } }, mix: true },
   });
+  const sheetFiles = new Map((await db.media.findMany({ where: { id: { in: groups.flatMap((g) => g.sheets) } }, select: { id: true, fileName: true } })).map((m) => [m.id, mediaUrl(m.id, m.fileName)]));
   return groups.map((g) => ({
+    sheets: g.sheets.filter((id) => sheetFiles.has(id)).map((id) => ({ id, url: sheetFiles.get(id)! })), sheetOn: g.sheetOn,
     id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, tiktokDraft: g.tiktokDraft, blendSound: g.blendSound,
     niche: g.niche, persona: g.persona, character: g.character, accounts: g.accounts.map((ga) => toAccount(ga.account)),
     mix: g.mix.filter((m) => m.weight > 0).map((m) => ({ rg: m.referenceGroup, weight: m.weight })).sort((a, b) => b.weight - a.weight),

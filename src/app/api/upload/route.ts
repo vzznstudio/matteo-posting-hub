@@ -68,9 +68,10 @@ export async function PUT(req: Request) {
     const p = await probe(dest).catch(() => null);
     if (p?.duration) { d = p.duration; w = p.width ?? w; h = p.height ?? h; }
   }
+  const source = q.get("source") === "sheet" && mime.startsWith("image/") ? "sheet" : "upload"; // sheets stay out of the gallery
   const media = await db.media.create({
     data: {
-      fileName, originalName, mime, size: BigInt(size),
+      source, fileName, originalName, mime, size: BigInt(size),
       width: w ? Math.round(w) : null, height: h ? Math.round(h) : null, duration: d,
     },
   });

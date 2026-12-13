@@ -83,6 +83,9 @@ export async function jobContext(jobId: string) {
   const group = job.groupId
     ? await db.group.findUnique({ where: { id: job.groupId }, include: { accounts: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
     : null;
+  // Character sheets, only while the group has them turned on: every generation uses them.
+  const sheets = group?.sheetOn && group.sheets.length ? await db.media.findMany({ where: { id: { in: group.sheets }, trashedAt: null } }) : [];
+  const sheetUrls = (group?.sheets ?? []).map((id) => sheets.find((m) => m.id === id)).filter((m) => m != null).map((m) => publicMediaUrl(m.id, m.fileName));
   const clip = job.reference?.clipMediaId ? await db.media.findUnique({ where: { id: job.reference.clipMediaId } }) : null;
   const mixes = await db.groupMix.findMany({ where: { weight: { gt: 0 } } });
   const groups = (await db.group.findMany({ where: { id: { in: [...new Set(mixes.map((m) => m.groupId))] } }, select: { id: true, name: true, persona: true, character: true } }))
@@ -93,7 +96,7 @@ export async function jobContext(jobId: string) {
   return {
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
-    group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
+    group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, sheets: sheetUrls, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
     niches: [...new Set(mixes.map((m) => m.referenceGroup))],
     // The accounts research watches, per reference group (= niche).
     referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, rankBy: r.rankBy, handles: r.handles, groups: groups.filter((g) => g.mix.some((m) => m.referenceGroup === r.name)).map((g) => g.name) })),

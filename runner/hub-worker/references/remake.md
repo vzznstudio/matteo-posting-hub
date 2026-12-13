@@ -1,6 +1,6 @@
 # Remake an approved reel for one character
 
-`reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
+`reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.sheets` (character sheet image URLs; set only while the group has its sheets turned on in the hub), `group.character` (who appears: Soul ID, element or a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
 What stays: the story, its beats, the order and length of the shots, the camera framing, the pacing, the kind of ending. What changes: who is in it (this group's character, or for cartoons a new cast), and details that make it ours (setting variant, props, colours). Not a new idea: this reel already proved itself.
 
@@ -17,7 +17,7 @@ Fill `references/continuity.md` for every shot, in `continuity.md` in the workin
 
 ## 3. Prompt
 
-Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Pacing is 1:1 with the source: every beat at the same time, every hold as long as in `beats.md`. Length = the source's, to the whole second (12.4 s -> 12 s); never shorten a short reel to a round number, that squeezes the holds. A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat, and holds stay at least 0.5 s. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
+Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Pacing is 1:1 with the source: every beat at the same time, every hold as long as in `beats.md`. Length = the source's, to the whole second (12.4 s -> 12 s); never shorten a short reel to a round number, that squeezes the holds. A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat, and holds stay at least 0.5 s. Each shot line restates who is where and which way they move, in the continuity sheet's words. Who appears: `group.sheets` not empty -> every generation uses every sheet: import each URL into Higgsfield (`media_import_url`), pass them all as `image_references`, map each by name in the cast line. `group.sheets` empty -> no sheet, even if `group.character` links one (the sheets are turned off): use `group.character`'s Soul ID, element or description, or for cartoons a new cast.
 
 ## 4. Render and review
 
@@ -40,4 +40,4 @@ Build it with `references/magi.md`. Total length = the source's (Magi renders 4-
 1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
 2. `<hub> upload final.mp4` -> `{"id"}`.
 3. `<hub> post <jobId> <id> --caption-file caption.txt --title "<title>"`. That schedules it on every platform of the group at its slot and marks the job done.
-4. Higgsfield out of credits or down: `defer` 120. The character can't be produced (no sheet, Soul ID or element in `group.character`): `fail` and say what is missing.
+4. Higgsfield out of credits or down: `defer` 120. A character group with no `group.sheets` and nothing in `group.character`: `fail` and say "add a character sheet on the Character sheets page, or a description".

@@ -10,14 +10,14 @@ From the cartoon-reel-engine skill's tested settings (Higgsfield connector).
 | `aspect_ratio` | `9:16` |
 | `generate_audio` | `true` (music and effects come with the video) |
 | `enhance_prompt` | `false` (the shot list is the control) |
-| `medias` | character groups: `image_references` with the sheet(s); a start image can't be combined with references |
+| `medias` | `group.sheets` not empty: `image_references` with every sheet, imported with `media_import_url`; a start image can't be combined with references |
 
 About 37.5 credits per 15 s. Always quote first.
 
 ## Prompt, four parts in order
 
 1. **Style:** the source's look in plain words (e.g. `Soft 3D animated short film, vertical 9:16, warm evening light, soft depth of field, expressive cartoon faces, no text on screen.`). Never name a studio's characters; "Pixar-style" only as a look label.
-2. **Cast:** one sentence per character in capitals: hair, outfit, build, one prop. Character groups: `Use the reference sheet exactly for face, proportions and outfit: image 1 is NAME.`
+2. **Cast:** one sentence per character in capitals: hair, outfit, build, one prop. With `group.sheets`: `Use the reference sheet exactly for face, proportions and outfit: image 1 is NAME.`
 3. **Shots:** `Shot 1 (0-2.1s): <framing>, <who is where>, <one action with its direction>.` One line per shot from `beats.md`, the same times. Write every hold in capitals with its length (`they HOLD the hug still for 1.5 seconds`), and open the style line with the pace (`Slow, gentle, warm pacing: let every moment breathe`). Without that MAGI rushes through the actions. Direction words from the continuity sheet: "walks TOWARD the camera and the front door", "turns from facing the window to facing her".
 4. **Audio:** `Audio: <music mood like the source's>, <1-2 sound effects>, no spoken words.` (or the remake's spoken lines when the source has speech).
 

@@ -8,8 +8,15 @@ type Ctx = { params: Promise<{ id: string }> };
 // Body: { name?, accountIds? } — accountIds is the full ordered membership.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character } = await req.json();
-  const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true } });
+  const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character, sheets, sheetOn } = await req.json();
+  const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true, sheets: true } });
+  // Character sheets: the full ordered list of sheet images (uploaded with source "sheet").
+  let sheetIds: string[] | undefined;
+  if (Array.isArray(sheets)) {
+    sheetIds = [...new Set(sheets.filter((s): s is string => typeof s === "string"))].slice(0, 6);
+    const found = await db.media.count({ where: { id: { in: sheetIds }, source: "sheet", trashedAt: null } });
+    if (found !== sheetIds.length) return NextResponse.json({ error: "A character sheet is missing. Upload it again." }, { status: 400 });
+  }
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
   }
@@ -33,6 +40,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (n !== undefined) await tx.group.update({ where: { id }, data: { niche: n } });
     if (n) await tx.referenceGroup.upsert({ where: { name: n }, update: {}, create: { name: n } });
     if (tag(persona) !== undefined) await tx.group.update({ where: { id }, data: { persona: tag(persona) } });
+    if (sheetIds) await tx.group.update({ where: { id }, data: { sheets: sheetIds, ...(sheetIds.length ? {} : { sheetOn: false }) } });
+    if (typeof sheetOn === "boolean") await tx.group.update({ where: { id }, data: { sheetOn } });
     if (typeof character === "string") await tx.group.update({ where: { id }, data: { character: character.trim().slice(0, 2000) } });
     if (typeof name === "string" && name.trim()) {
       await tx.group.update({ where: { id }, data: { name: name.trim().slice(0, 60) } });
@@ -44,6 +53,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
       });
     }
   });
+  // A removed sheet goes to the bin; the nightly cleanup deletes it after the purge window.
+  const removed = sheetIds && before ? before.sheets.filter((s) => !sheetIds.includes(s)) : [];
+  if (removed.length) await db.media.updateMany({ where: { id: { in: removed }, source: "sheet" }, data: { trashedAt: new Date() } });
   // Draft mode changed: upcoming TikTok posts already on Postforme must be re-sent with the new setting.
   let resent = 0;
   if (typeof tiktokDraft === "boolean" && before && before.tiktokDraft !== tiktokDraft) {

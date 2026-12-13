@@ -13,7 +13,7 @@ export async function runCleanup() {
   let trashed = 0;
   if (s.autoTrashDays > 0) {
     const r = await db.media.updateMany({
-      where: { trashedAt: null, createdAt: { lt: new Date(Date.now() - s.autoTrashDays * DAY) }, NOT: pendingUse },
+      where: { trashedAt: null, source: { not: "sheet" }, createdAt: { lt: new Date(Date.now() - s.autoTrashDays * DAY) }, NOT: pendingUse },
       data: { trashedAt: new Date() },
     });
     trashed = r.count;

@@ -734,6 +734,7 @@ function Characters({ groups, referenceGroups }: { groups: GroupDTO[]; reference
       <p className="text-[13.5px] text-muted">
         Which reference groups a character remakes, and how much of each, is set on the Mix tab. Persona lets you make a reel only for some characters (for example young, old).
         "Character" tells Claude who appears in this group's videos: the Higgsfield Soul ID or element name, and a short description.
+        Sheet images go on the <Link href="/characters" className="underline">Character sheets</Link> page.
       </p>
       {groups.map((g) => <CharacterRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
     </div>

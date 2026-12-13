@@ -45,7 +45,7 @@ function putPiece(url: string, body: Blob, onProgress: (loaded: number) => void)
 }
 
 /** Upload one file in pieces to /api/upload with progress, retrying a failed piece. Resolves to the stored media. */
-export async function uploadFile(file: File, onProgress?: (pct: number) => void): Promise<MediaDTO> {
+export async function uploadFile(file: File, onProgress?: (pct: number) => void, source?: "sheet"): Promise<MediaDTO> {
   const dims = await measure(file);
   const upload = crypto.randomUUID();
   let offset = 0;
@@ -54,6 +54,7 @@ export async function uploadFile(file: File, onProgress?: (pct: number) => void)
     const end = Math.min(offset + CHUNK, file.size);
     const last = end >= file.size;
     const q = new URLSearchParams({ upload, offset: String(offset), name: file.name, type: file.type });
+    if (source) q.set("source", source);
     if (last) {
       q.set("last", "1");
       if (dims.w) q.set("w", String(dims.w));
