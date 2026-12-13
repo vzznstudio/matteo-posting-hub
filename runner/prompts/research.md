@@ -1,14 +1,24 @@
-# Job: weekly research
+# Job: research one reference group
 
-Find this week's best reels to remake and put them on the panel for Matteo to approve.
+Find the reels worth remaking for one reference group and put them on the Research page for Matteo to pick from.
+This job does research only: never generate a video.
 
-1. The accounts to watch are in `context.json` -> `referenceGroups`: each has a `name` (the niche), its `handles`, and the posting `groups` that remake it. Skip a reference group with no handles or no groups. If none is left, `fail` with "no reference group has both accounts and posting groups". Load the `viral-scout` skill and follow its pipeline, collecting the accounts of all reference groups in ONE call (viral-scout allows 2 collect runs a day): `node scripts/ig.mjs collect --handles=<all handles, comma-separated, at most 40>`, then `score.mjs rank`. Map each ranked handle back to its reference group. viral-scout's own `accounts.json` is not used for this. Tag every reference with its reference group's `name` as `niche`.
-2. If `ig.mjs` stops with exit code 3 (login wall, checkpoint, rate limit, halt): `fail` the job with its STOP line. Never retry it, never run `resume`.
-3. Never pick a reel twice. Before watching anything, run `node <hub client> known`: every shortcode in it was already found, approved or rejected in an earlier week, so drop those from the shortlist (viral-scout's `data/briefed.json` does the same on its side; add every reel you watch to it). Then, per reference group, take the best remaining reels, at most 8 per group. Watch each one (subagents, one reel each), run `cuts.mjs`, and write the brief from viral-scout's brief template. The remake swaps only the character: same story, beats, cut timing and style; settings may change. Over 60 s: rewrite to under 60 s with the same information. Never reuse the source's music.
-4. For each kept reel:
-   - Upload its video: `node <hub client> upload <watch/download/video.mp4> --reference` -> `{"id"}`.
-   - Write a JSON file and send it with `node <hub client> reference <file>`:
-     `{ "url", "niche", "handle", "views", "medianViews", "multiple", "likes", "postedAt", "caption", "summary", "brief", "score", "clipMediaId", "source": "scout", "status": "pending" }`
-     `summary` is two or three plain lines on what happens. `brief` is the whole brief markdown. `score` is the opportunity score.
-5. `note` after each reference group. `done` with how many references per group.
-6. viral-scout also collects related accounts into `data/candidates.json`. In the `done` line, name the 5 candidates reached by the most paths per group, so Matteo can add them on the Reference groups tab.
+`context.json` -> `job.payload`:
+- `referenceGroup`: the group's name. Tag every reference with it as `niche`.
+- `handles`: the accounts to research this run (the hub already picked them; read exactly these).
+- `by`: `views` = the most viewed reels win (cartoons); `outlier` = the reels most above their account's normal.
+`referenceGroups` tells you the posting groups that remake this group's reels.
+
+Steps, with a `note` after each:
+
+1. Load the `viral-scout` skill. `node scripts/ig.mjs preflight`. Exit code 3 (not logged in, wall, checkpoint, rate limit, halt): `fail` with its STOP line. Never retry, never run `resume`.
+2. Collect all the handles in ONE call: `node scripts/ig.mjs collect --handles=<all handles, comma-separated>`. Run it in the background and keep sending notes while it runs (it takes about 1.5 min per account). A STOP mid-run: keep what was collected, go on with it, and say so in the done line.
+3. Log every reel read: `node scripts/score.mjs finds --handles=<same handles>`, then `node <hub client> result <jobId> data/finds.json`. This is the record of everything research saw.
+4. Rank:
+   - `by` = `views`: `node scripts/score.mjs rank --by=views --handles=<same> --top=30 --per-account=3`
+   - `by` = `outlier`: `node scripts/score.mjs rank` (then keep only these handles)
+5. Drop every reel the hub already has: `node <hub client> known`. Keep the best remaining reels: at least 12 (fewer only if research found fewer), at most 16. Prefer several accounts over one account's whole catalogue.
+6. For each kept reel (subagents, a few at a time, one reel each): watch it with the `watch` skill (`--out-dir watch-<shortcode>`; if Instagram needs a login, `node scripts/ig.mjs cookies` once, then `--cookies <viral-scout>/data/cookies.txt`), run `node scripts/cuts.mjs` on the video, and write a short brief from viral-scout's brief template: what happens beat by beat, the shot list on the cut times, the style. The remake keeps the same story; only the characters change. Upload the video: `node <hub client> upload <watch-<shortcode>/download/video.mp4> --reference`.
+7. Send each one: a JSON file with `{ "url", "niche": <referenceGroup>, "handle", "views", "likes", "medianViews", "multiple", "postedAt", "caption", "summary", "brief", "clipMediaId", "source": "scout", "status": "pending" }`, then `node <hub client> reference <file>`. `summary` is two plain lines on what happens in the reel.
+8. Add every reel you watched to viral-scout's `data/briefed.json`.
+9. `done` with: accounts read, reels read, references sent, and the 5 accounts viral-scout's `data/candidates.json` reached by the most paths (new accounts Matteo could add).

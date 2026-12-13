@@ -24,7 +24,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (bad.length) return NextResponse.json({ error: `Not Instagram accounts: ${bad.slice(0, 5).join(", ")}` }, { status: 400 });
 
   await db.$transaction(async (tx) => {
-    await tx.referenceGroup.update({ where: { id }, data: { name, handles: handles.slice(0, 200) } });
+    const rankBy = b.rankBy === "views" || b.rankBy === "outlier" ? b.rankBy : undefined;
+    await tx.referenceGroup.update({ where: { id }, data: { name, handles: handles.slice(0, 200), ...(rankBy ? { rankBy } : {}) } });
     if (name !== rg.name) {
       // Groups and references are joined by name: carry the rename over.
       await tx.group.updateMany({ where: { niche: rg.name }, data: { niche: name } });

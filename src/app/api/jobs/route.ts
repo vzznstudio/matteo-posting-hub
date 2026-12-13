@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { queueResearch } from "@/lib/jobs-db";
 
-// "Run research now": queue a research job unless one is already waiting or running.
-export async function POST() {
-  const open = await db.job.findFirst({ where: { kind: "research", status: { in: ["queued", "running", "deferred"] } } });
-  if (open) return NextResponse.json({ error: "Research is already queued or running" }, { status: 409 });
-  return NextResponse.json(await db.job.create({ data: { kind: "research" } }));
+// "Run research" for one reference group. Body: { referenceGroupId, accounts }: how many of its accounts
+// this run reads (the ones researched longest ago first).
+export async function POST(req: Request) {
+  const { referenceGroupId, accounts } = await req.json().catch(() => ({}));
+  if (!referenceGroupId) return NextResponse.json({ error: "Pick a reference group" }, { status: 400 });
+  try {
+    const job = await queueResearch(String(referenceGroupId), Number(accounts) || 20);
+    if (!job) return NextResponse.json({ error: "Research for this group is already queued or running" }, { status: 409 });
+    return NextResponse.json(job);
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+  }
 }

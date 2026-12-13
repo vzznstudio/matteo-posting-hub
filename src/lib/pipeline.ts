@@ -95,3 +95,12 @@ export function parseHandles(text: string) {
   }
   return { handles, bad };
 }
+
+/** The `n` accounts researched longest ago (never first), keeping the list's order among equals. */
+export function pickHandles(handles: string[], researchedAt: Record<string, string>, n: number) {
+  return handles
+    .map((h, i) => ({ h, i, at: researchedAt[h] ? Date.parse(researchedAt[h]) : 0 }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .slice(0, Math.max(0, n))
+    .map((x) => x.h);
+}

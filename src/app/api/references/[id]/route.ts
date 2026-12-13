@@ -4,7 +4,8 @@ import { approveReference } from "@/lib/jobs-db";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// Body: { action: "approve", groupIds[] } | { action: "reject" } | { action: "reopen" }
+// Body: { action: "approve", groupIds[] } | { action: "week" | "later" | "reject" | "reopen" }
+// week: picked for this week's plan (videos are planned later, no job yet). later: kept for the next research's review.
 export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const b = await req.json();
@@ -16,6 +17,10 @@ export async function POST(req: Request, { params }: Ctx) {
     } catch (e) {
       return NextResponse.json({ error: (e as Error).message }, { status: 400 });
     }
+  }
+  if (b.action === "week" || b.action === "later") {
+    await db.reference.update({ where: { id }, data: { status: b.action === "week" ? "selected" : "later", decidedAt: new Date() } });
+    return NextResponse.json({ ok: true });
   }
   if (b.action === "reject" || b.action === "reopen") {
     // Rejecting a reel Claude hasn't watched yet also stops that work.

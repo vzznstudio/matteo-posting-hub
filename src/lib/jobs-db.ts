@@ -1,7 +1,7 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
 import { cleanPlanner } from "./planner";
-import { generationDue, groupSlots, plannedGroupIds, researchDue } from "./pipeline";
+import { generationDue, groupSlots, pickHandles, plannedGroupIds, researchDue } from "./pipeline";
 import { createPost } from "./createPost";
 import { publicMediaUrl } from "./storage";
 
@@ -83,12 +83,12 @@ export async function jobContext(jobId: string) {
   const planner = cleanPlanner((await getSettings()).planner);
   const allot = group ? planner.allot[group.id] ?? null : null; // keyed by group id
   return {
-    job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note },
+    job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
     group: group && { id: group.id, name: group.name, niche: group.niche, persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
     niches: [...new Set(groups.map((g) => g.niche!))],
     // The accounts research watches, per reference group (= niche).
-    referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, handles: r.handles, groups: groups.filter((g) => g.niche === r.name).map((g) => g.name) })),
+    referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, rankBy: r.rankBy, handles: r.handles, groups: groups.filter((g) => g.niche === r.name).map((g) => g.name) })),
     groups,
   };
 }
@@ -116,12 +116,55 @@ export async function finishGenerate(jobId: string, b: { mediaId: string; captio
   }
 }
 
-/** The weekly research run: one per week, due Sunday 00:30. Called by the background timer. */
+export const MAX_ACCOUNTS_PER_RUN = 40; // viral-scout's own safety limit per collect run
+
+/**
+ * Queue research for one reference group: the `count` accounts researched longest ago, so a big list
+ * rotates over several runs. Returns null when one is already waiting or running for that group.
+ */
+export async function queueResearch(referenceGroupId: string, count: number, dueAt = new Date()) {
+  const rg = await db.referenceGroup.findUnique({ where: { id: referenceGroupId } });
+  if (!rg) throw new Error("That reference group no longer exists");
+  if (!rg.handles.length) throw new Error(`"${rg.name}" has no accounts to watch yet`);
+  const open = await db.job.findMany({ where: { kind: "research", status: { in: ["queued", "running", "deferred"] } }, select: { payload: true } });
+  if (open.some((j) => (j.payload as { referenceGroup?: string } | null)?.referenceGroup === rg.name)) return null;
+  const n = Math.min(MAX_ACCOUNTS_PER_RUN, Math.max(1, Math.round(count)), rg.handles.length);
+  const handles = pickHandles(rg.handles, (rg.researchedAt ?? {}) as Record<string, string>, n);
+  const job = await db.job.create({ data: { kind: "research", dueAt, payload: { referenceGroup: rg.name, handles, by: rg.rankBy } } });
+  await log("info", "pipeline", `Research queued for "${rg.name}": ${handles.length} of ${rg.handles.length} accounts`);
+  return job;
+}
+
+/** A research run's findings: every reel it read, stored on the job; its accounts count as researched now. */
+export async function recordResearch(jobId: string, result: unknown) {
+  const job = await db.job.findUnique({ where: { id: jobId } });
+  if (!job || job.kind !== "research") throw new Error("Not a research job");
+  await db.job.update({ where: { id: jobId }, data: { result: result as object } });
+  const p = job.payload as { referenceGroup?: string; handles?: string[] } | null;
+  if (!p?.referenceGroup || !p.handles?.length) return;
+  const rg = await db.referenceGroup.findUnique({ where: { name: p.referenceGroup } });
+  if (!rg) return;
+  const at = { ...((rg.researchedAt ?? {}) as Record<string, string>) };
+  for (const h of p.handles) at[h] = new Date().toISOString();
+  await db.referenceGroup.update({ where: { id: rg.id }, data: { researchedAt: at } });
+}
+
+/**
+ * The weekly research runs, due Sunday 00:30: one per reference group that has accounts and posting
+ * groups, three hours apart so viral-scout's runs don't pile up. Called by the background timer.
+ */
 export async function ensureWeeklyResearch() {
   const s = await getSettings();
   const due = researchDue(new Date(), s.timezone);
   if (due > new Date()) return;
+  // Any research since Sunday 00:30 (weekly or by hand) counts as this week's.
   if (await db.job.findFirst({ where: { kind: "research", dueAt: { gte: due } } })) return;
-  await db.job.create({ data: { kind: "research", dueAt: due } });
-  await log("info", "pipeline", "Weekly research queued");
+  const groups = await db.group.findMany({ where: { niche: { not: null } }, select: { niche: true } });
+  const rgs = (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).filter((r) => r.handles.length && groups.some((g) => g.niche === r.name));
+  let i = 0;
+  for (const rg of rgs) {
+    const job = await queueResearch(rg.id, MAX_ACCOUNTS_PER_RUN, new Date(due.getTime() + i * 3 * 3600_000)).catch(() => null);
+    if (job) { await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), weekly: true } } }); i++; }
+  }
+  if (!rgs.length) await db.job.create({ data: { kind: "research", dueAt: due, status: "cancelled", note: "No reference group with accounts and posting groups", payload: { weekly: true } } });
 }

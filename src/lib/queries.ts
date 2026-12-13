@@ -89,17 +89,27 @@ export type ReferenceDTO = {
   likes: number | null; postedAt: string | null; caption: string; summary: string; brief: string; score: number | null;
   clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string; decidedAt: string | null;
 };
-export type ReferenceGroupDTO = { id: string; name: string; handles: string[] };
+export type ReferenceGroupDTO = { id: string; name: string; handles: string[]; rankBy: string; researched: number };
+export type ResearchRunDTO = { id: string; group: string; status: string; dueAt: string; updatedAt: string; accounts: number; finds: FindDTO[] | null; note: string; error: string | null };
+export type FindDTO = { handle: string; code: string; views: number; likes: number | null; comments: number | null; postedAt: string | null };
 export type JobDTO = {
   id: string; kind: string; status: string; dueAt: string; slotAt: string | null; groupId: string | null; referenceId: string | null;
   referenceLabel: string | null; postId: string | null; attempts: number; note: string; error: string | null; updatedAt: string;
 };
 
+/** "cartoons · 20 accounts · 214 reels read" for a research job. */
+function researchLabel(payload: unknown, result: unknown) {
+  const p = (payload ?? {}) as { referenceGroup?: string; handles?: string[] };
+  const finds = (result as { finds?: unknown[] } | null)?.finds;
+  if (!p.referenceGroup) return null;
+  return [p.referenceGroup, `${p.handles?.length ?? 0} accounts`, Array.isArray(finds) ? `${finds.length} reels read` : null].filter(Boolean).join(" · ");
+}
+
 export async function getResearchData() {
   const recent = new Date(Date.now() - 14 * 86400_000);
   const [refs, jobs, groups, rgs] = await Promise.all([
     db.reference.findMany({
-      where: { hiddenAt: null, OR: [{ status: { in: ["new", "pending"] } }, { decidedAt: { gte: recent } }] },
+      where: { hiddenAt: null, OR: [{ status: { in: ["new", "pending", "later", "selected"] } }, { decidedAt: { gte: recent } }] },
       orderBy: [{ score: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       take: 200,
     }),
@@ -122,9 +132,18 @@ export async function getResearchData() {
   }));
   const jobRows: JobDTO[] = jobs.map((j) => ({
     id: j.id, kind: j.kind, status: j.status, dueAt: j.dueAt.toISOString(), slotAt: j.slotAt?.toISOString() ?? null, groupId: j.groupId,
-    referenceId: j.referenceId, referenceLabel: j.reference ? j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url) : null,
+    referenceId: j.referenceId,
+    referenceLabel: j.reference
+      ? j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url)
+      : j.kind === "research" ? researchLabel(j.payload, j.result) : null,
     postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(),
   }));
-  const referenceGroups: ReferenceGroupDTO[] = rgs.map((r) => ({ id: r.id, name: r.name, handles: r.handles }));
-  return { references, jobs: jobRows, groups, referenceGroups };
+  const referenceGroups: ReferenceGroupDTO[] = rgs.map((r) => ({ id: r.id, name: r.name, handles: r.handles, rankBy: r.rankBy, researched: Object.keys((r.researchedAt ?? {}) as object).length }));
+  // Research runs by group, newest first, with every reel each one found.
+  const runs: ResearchRunDTO[] = (await db.job.findMany({ where: { kind: "research", hiddenAt: null }, orderBy: { createdAt: "desc" }, take: 40 })).map((j) => {
+    const p = (j.payload ?? {}) as { referenceGroup?: string; handles?: string[] };
+    const r = (j.result ?? null) as { finds?: FindDTO[] } | null;
+    return { id: j.id, group: p.referenceGroup ?? "", status: j.status, dueAt: j.dueAt.toISOString(), updatedAt: j.updatedAt.toISOString(), accounts: p.handles?.length ?? 0, finds: r?.finds ?? null, note: j.note, error: j.error };
+  });
+  return { references, jobs: jobRows, groups, referenceGroups, runs };
 }

@@ -6,15 +6,15 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Check, ChevronDown, ExternalLink, Link2, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import type { GroupDTO } from "@/lib/types";
-import type { JobDTO, ReferenceDTO, ReferenceGroupDTO } from "@/lib/queries";
+import type { FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, PageHeader, useToast } from "./ui";
 
 type Tab = "review" | "pipeline" | "references" | "characters";
-type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[] };
+type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[] };
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references, jobs, groups, referenceGroups }: Props) {
+export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs }: Props) {
   const router = useRouter();
   // Running work changes on its own: refresh every 30 s while anything is open.
   const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
@@ -34,7 +34,7 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups 
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Research"
-        sub="Reels that beat their account's normal views. Approve them for your characters: Claude remakes them and schedules them by the Planner."
+        sub="Claude researches each reference group's accounts and lists the reels worth remaking. Pick them for this week, keep them for later, or discard them."
         actions={
           <div className="flex rounded-full bg-elev p-[3px]">
             {tabs.map((t) => (
@@ -46,7 +46,7 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups 
           </div>
         }
       />
-      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} />}
+      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} runs={runs} />}
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
       {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
       {tab === "characters" && <Characters groups={groups} referenceGroups={referenceGroups} />}
@@ -56,30 +56,12 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups 
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups, referenceGroups }: Omit<Props, "tab">) {
+function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab">) {
   const router = useRouter();
-  const toast = useToast();
   const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const shown = references.filter((r) => !niche || r.niche === niche);
-  const open = shown.filter((r) => r.status === "pending" || r.status === "new");
-  const decided = shown.filter((r) => ["approved", "rejected", "cancelled"].includes(r.status));
-  const research = jobs.find((j) => j.kind === "research" && ["queued", "running", "deferred"].includes(j.status));
-
-  async function runResearch() {
-    setBusy(true);
-    try {
-      await api("/api/jobs", { method: "POST" });
-      toast("Research queued. Claude picks it up within 5 minutes.");
-      router.refresh();
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const decided = references.filter((r) => (!niche || r.niche === niche) && ["approved", "rejected", "cancelled"].includes(r.status));
 
   if (!niches.length) {
     return (
@@ -91,38 +73,202 @@ function Review({ references, jobs, groups, referenceGroups }: Omit<Props, "tab"
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Chip on={niche === null} onClick={() => setNiche(null)}>All</Chip>
           {niches.map((n) => <Chip key={n} on={niche === n} onClick={() => setNiche(n)}>{n}</Chip>)}
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-              {adding ? <X className="size-4" /> : <Link2 className="size-4" />} {adding ? "Close" : "Add reel by link"}
-            </Button>
-            <Button size="sm" variant="primary" loading={busy} disabled={!!research} onClick={runResearch}>
-              <Sparkles className="size-4" /> {research ? `Research ${research.status}` : "Run research now"}
-            </Button>
-          </div>
+          <Button size="sm" className="ml-auto" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+            {adding ? <X className="size-4" /> : <Link2 className="size-4" />} {adding ? "Close" : "Add reel by link"}
+          </Button>
         </div>
         {adding && (
           <AddReel referenceGroups={referenceGroups} groups={groups} initial={niche ?? niches[0]} onDone={() => { setAdding(false); router.refresh(); }} />
         )}
       </div>
 
-      <section className="space-y-4" aria-labelledby="to-review">
-        <h2 id="to-review" className="text-[17px] font-semibold">To review{open.length ? <span className="ml-2 font-normal text-muted tabular">{open.length}</span> : null}</h2>
-        {open.length === 0 ? (
-          <p className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">
-            Nothing to review. Research runs every Sunday at 00:30 on the accounts of your reference groups. Run it now, or add a reel you already know you want.
-          </p>
-        ) : (
-          open.map((r) => <ReferenceCard key={r.id} r={r} groups={groups.filter((g) => g.niche === r.niche)} />)
-        )}
-      </section>
+      {referenceGroups.filter((rg) => !niche || rg.name === niche).map((rg) => (
+        <GroupResearch key={rg.id} rg={rg} groups={groups.filter((g) => g.niche === rg.name)}
+          references={references.filter((r) => r.niche === rg.name)} runs={runs.filter((r) => r.group === rg.name)} />
+      ))}
 
       {decided.length > 0 && <History decided={decided} jobs={jobs} groups={groups} />}
     </div>
+  );
+}
+
+const ago = (iso: string | null) => {
+  if (!iso) return null;
+  const d = Math.round((Date.now() - Date.parse(iso)) / 86400_000);
+  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+};
+
+/** One reference group: its research (button, last run, finds) and its reels in three piles. */
+function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO; groups: GroupDTO[]; references: ReferenceDTO[]; runs: ResearchRunDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [count, setCount] = useState(Math.min(20, rg.handles.length || 20));
+  const [busy, setBusy] = useState(false);
+  const [showFinds, setShowFinds] = useState(false);
+  const open = runs.find((r) => ["queued", "running", "deferred"].includes(r.status));
+  const last = runs.find((r) => r.status === "done" || r.status === "failed");
+  const byViews = rg.rankBy === "views";
+  const sortRefs = (a: ReferenceDTO, b: ReferenceDTO) => (byViews ? (b.views ?? 0) - (a.views ?? 0) : (b.multiple ?? 0) - (a.multiple ?? 0));
+  const toReview = references.filter((r) => r.status === "pending" || r.status === "new").sort(sortRefs);
+  const later = references.filter((r) => r.status === "later").sort(sortRefs);
+  const week = references.filter((r) => r.status === "selected").sort(sortRefs);
+  const canRun = rg.handles.length > 0 && groups.length > 0;
+
+  async function run() {
+    setBusy(true);
+    try {
+      await api("/api/jobs", { method: "POST", json: { referenceGroupId: rg.id, accounts: count } });
+      toast(`Research queued for ${rg.name}: ${count} accounts. Claude starts within 5 minutes.`);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function setRank(rankBy: string) {
+    try {
+      await api(`/api/reference-groups/${rg.id}`, { method: "PATCH", json: { rankBy } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  return (
+    <section className="space-y-5" aria-labelledby={`rg-${rg.id}`}>
+      <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 id={`rg-${rg.id}`} className="text-[20px] font-semibold capitalize">{rg.name}</h2>
+            <p className="text-[13.5px] text-muted">
+              {rg.handles.length} account{rg.handles.length === 1 ? "" : "s"} watched
+              {" → "}{groups.length ? groups.map((g) => g.name).join(", ") : <span className="text-warn">no posting group yet</span>}
+            </p>
+            <label className="inline-flex flex-wrap items-center gap-2 text-[13.5px] whitespace-nowrap text-muted">
+              Picks the
+              <select className="field h-8 py-0 text-[13.5px]" value={rg.rankBy} onChange={(e) => setRank(e.target.value)}>
+                <option value="views">most viewed reels</option>
+                <option value="outlier">reels most above their account's normal</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="mb-1.5 block text-[12.5px] text-muted">Accounts this run</span>
+              <input type="number" min={1} max={Math.min(40, rg.handles.length || 40)} value={count} onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
+                className="field h-10 w-24 tabular" aria-label={`Accounts to research in ${rg.name}`} />
+            </label>
+            <Button variant="primary" loading={busy} disabled={!canRun || !!open} onClick={run}>
+              <Sparkles className="size-4" /> {open ? `Research ${open.status === "running" ? "running" : "queued"}` : `Run research for ${rg.name}`}
+            </Button>
+          </div>
+        </div>
+        <dl className="mt-4 grid gap-x-6 gap-y-1.5 border-t border-line pt-4 text-[13.5px] sm:grid-cols-[auto_1fr]" suppressHydrationWarning>
+          {open && (
+            <>
+              <dt className="text-faint">Now</dt>
+              <dd className="text-accent">{open.accounts} accounts, {open.status === "running" ? "researching" : "queued, Claude starts within 5 minutes"}{open.note ? ` · ${open.note}` : ""}</dd>
+            </>
+          )}
+          <dt className="text-faint">Last run</dt>
+          <dd>
+            {last ? (
+              <span className={last.status === "failed" ? "text-danger" : "text-ink"}>
+                {last.status === "failed" ? `failed ${ago(last.updatedAt)}: ${last.error?.slice(0, 140) ?? ""}` : `${ago(last.updatedAt)}: ${last.accounts} accounts, ${last.finds?.length ?? 0} reels read`}
+                {last.finds?.length ? <button className="ml-2 text-accent hover:underline" onClick={() => setShowFinds((v) => !v)}>{showFinds ? "Hide" : "See"} every reel</button> : null}
+              </span>
+            ) : (
+              <span className="text-muted">never</span>
+            )}
+          </dd>
+          <dt className="text-faint">Coverage</dt>
+          <dd className="text-muted">{rg.researched} of {rg.handles.length} accounts researched so far; each run takes the ones researched longest ago</dd>
+          <dt className="text-faint">Automatic</dt>
+          <dd className="text-muted">every Sunday at 00:30 (Italy), up to {Math.min(40, rg.handles.length)} accounts</dd>
+        </dl>
+        {!canRun && (
+          <p className="mt-3 text-[13.5px] text-warn">
+            {rg.handles.length ? "Tick the posting groups that remake these reels" : "Add the accounts to watch"} in <Link href="/research?tab=references" className="underline">Reference groups</Link> first.
+          </p>
+        )}
+        {showFinds && last?.finds && <FindsTable finds={last.finds} />}
+      </div>
+
+      <Pile title="To review" hint="New from research. Pick each one: this week, later, or discard." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
+      {later.length > 0 && <Pile title="Saved for later" hint="Shown again with every research until you pick them." refs={later} groups={groups} />}
+      {week.length > 0 && <Pile title="This week" hint="Picked for this week's videos. They are spread across the posting groups when generation starts." refs={week} groups={groups} compactRows />}
+    </section>
+  );
+}
+
+function FindsTable({ finds }: { finds: FindDTO[] }) {
+  const rows = [...finds].sort((a, b) => b.views - a.views).slice(0, 300);
+  return (
+    <div className="mt-4 max-h-[420px] overflow-auto rounded-xl border border-line">
+      <table className="w-full text-left text-[13px]">
+        <thead className="sticky top-0 bg-elev text-muted">
+          <tr><th className="px-3 py-2 font-medium">Views</th><th className="px-3 py-2 font-medium">Account</th><th className="px-3 py-2 font-medium">Posted</th><th className="px-3 py-2 font-medium">Likes</th><th className="px-3 py-2" /></tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((f) => (
+            <tr key={f.code}>
+              <td className="px-3 py-1.5 tabular">{compact(f.views)}</td>
+              <td className="px-3 py-1.5">@{f.handle}</td>
+              <td className="px-3 py-1.5 text-muted" suppressHydrationWarning>{ago(f.postedAt) ?? "–"}</td>
+              <td className="px-3 py-1.5 tabular text-muted">{compact(f.likes)}</td>
+              <td className="px-3 py-1.5 text-right"><a href={`https://www.instagram.com/reel/${f.code}/`} target="_blank" rel="noreferrer" className="text-accent">Open</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {finds.length > rows.length && <p className="px-3 py-2 text-[12.5px] text-faint">Showing the {rows.length} most viewed of {finds.length}.</p>}
+    </div>
+  );
+}
+
+function Pile({ title, hint, refs, groups, empty, compactRows }: { title: string; hint: string; refs: ReferenceDTO[]; groups: GroupDTO[]; empty?: string; compactRows?: boolean }) {
+  if (!refs.length && !empty) return null;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h3 className="text-[16px] font-semibold">{title} <span className="font-normal text-muted tabular">{refs.length}</span></h3>
+        <span className="text-[13px] text-faint">{hint}</span>
+      </div>
+      {!refs.length ? (
+        <p className="rounded-2xl border border-line bg-surface p-5 text-[14px] text-muted">{empty}</p>
+      ) : compactRows ? (
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">{refs.map((r) => <PickedRow key={r.id} r={r} />)}</ul>
+      ) : (
+        <div className="grid gap-4 2xl:grid-cols-2">{refs.map((r) => <ReferenceCard key={r.id} r={r} groups={groups} />)}</div>
+      )}
+    </div>
+  );
+}
+
+function PickedRow({ r }: { r: ReferenceDTO }) {
+  const router = useRouter();
+  const toast = useToast();
+  async function undo() {
+    try {
+      await api(`/api/references/${r.id}`, { method: "POST", json: { action: "reopen" } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+  return (
+    <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
+      <span className="w-16 shrink-0 tabular text-[14px] font-semibold">{compact(r.views)}</span>
+      <span className="min-w-0 flex-1 truncate text-[14px]">{r.summary || r.url}</span>
+      {r.handle && <span className="hidden text-[13px] text-muted sm:inline">@{r.handle}</span>}
+      <Button size="sm" variant="ghost" onClick={undo}>Undo</Button>
+    </li>
   );
 }
 
@@ -196,20 +342,20 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
   const router = useRouter();
   const toast = useToast();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const personas = [...new Set(groups.map((g) => g.persona).filter((p): p is string => !!p))].sort();
   const all = groups.map((g) => g.id);
   const isAll = all.length > 0 && all.every((id) => picked.has(id));
   const setMany = (ids: string[], on: boolean) => setPicked((s) => { const n = new Set(s); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
   const personaIds = (p: string) => groups.filter((g) => g.persona === p).map((g) => g.id);
 
-  async function decide(action: "approve" | "reject") {
+  async function decide(action: "approve" | "reject" | "week" | "later") {
     setBusy(action);
     try {
       const res = await api<{ made?: { groupId: string; slotAt: string }[] }>(`/api/references/${r.id}`, { method: "POST", json: { action, groupIds: [...picked] } });
       if (action === "approve") {
         const n = res.made?.length ?? 0;
-        toast(n ? `Approved for ${n} character${n > 1 ? "s" : ""}. Generation is queued.` : "Approved, but no slot: the group must be in the Planner's posting plan (see Settings > Logs)", n ? "ok" : "error");
+        toast(n ? `Making it now for ${n} character${n > 1 ? "s" : ""}.` : "No slot: the group must be in the Planner's posting plan (see Settings > Logs)", n ? "ok" : "error");
       }
       router.refresh();
     } catch (e) {
@@ -220,66 +366,71 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
   }
 
   return (
-    <article className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[220px_1fr] sm:p-5">
+    <article className="grid grid-cols-[132px_1fr] gap-4 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-[168px_1fr] sm:p-4">
       <div className="overflow-hidden rounded-xl bg-elev">
         {r.clipUrl ? (
           <video src={r.clipUrl} poster={r.thumbUrl ?? undefined} controls playsInline preload="metadata" className="aspect-[9/16] w-full bg-black object-contain" />
         ) : (
-          <div className="flex aspect-[9/16] w-full items-center justify-center p-4 text-center text-[13px] text-faint">
-            {r.status === "new" ? "Claude is watching this reel…" : "No clip saved"}
+          <div className="flex aspect-[9/16] w-full items-center justify-center p-3 text-center text-[12.5px] text-faint">
+            {r.status === "new" ? "Claude is watching it…" : "No clip saved"}
           </div>
         )}
       </div>
-      <div className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span className="rounded-full bg-elev2 px-2.5 py-0.5 capitalize text-ink">{r.niche}</span>
-          {r.handle && <span>@{r.handle}</span>}
-          <span className="tabular">{compact(r.views)} views</span>
-          {r.multiple != null && <span className="tabular font-semibold text-ok">{r.multiple.toFixed(1)}× normal</span>}
-          {r.score != null && <span className="tabular">score {Math.round(r.score)}</span>}
-          <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent">Original <ExternalLink className="size-3.5" /></a>
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <div>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[22px] leading-none font-semibold tabular">{compact(r.views)}</span>
+            <span className="text-[13px] text-muted">views</span>
+            {r.multiple != null && <span className="text-[13px] font-medium text-ok tabular">{r.multiple.toFixed(1)}× its normal</span>}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-2 text-[13px] text-muted">
+            {r.handle && <span>@{r.handle}</span>}
+            {r.postedAt && <span suppressHydrationWarning>· {ago(r.postedAt)}</span>}
+            <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent">Original <ExternalLink className="size-3" /></a>
+          </div>
         </div>
-        <p className="text-[15px] leading-relaxed text-ink">{r.summary || (r.status === "new" ? "Waiting for Claude's brief." : r.caption.slice(0, 300) || "No summary.")}</p>
+        <p className="line-clamp-4 text-[14px] leading-relaxed text-ink">{r.summary || (r.status === "new" ? "Waiting for Claude's brief." : r.caption.slice(0, 300) || "No summary.")}</p>
         {r.brief && (
-          <details className="rounded-xl border border-line bg-elev">
-            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-[13.5px] text-muted"><ChevronDown className="size-4" /> Full brief</summary>
-            <pre className="max-h-[420px] overflow-auto px-3 pb-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
+          <details className="rounded-lg border border-line bg-elev">
+            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[13px] text-muted"><ChevronDown className="size-4" /> Brief</summary>
+            <pre className="max-h-[360px] overflow-auto px-3 pb-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
           </details>
         )}
-        {r.status === "new" && (
-          <div className="space-y-2">
+        {r.status === "new" ? (
+          <div className="mt-auto space-y-2">
             {r.approvedFor.length > 0 && (
-              <p className="text-[13.5px] text-muted">Made for {r.approvedFor.map((id) => groups.find((g) => g.id === id)?.name ?? "a removed group").join(", ")} as soon as Claude has watched it.</p>
+              <p className="text-[13px] text-muted">Made for {r.approvedFor.map((id) => groups.find((g) => g.id === id)?.name ?? "a removed group").join(", ")} as soon as Claude has watched it.</p>
             )}
             <Button size="sm" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Remove</Button>
           </div>
-        )}
-        {r.status === "pending" && (
-          <div className="space-y-3 border-t border-line pt-3">
-            <div className="text-[13px] text-muted">Approve for</div>
-            {groups.length === 0 ? (
-              <p className="text-[13.5px] text-faint">No posting group is in "{r.niche}". Add some in Reference groups.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Chip on={isAll} onClick={() => setMany(all, !isAll)}>All {r.niche}</Chip>
-                {personas.map((p) => {
-                  const ids = personaIds(p);
-                  const on = ids.every((id) => picked.has(id));
-                  return <Chip key={p} on={on} onClick={() => setMany(ids, !on)}>Only {p}</Chip>;
-                })}
-                {groups.map((g) => (
-                  <Chip key={g.id} on={picked.has(g.id)} onClick={() => setMany([g.id], !picked.has(g.id))}>
-                    <span className="normal-case">{g.name}</span>{g.persona ? <span className="ml-1 text-faint">· {g.persona}</span> : null}
-                  </Chip>
-                ))}
-              </div>
-            )}
+        ) : (
+          <div className="mt-auto space-y-2">
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" loading={busy === "approve"} disabled={!picked.size || !!busy} onClick={() => decide("approve")}>
-                <Check className="size-4" /> Approve{picked.size ? ` for ${picked.size}` : ""}
-              </Button>
-              <Button loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Reject</Button>
+              <Button size="sm" variant="primary" loading={busy === "week"} disabled={!!busy} onClick={() => decide("week")}><Check className="size-4" /> This week</Button>
+              {r.status !== "later" && <Button size="sm" loading={busy === "later"} disabled={!!busy} onClick={() => decide("later")}>Later</Button>}
+              <Button size="sm" variant="ghost" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Discard</Button>
             </div>
+            {groups.length > 0 && (
+              <details className="text-[13px]">
+                <summary className="cursor-pointer text-faint hover:text-muted">Make it now for specific characters</summary>
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Chip on={isAll} onClick={() => setMany(all, !isAll)}>All {r.niche}</Chip>
+                    {personas.map((p) => {
+                      const ids = personaIds(p);
+                      const on = ids.every((id) => picked.has(id));
+                      return <Chip key={p} on={on} onClick={() => setMany(ids, !on)}>Only {p}</Chip>;
+                    })}
+                    {groups.map((g) => (
+                      <Chip key={g.id} on={picked.has(g.id)} onClick={() => setMany([g.id], !picked.has(g.id))}>
+                        <span className="normal-case">{g.name}</span>{g.persona ? <span className="ml-1 text-faint">· {g.persona}</span> : null}
+                      </Chip>
+                    ))}
+                  </div>
+                  <Button size="sm" loading={busy === "approve"} disabled={!picked.size || !!busy} onClick={() => decide("approve")}>Make now for {picked.size || "…"}</Button>
+                </div>
+              </details>
+            )}
           </div>
         )}
       </div>

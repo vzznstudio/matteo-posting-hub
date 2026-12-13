@@ -63,3 +63,10 @@ test("reference accounts: @names, links and plain names, cleaned and deduplicate
   assert.deepEqual(parseHandles("@Big.Nutri, https://www.instagram.com/toon_drama/ toon_drama\nhttps://instagram.com/reel/ABC/ bad!name"),
     { handles: ["big.nutri", "toon_drama"], bad: ["https://instagram.com/reel/ABC/", "bad!name"] });
 });
+
+test("research rotation: never-researched accounts first, then the oldest", async () => {
+  const { pickHandles } = await import("./pipeline.ts");
+  const at = { a: "2026-12-10T00:00:00Z", b: "2026-12-01T00:00:00Z" };
+  assert.deepEqual(pickHandles(["a", "b", "c", "d"], at, 3), ["c", "d", "b"]);
+  assert.deepEqual(pickHandles(["a", "b"], {}, 5), ["a", "b"]);
+});

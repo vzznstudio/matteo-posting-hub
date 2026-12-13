@@ -7,6 +7,8 @@
 //   node hub.mjs upload <file> [--reference]         upload a video/image; prints {"id","url"}. --reference = a source clip
 //   node hub.mjs reference <file.json>               create/update a reference (see the API route for fields)
 //   node hub.mjs known                               shortcodes of every reel the hub has ever had (skip these)
+//   node hub.mjs result <jobId> <finds.json>          a research run's log of every reel it read
+//   node hub.mjs status                              what the pipeline is doing: jobs, reels per group, research coverage
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   schedule a generate job's video
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
@@ -14,6 +16,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
+// From a plain Claude session (not a job), read HUB_URL and AGENT_TOKEN from runner/.env next to this file.
+const ENV = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1")), ".env");
+if ((!process.env.HUB_URL || !process.env.AGENT_TOKEN) && fs.existsSync(ENV)) {
+  for (const line of fs.readFileSync(ENV, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
 const HUB = (process.env.HUB_URL || "").replace(/\/$/, "");
 const TOKEN = process.env.AGENT_TOKEN || "";
 if (!HUB || !TOKEN) { console.error("HUB_URL and AGENT_TOKEN must be set"); process.exit(1); }
@@ -57,6 +67,12 @@ async function main() {
     case "upload": out = await upload(a[0], a.includes("--reference")); break;
     case "reference": out = await call("POST", "/api/agent/references", JSON.parse(fs.readFileSync(a[0], "utf8"))); break;
     case "known": out = await call("GET", "/api/agent/references"); break;
+    case "result": {
+      const finds = JSON.parse(fs.readFileSync(a[1], "utf8"));
+      out = await call("POST", `/api/agent/jobs/${a[0]}/result`, Array.isArray(finds) ? { finds } : finds);
+      break;
+    }
+    case "status": out = await call("GET", "/api/agent/status"); break;
     case "post": {
       const capFile = flag(a, "--caption-file");
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
