@@ -71,13 +71,13 @@ def ts(t):
 
 
 def ass(words, w, h, font=FONT):
-    size, outline = round(h * 0.03), max(2, round(h * 0.0018))
+    size = round(h * 0.03)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bottom centre, a third up from the bottom: clear of the Reels / Shorts / TikTok buttons and caption.
-        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
+        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     groups = chunks(words)
