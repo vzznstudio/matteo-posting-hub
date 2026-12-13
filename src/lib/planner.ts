@@ -71,11 +71,11 @@ export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const GROUP_COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078"];
 /** How much of the week's posting lands on each day: Fri-Sun heaviest, Monday lightest. */
 export const DAY_WEIGHT = [0.55, 0.8, 0.9, 1, 1.5, 1.65, 1.6];
-export const FIRST_MIN = 16 * 60; // 16:00
+export const FIRST_MIN = 13 * 60; // 13:00
 export const LAST_MIN = 23 * 60; // 23:00
 export const STEP_MIN = 30;
-const SLOTS = (LAST_MIN - FIRST_MIN) / STEP_MIN + 1; // 15 slots, 16:00..23:00
-const PRIME = (s: number) => s >= 4 && s <= 11; // 18:00-21:30 cost nothing extra
+const SLOTS = (LAST_MIN - FIRST_MIN) / STEP_MIN + 1; // 21 slots, 13:00..23:00
+const PRIME = (s: number) => { const m = FIRST_MIN + s * STEP_MIN; return m >= 18 * 60 && m <= 21 * 60 + 30; }; // 18:00-21:30 cost nothing extra
 const MAX_PER_DAY = 2;
 const MIN_APART = 6; // two posts on one day sit at least 3 h apart
 
@@ -84,7 +84,7 @@ export type PlanPost = { key: string; day: number; minute: number };
 /**
  * Deterministic week plan: every key gets its posts a week (7 by default), at most 2 per day (so at
  * 7 a week never more than 3 empty days in a row), spread so the whole set follows DAY_WEIGHT, at
- * 16:00-23:00 with the fewest posts sharing a time slot.
+ * 13:00-23:00 with the fewest posts sharing a time slot.
  */
 export function schedule(keys: string[], perWeek: number | ((key: string) => number) = POSTS_PER_WEEK): PlanPost[] {
   if (!keys.length) return [];

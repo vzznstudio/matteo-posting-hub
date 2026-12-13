@@ -20,7 +20,7 @@ test("cleanPlanner drops bad values and reads the old rate fields", () => {
   assert.equal(cleanPlanner({ allot: { k: { model: "s20_1080" } } }).allot.k.model, "s20_1080");
 });
 
-test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-23:00, weekend heavy", () => {
+test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 13:00-23:00, weekend heavy", () => {
   const keys = Array.from({ length: 36 }, (_, i) => `a${i}`);
   const plan = schedule(keys);
   assert.equal(plan.length, 36 * 7);

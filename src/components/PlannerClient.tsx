@@ -57,7 +57,7 @@ export function PlannerClient({ view, groups, folders, planner }: Props) {
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Planner"
-        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : "Each group posts its weekly videos to all its platforms, 16:00 to 23:00, heavier on Friday to Sunday."}
+        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : "Each group posts its weekly videos to all its platforms, 13:00 to 23:00, heavier on Friday to Sunday."}
         actions={
           <div className="flex rounded-full bg-elev p-[3px]">
             {(["credits", "posts"] as const).map((v) => (
@@ -366,7 +366,7 @@ function PlannedAvatar({ platform, size = 34 }: { platform: string; size?: numbe
 /* ---------- posting plan ---------- */
 
 const ROWS = Array.from({ length: (LAST_MIN - FIRST_MIN) / STEP_MIN + 1 }, (_, i) => FIRST_MIN + i * STEP_MIN);
-const START = new Date(2026, 11, 1); // posting starts Tue 1 Dec 2026
+const START = new Date(2026, 10, 30); // posting starts Mon 30 Nov 2026
 const WEEK0 = new Date(2026, 10, 30); // Monday of the first week; weeks run Mon..Sun like the plan (Mon = 0)
 const planDay = (d: Date) => (d.getDay() + 6) % 7;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -616,7 +616,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
             <span className="text-[13px] font-semibold">Week total</span>
             <span className="tabular text-[13px] text-muted">
               <b className="text-[18px] text-ink">{fullWeek}</b> posts = {breakdown}
-              {weekTotal !== fullWeek && <span className="text-ink"> · this week {weekTotal}, posting starts Tue 1 Dec</span>}
+              {weekTotal !== fullWeek && <span className="text-ink"> · this week {weekTotal}, posting starts Mon 30 Nov</span>}
               <span className="text-faint"> · each to all platforms: {litAccounts.length} accounts ({litAccounts.filter((s) => s.account).length} live, {litAccounts.filter((s) => !s.account).length} to create)</span>
             </span>
           </div>
@@ -624,7 +624,7 @@ function Posts({ planFolders, slots, allotOf }: { planFolders: FolderDTO[]; slot
       </div>
       )}
 
-      <p className="text-[12px] text-muted">Posting starts Tuesday 1 December 2026. Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap folders, then groups (as many as you like) to light up only their posts.</p>
+      <p className="text-[12px] text-muted">Posting starts Monday 30 November 2026. Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. Tap folders, then groups (as many as you like) to light up only their posts.</p>
 
       {[...pickedGroups].filter((id) => groupsShown.some((s) => s.group.id === id)).map((id) => (
         <GroupWeek key={id} slots={slots.filter((s) => s.group.id === id)} plan={plan.filter((p) => p.key === id)} allot={allotOf(id)} />
