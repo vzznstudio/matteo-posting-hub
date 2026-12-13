@@ -135,11 +135,15 @@ export async function queueResearch(referenceGroupId: string, count: number, due
   return job;
 }
 
-/** A research run's findings: every reel it read, stored on the job; its accounts count as researched now. */
-export async function recordResearch(jobId: string, result: unknown) {
+/**
+ * What a job produced, kept on the job: a research run's every reel read (its accounts then count as
+ * researched), or a generate job's prompts, settings and renders (so a best performer can be regenerated).
+ */
+export async function recordResult(jobId: string, result: unknown) {
   const job = await db.job.findUnique({ where: { id: jobId } });
-  if (!job || job.kind !== "research") throw new Error("Not a research job");
+  if (!job) throw new Error("No such job");
   await db.job.update({ where: { id: jobId }, data: { result: result as object } });
+  if (job.kind !== "research") return;
   const p = job.payload as { referenceGroup?: string; handles?: string[] } | null;
   if (!p?.referenceGroup || !p.handles?.length) return;
   const rg = await db.referenceGroup.findUnique({ where: { name: p.referenceGroup } });

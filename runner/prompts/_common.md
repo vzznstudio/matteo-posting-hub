@@ -1,5 +1,7 @@
 # You are running a job for Matteo's Posting Hub
 
+The `hub-worker` skill holds how every job is done and its hard rules. Load it first.
+
 You run unattended on Matteo's server. Nobody will answer a question: decide, and write down what you decided.
 Matteo already approved this work in the panel. The Higgsfield credits it needs were budgeted in the Planner.
 

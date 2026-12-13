@@ -732,7 +732,7 @@ function CharacterRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: Re
         {referenceGroups.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
       </select>
       <input className="field" placeholder="Persona" value={persona} onChange={(e) => setPersona(e.target.value)} aria-label={`Persona of ${g.name}`} />
-      <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: Soul ID / element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
+      <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: sheet image link, Soul ID or element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
       <Button variant="primary" loading={busy} disabled={!dirty} onClick={save}>Save</Button>
     </div>
   );

@@ -3,6 +3,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 
 // /api/upload is not matched at all (see its route: it checks the session itself).
 // /api/agent is not matched either: the VPS runner uses a bearer token, checked in every route (lib/agent.ts).
+// /api/mcp/<key> is the read-only tracker connector; its URL key is checked in the route (lib/tracker.ts).
 // Public: login, media files (Postforme downloads them), static assets.
 const PUBLIC = [/^\/login/, /^\/api\/login/, /^\/media\//, /^\/_next\//, /^\/favicon/, /^\/icon/];
 
@@ -17,4 +18,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.redirect(url);
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|api/upload|api/agent/).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|api/upload|api/agent/|api/mcp/).*)"] };

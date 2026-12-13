@@ -9,6 +9,7 @@
 //   node hub.mjs known                               shortcodes of every reel the hub has ever had (skip these)
 //   node hub.mjs result <jobId> <finds.json>          a research run's log of every reel it read
 //   node hub.mjs status                              what the pipeline is doing: jobs, reels per group, research coverage
+//   node hub.mjs tracker-url                         the read-only tracker connector's URL, to add in claude.ai (keep it private)
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   schedule a generate job's video
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
@@ -73,6 +74,11 @@ async function main() {
       break;
     }
     case "status": out = await call("GET", "/api/agent/status"); break;
+    case "tracker-url": {
+      const { createHmac } = await import("node:crypto");
+      out = { url: `${HUB}/api/mcp/${createHmac("sha256", TOKEN).update("tracker").digest("hex").slice(0, 40)}` };
+      break;
+    }
     case "post": {
       const capFile = flag(a, "--caption-file");
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });

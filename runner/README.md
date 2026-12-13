@@ -18,7 +18,7 @@ On Matteo's VPS it runs as root, using the Claude Code already logged in there.
 1. (Optional) a separate user.
 2. Claude Code: `npm install -g @anthropic-ai/claude-code`, then `claude` and log in with Matteo's Max account (a person does this).
 3. Higgsfield in Claude Code: add the Higgsfield MCP server with `claude mcp add` and finish its login (a person does this). Check with `claude mcp list`.
-4. Skills in `~/.claude/skills/`: `viral-scout` and `watch`.
+4. Skills in `~/.claude/skills/`: `viral-scout`, `watch`, and `hub-worker` (this repo's `runner/hub-worker`: how every job is done).
 5. Copy this folder to `~/runner`, then `~/runner/.env`:
    ```
    HUB_URL=https://matteopostinghub.vzzn.studio

@@ -1,0 +1,42 @@
+# Remake an approved reel for one character
+
+`reference` is the viral reel. `group` is who it is for: `group.niche` (the reference group), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
+
+What stays: the story, its beats, the order and length of the shots, the camera framing, the pacing, the kind of ending. What changes: who is in it (this group's character, or for cartoons a new cast), and details that make it ours (setting variant, props, colours). Not a new idea: this reel already proved itself.
+
+## 1. Get the reel and its shots
+
+1. Download it for analysis only (never as generation input): `yt-dlp --cookies /root/.claude/skills/viral-scout/data/cookies.txt -o src.mp4 "<reference.url>"` (no cookies file: `node /root/.claude/skills/viral-scout/scripts/ig.mjs cookies` once).
+2. Exact cuts: `node /root/.claude/skills/viral-scout/scripts/cuts.mjs src.mp4` -> `shots.json`. A shot that is clearly two shots: rerun with `--threshold=0.15`.
+3. Frames per shot: `node <skill_dir>/scripts/frames.mjs src.mp4 --shots shots.json --out frames --dense 4`. That gives each shot's first, middle and last frame, plus 4 frames a second inside each shot so movement and direction show. Read them shot by shot. Speech: only if the reel has spoken words, transcribe with the `watch` skill's whisper (`--out-dir watch`); most cartoons have none.
+
+## 2. Continuity sheet before any prompt
+
+Fill `references/continuity.md` for every shot, in `continuity.md` in the working folder. This is what stops the classic waste: a man walking home toward the door rendered walking away from it, then hugging at the door in the next cut. Every movement gets a start place, an end place and a direction relative to the camera and to the other characters. Check each shot starts where the previous one ended. `note` when it is done.
+
+## 3. Prompt
+
+Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). For a source over 60 s, condense to under 60 s keeping every beat. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
+
+## 4. Render and review
+
+1. `estimate_video_cost`, note the figure, then `generate_video` (`jobs_wait` between notes).
+2. Download the render to `render.mp4`. Side by side, shot by shot: `node <skill_dir>/scripts/frames.mjs compare src.mp4 render.mp4 --shots shots.json --out compare`. Check against the continuity sheet:
+   - every beat present, in order, at about the same time;
+   - every movement in the right direction, every character entering and leaving from the right side;
+   - the character matches the group's sheet in every shot; cast consistent across shots;
+   - no garbled text or signs; no extra limbs or melted faces in close-ups.
+3. One problem shot: fix its line (say what was wrong, plainly: "he walks TOWARD the camera and the door, his back to the street") and re-render once. Still wrong, or several shots wrong: `fail` with what went wrong and the render's link, so a person decides.
+
+## 5. Text and file
+
+1. Speech: burn subtitles into a copy with ffmpeg (white text, black outline, lower third, the remake's own words). No speech: no subtitles. Magi never draws text.
+2. Final file: 9:16, H.264 + AAC (`ffmpeg -i render.mp4 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k final.mp4`).
+3. Caption in `caption.txt` with `references/captions.md`.
+
+## 6. Log, upload, schedule
+
+1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
+2. `<hub> upload final.mp4` -> `{"id"}`.
+3. `<hub> post <jobId> <id> --caption-file caption.txt`. That schedules it on every platform of the group at its slot and marks the job done.
+4. Higgsfield out of credits or down: `defer` 120. The character can't be produced (no sheet, Soul ID or element in `group.character`): `fail` and say what is missing.
