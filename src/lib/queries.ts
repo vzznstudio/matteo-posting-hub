@@ -87,7 +87,7 @@ export async function getPlannerData() {
 export type ReferenceDTO = {
   id: string; niche: string; url: string; handle: string | null; views: number | null; medianViews: number | null; multiple: number | null;
   likes: number | null; postedAt: string | null; caption: string; summary: string; brief: string; score: number | null;
-  clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string;
+  clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string; decidedAt: string | null;
 };
 export type ReferenceGroupDTO = { id: string; name: string; handles: string[] };
 export type JobDTO = {
@@ -99,12 +99,12 @@ export async function getResearchData() {
   const recent = new Date(Date.now() - 14 * 86400_000);
   const [refs, jobs, groups, rgs] = await Promise.all([
     db.reference.findMany({
-      where: { OR: [{ status: { in: ["new", "pending"] } }, { decidedAt: { gte: recent } }] },
+      where: { hiddenAt: null, OR: [{ status: { in: ["new", "pending"] } }, { decidedAt: { gte: recent } }] },
       orderBy: [{ score: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       take: 200,
     }),
     db.job.findMany({
-      where: { OR: [{ status: { in: ["queued", "running", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
+      where: { hiddenAt: null, OR: [{ status: { in: ["queued", "running", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
       orderBy: [{ dueAt: "asc" }],
       include: { reference: { select: { summary: true, url: true, handle: true } } },
       take: 300,
@@ -118,7 +118,7 @@ export async function getResearchData() {
     id: r.id, niche: r.niche, url: r.url, handle: r.handle, views: r.views, medianViews: r.medianViews, multiple: r.multiple, likes: r.likes,
     postedAt: r.postedAt?.toISOString() ?? null, caption: r.caption, summary: r.summary, brief: r.brief, score: r.score,
     clipUrl: r.clipMediaId ? media.get(r.clipMediaId) ?? null : null, thumbUrl: r.thumbMediaId ? media.get(r.thumbMediaId) ?? null : null,
-    source: r.source, status: r.status, approvedFor: r.approvedFor, createdAt: r.createdAt.toISOString(),
+    source: r.source, status: r.status, approvedFor: r.approvedFor, createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
   }));
   const jobRows: JobDTO[] = jobs.map((j) => ({
     id: j.id, kind: j.kind, status: j.status, dueAt: j.dueAt.toISOString(), slotAt: j.slotAt?.toISOString() ?? null, groupId: j.groupId,

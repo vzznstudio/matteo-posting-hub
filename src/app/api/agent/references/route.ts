@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { agentDenied } from "@/lib/agent";
 import { db } from "@/lib/db";
+import { approveReference } from "@/lib/jobs-db";
 
 const num = (v: unknown) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
@@ -28,7 +29,10 @@ export async function POST(req: Request) {
   if (existing) {
     // Seen before: only its numbers refresh. A decided reel (approved or rejected) never comes back to review.
     if (existing.status !== "new") delete clean.status;
-    return NextResponse.json(await db.reference.update({ where: { id: existing.id }, data: clean }));
+    const updated = await db.reference.update({ where: { id: existing.id }, data: clean });
+    // Added by link with characters already picked: approve it the moment its brief is in.
+    if (existing.status === "new" && updated.status === "pending" && existing.approvedFor.length) await approveReference(existing.id, existing.approvedFor);
+    return NextResponse.json(updated);
   }
   if (!clean.url || !clean.niche) return NextResponse.json({ error: "url and niche are required" }, { status: 400 });
   return NextResponse.json(await db.reference.create({ data: { ...(clean as { url: string; niche: string }), status: (clean.status as string) ?? "pending" } }));

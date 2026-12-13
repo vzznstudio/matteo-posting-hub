@@ -172,6 +172,7 @@ model Reference {
   approvedFor  String[]  @default([]) // group ids
   createdAt    DateTime  @default(now())
   decidedAt    DateTime?
+  hiddenAt     DateTime? // cleared from the Research page; kept so research never picks the reel again
   jobs         Job[]
 
   @@index([status])
@@ -191,6 +192,7 @@ model Job {
   leaseUntil  DateTime?
   note        String     @default("") // last progress line from Claude
   error       String?
+  hiddenAt    DateTime? // cleared from the Pipeline tab
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   reference   Reference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
