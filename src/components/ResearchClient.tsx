@@ -746,7 +746,7 @@ function Characters({ groups, referenceGroups }: { groups: GroupDTO[]; reference
       <p className="text-[13.5px] text-muted">
         Which reference groups a character remakes, and how much of each, is set on the Mix tab. Persona lets you make a reel only for some characters (for example young, old).
         "Character" tells Claude who appears in this group's videos: the Higgsfield Soul ID or element name, and a short description.
-        Sheet images go on the <Link href="/characters" className="underline">Character sheets</Link> page.
+        Reference images go on the <Link href="/characters" className="underline">Character references</Link> page.
       </p>
       {groups.map((g) => <CharacterRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
     </div>
@@ -777,7 +777,7 @@ function CharacterRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: Re
       <div className="pt-2 text-[15px] font-semibold sm:col-span-2 lg:col-span-1">{g.name}</div>
       <span className="pt-2 text-[13px] text-muted">{g.mix.length ? g.mix.map((m) => `${m.weight}% ${m.rg}`).join(" · ") : "no mix"}</span>
       <input className="field" placeholder="Persona" value={persona} onChange={(e) => setPersona(e.target.value)} aria-label={`Persona of ${g.name}`} />
-      <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: sheet image link, Soul ID or element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
+      <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: reference image link, Soul ID or element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
       <Button variant="primary" loading={busy} disabled={!dirty} onClick={save}>Save</Button>
     </div>
   );

@@ -14,7 +14,7 @@ export type GroupDTO = {
   id: string; name: string; folderId: string | null; hidden: boolean; tiktokDraft: boolean; blendSound: boolean;
   niche: string | null; persona: string | null; character: string; accounts: AccountDTO[];
   mix: { rg: string; weight: number }[]; // share of the group's posts from each reference group (viral pipeline)
-  sheets: { id: string; url: string }[]; sheetOn: boolean; // character sheets every generation uses while on
+  sheets: { id: string; url: string }[]; sheetOn: boolean; // character reference images generations pick from while on
 };
 export type FolderDTO = { id: string; name: string; research?: boolean };
 

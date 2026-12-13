@@ -24,6 +24,8 @@ const CLAUDE = process.env.CLAUDE_BIN || "claude";
 const WORK = process.env.WORK_DIR || path.join(DIR, "work");
 const LOCK = path.join(DIR, ".lock");
 const TIMEOUT_MIN = { research: 150, brief: 40, generate: 80 };
+// Claude model per job kind; CLAUDE_MODEL in .env covers the rest.
+const MODEL = { generate: "claude-sonnet-5-5" };
 // Pre-allowed tools: a headless run can't answer permission prompts, and root may not skip them.
 const ALLOWED = (process.env.RUNNER_ALLOWED_TOOLS || "Bash Read Write Edit Glob Grep Skill Agent WebFetch TodoWrite mcp__claude_ai_Higgsfield").split(/\s+/).filter(Boolean);
 
@@ -72,7 +74,7 @@ async function runJob(ctx) {
   const minutes = TIMEOUT_MIN[ctx.job.kind] ?? 60;
   log(`job ${id} (${ctx.job.kind}) starting, timeout ${minutes} min`);
   const out = fs.openSync(path.join(jobDir, "claude.log"), "a");
-  const args = ["-p", text, "--output-format", "text", "--allowedTools", ...ALLOWED, ...(process.env.CLAUDE_MODEL ? ["--model", process.env.CLAUDE_MODEL] : [])];
+  const args = ["-p", text, "--output-format", "text", "--allowedTools", ...ALLOWED, ...((MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL) ? ["--model", MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL] : [])];
   const child = spawn(CLAUDE, args, {
     cwd: jobDir, env: { ...process.env, HUB_URL: HUB, AGENT_TOKEN: TOKEN, JOB_ID: id }, stdio: ["ignore", out, out], detached: true,
   });

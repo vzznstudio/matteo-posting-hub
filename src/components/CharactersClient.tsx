@@ -9,7 +9,7 @@ import { uploadFile } from "./upload";
 
 const MAX_SHEETS = 20;
 
-/** Character sheets per posting group: while on, every video Claude makes for the group uses them. */
+/** Character references per posting group: while on, every video Claude makes for the group uses them. */
 export function CharactersClient({ groups, folders }: { groups: GroupDTO[]; folders: FolderDTO[] }) {
   const sections = [
     ...folders.map((f) => ({ key: f.id, name: f.name, list: groups.filter((g) => g.folderId === f.id) })),
@@ -18,8 +18,8 @@ export function CharactersClient({ groups, folders }: { groups: GroupDTO[]; fold
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
-        title="Character sheets"
-        sub="Add up to 20 sheets per character (angles, outfits, expressions) and turn them on. For each video Claude picks the sheets that fit its shots, and makes a missing outfit or angle with Seedream 5.5. Turn it off to make videos without them."
+        title="Character references"
+        sub="Add up to 20 reference images per character (front, back, side, outfits, expressions) and turn them on. For each video Claude picks the ones that fit: the face always, and an outfit when one matches the video (otherwise the clothing follows the original video). A missing outfit or angle it makes with Seedream 5.5. Turn it off to make videos without them."
       />
       {sections.map((s) => (
         <section key={s.key} className="mb-8">
@@ -55,8 +55,8 @@ function SheetCard({ g }: { g: GroupDTO }) {
         const m = await uploadFile(f, (p) => setPct(Math.round((i * 100 + p) / list.length)), "sheet");
         ids.push(m.id);
       }
-      // The first sheet turns the feature on; later ones keep whatever was chosen.
-      await save({ sheets: [...g.sheets.map((s) => s.id), ...ids], ...(g.sheets.length ? {} : { sheetOn: true }) }, `Added ${list.length > 1 ? `${list.length} sheets` : "the sheet"} to ${g.name}`);
+      // The first image turns the feature on; later ones keep whatever was chosen.
+      await save({ sheets: [...g.sheets.map((s) => s.id), ...ids], ...(g.sheets.length ? {} : { sheetOn: true }) }, `Added ${list.length > 1 ? `${list.length} images` : "the image"} to ${g.name}`);
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -68,7 +68,7 @@ function SheetCard({ g }: { g: GroupDTO }) {
   async function remove(id: string) {
     setBusy(id);
     try {
-      await save({ sheets: g.sheets.map((s) => s.id).filter((s) => s !== id) }, `Removed a sheet from ${g.name}`);
+      await save({ sheets: g.sheets.map((s) => s.id).filter((s) => s !== id) }, `Removed an image from ${g.name}`);
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -78,7 +78,7 @@ function SheetCard({ g }: { g: GroupDTO }) {
   async function turn(on: boolean) {
     setBusy("toggle");
     try {
-      await save({ sheetOn: on }, on ? `${g.name}: sheets on for every video` : `${g.name}: sheets off`);
+      await save({ sheetOn: on }, on ? `${g.name}: references on for every video` : `${g.name}: references off`);
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -99,7 +99,7 @@ function SheetCard({ g }: { g: GroupDTO }) {
         </div>
         <div className="flex items-center gap-2.5">
           <span className={`text-[12.5px] ${on ? "text-ink" : "text-muted"}`}>{on ? "On" : "Off"}</span>
-          <Toggle checked={on} disabled={!g.sheets.length || busy !== null} onChange={turn} label={`Use character sheets for ${g.name}`} />
+          <Toggle checked={on} disabled={!g.sheets.length || busy !== null} onChange={turn} label={`Use character references for ${g.name}`} />
         </div>
       </div>
 
@@ -108,13 +108,13 @@ function SheetCard({ g }: { g: GroupDTO }) {
           <div key={s.id} className="group relative">
             <a href={s.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-line bg-elev">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.url} alt={`${g.name} character sheet ${i + 1}`} className={`h-[104px] w-[104px] object-contain ${on ? "" : "opacity-55"}`} />
+              <img src={s.url} alt={`${g.name} character reference ${i + 1}`} className={`h-[104px] w-[104px] object-contain ${on ? "" : "opacity-55"}`} />
             </a>
             <button
               type="button"
               onClick={() => remove(s.id)}
               disabled={busy !== null}
-              aria-label={`Remove character sheet ${i + 1} of ${g.name}`}
+              aria-label={`Remove character reference ${i + 1} of ${g.name}`}
               className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border border-line-strong bg-bg text-muted shadow transition-colors hover:text-ink disabled:opacity-40"
             >
               <X className="size-3.5" />
@@ -130,14 +130,14 @@ function SheetCard({ g }: { g: GroupDTO }) {
           >
             <span className="flex flex-col items-center gap-1.5 text-[12.5px]">
               <ImagePlus className="size-5" />
-              {busy === "upload" ? `${pct}%` : g.sheets.length ? "Add another" : "Add sheet"}
+              {busy === "upload" ? `${pct}%` : g.sheets.length ? "Add another" : "Add image"}
             </span>
           </button>
         )}
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => add(e.target.files)} />
       </div>
       <p className="mt-3 text-[12.5px] text-muted">
-        {!g.sheets.length ? "No sheet yet: videos use the character description on Research > Characters, or a new cast." : on ? "Every new video for this group uses these sheets." : "Off: new videos are made without these sheets."}
+        {!g.sheets.length ? "No reference images yet: videos use the character description on Research > Characters, or a new cast." : on ? "Every new video for this group picks from these images." : "Off: new videos are made without these images."}
       </p>
     </div>
   );

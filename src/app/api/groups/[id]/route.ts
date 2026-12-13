@@ -10,12 +10,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
   const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character, sheets, sheetOn } = await req.json();
   const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true, sheets: true } });
-  // Character sheets: the full ordered list of sheet images (uploaded with source "sheet").
+  // Character references: the full ordered list of reference images (uploaded with source "sheet").
   let sheetIds: string[] | undefined;
   if (Array.isArray(sheets)) {
     sheetIds = [...new Set(sheets.filter((s): s is string => typeof s === "string"))].slice(0, 20);
     const found = await db.media.count({ where: { id: { in: sheetIds }, source: "sheet", trashedAt: null } });
-    if (found !== sheetIds.length) return NextResponse.json({ error: "A character sheet is missing. Upload it again." }, { status: 400 });
+    if (found !== sheetIds.length) return NextResponse.json({ error: "A character reference image is missing. Upload it again." }, { status: 400 });
   }
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });

@@ -13,7 +13,7 @@ const NAV: { href: string; label: string; short?: string; icon: typeof Images }[
   { href: "/research", label: "Research", icon: Sparkles },
   { href: "/planner", label: "Planner", icon: CalendarRange },
   { href: "/setup", label: "Setup", icon: UsersRound },
-  { href: "/characters", label: "Character sheets", short: "Sheets", icon: Contact },
+  { href: "/characters", label: "Character references", short: "Characters", icon: Contact },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];
 

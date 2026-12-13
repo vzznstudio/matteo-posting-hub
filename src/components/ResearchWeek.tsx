@@ -230,7 +230,7 @@ function OutputCard({ o }: { o: OutputDTO }) {
         {redo && (
           <label className="block">
             <span className="mb-1 block text-[12px] text-muted">What should change?</span>
-            <textarea autoFocus className="field min-h-[72px]" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Her face doesn't match the sheet in the last shot; the gym is too empty" />
+            <textarea autoFocus className="field min-h-[72px]" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Her face doesn't match her references in the last shot; the gym is too empty" />
           </label>
         )}
         <div className="mt-auto flex flex-wrap gap-2 pt-1">

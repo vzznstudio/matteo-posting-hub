@@ -83,7 +83,7 @@ export async function jobContext(jobId: string) {
   const group = job.groupId
     ? await db.group.findUnique({ where: { id: job.groupId }, include: { accounts: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
     : null;
-  // Character sheets, only while the group has them turned on: every generation uses them.
+  // Character references, only while the group has them turned on: every generation uses them.
   const sheets = group?.sheetOn && group.sheets.length ? await db.media.findMany({ where: { id: { in: group.sheets }, trashedAt: null } }) : [];
   const sheetUrls = (group?.sheets ?? []).map((id) => sheets.find((m) => m.id === id)).filter((m) => m != null).map((m) => publicMediaUrl(m.id, m.fileName));
   const clip = job.reference?.clipMediaId ? await db.media.findUnique({ where: { id: job.reference.clipMediaId } }) : null;
