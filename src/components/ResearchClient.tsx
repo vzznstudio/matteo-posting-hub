@@ -118,6 +118,7 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   const [reels, setReels] = useState(10);
   const [busy, setBusy] = useState(false);
   const [showFinds, setShowFinds] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const open = runs.find((r) => ["queued", "running", "deferred"].includes(r.status));
   const last = runs.find((r) => r.status === "done" || r.status === "failed");
   const byViews = rg.rankBy === "views";
@@ -149,11 +150,16 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   }
 
   return (
-    <section className="space-y-5" aria-labelledby={`rg-${rg.id}`}>
-      <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+    // One box per reference group: its research on top, its reels (to review, later, this week) inside it.
+    <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-labelledby={`rg-${rg.id}`}>
+      <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
           <div className="min-w-0 flex-1 space-y-1.5">
-            <h2 id={`rg-${rg.id}`} className="text-[20px] font-semibold capitalize">{rg.name}</h2>
+            <button onClick={() => setCollapsed((v) => !v)} aria-expanded={!collapsed} className="flex items-center gap-2 text-left">
+              <ChevronDown className={`size-5 text-muted transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+              <h2 id={`rg-${rg.id}`} className="text-[20px] font-semibold capitalize">{rg.name}</h2>
+              {toReview.length > 0 && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[12.5px] font-medium text-accent tabular">{toReview.length} to review</span>}
+            </button>
             <p className="text-[13.5px] text-muted">
               {rg.handles.length} account{rg.handles.length === 1 ? "" : "s"} watched
               {" → "}{groups.length ? groups.map((g) => g.name).join(", ") : <span className="text-warn">no posting group yet</span>}
@@ -207,15 +213,21 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
         </dl>
         {!canRun && (
           <p className="mt-3 text-[13.5px] text-warn">
-            {rg.handles.length ? "Tick the posting groups that remake these reels" : "Add the accounts to watch"} in <Link href="/research?tab=references" className="underline">Reference groups</Link> first.
+            {rg.handles.length
+              ? <>Give some characters a share of {rg.name} on the <Link href="/research?tab=mix" className="underline">Mix</Link> tab first.</>
+              : <>Add the accounts to watch in <Link href="/research?tab=references" className="underline">Reference groups</Link> first.</>}
           </p>
         )}
         {showFinds && last?.finds && <FindsTable finds={last.finds} />}
       </div>
 
-      <Pile title="To review" hint="New from research. Pick each one: this week, later, or discard." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
-      {later.length > 0 && <Pile title="Saved for later" hint="Shown again with every research until you pick them." refs={later} groups={groups} />}
-      {week.length > 0 && <Pile title="This week" hint="Picked for this week's videos. They are spread across the posting groups when generation starts." refs={week} groups={groups} compactRows />}
+      {!collapsed && (canRun || toReview.length || later.length || week.length) ? (
+        <div className="space-y-6 border-t border-line bg-bg/40 p-4 sm:p-5">
+          <Pile title="To review" hint="New from research. Pick each one: this week, later, or discard." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
+          {later.length > 0 && <Pile title="Saved for later" hint="Shown again with every research until you pick them." refs={later} groups={groups} />}
+          {week.length > 0 && <Pile title="This week" hint="Picked for this week. The Plan tab spreads them over the characters of this group." refs={week} groups={groups} compactRows />}
+        </div>
+      ) : null}
     </section>
   );
 }
