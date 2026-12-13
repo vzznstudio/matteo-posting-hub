@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
-import { Check, ChevronDown, ExternalLink, Link2, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, ChevronDown, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import type { GroupDTO } from "@/lib/types";
 import type { FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
-import { api, Button, formatWhen, PageHeader, useToast } from "./ui";
+import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
 
 type Tab = "review" | "pipeline" | "references" | "characters";
 type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[] };
@@ -79,11 +79,11 @@ function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props,
           <Chip on={niche === null} onClick={() => setNiche(null)}>All</Chip>
           {niches.map((n) => <Chip key={n} on={niche === n} onClick={() => setNiche(n)}>{n}</Chip>)}
           <Button size="sm" className="ml-auto" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-            {adding ? <X className="size-4" /> : <Link2 className="size-4" />} {adding ? "Close" : "Add reel by link"}
+            {adding ? <X className="size-4" /> : <Link2 className="size-4" />} {adding ? "Close" : "Check or add a reel"}
           </Button>
         </div>
         {adding && (
-          <AddReel referenceGroups={referenceGroups} groups={groups} initial={niche ?? niches[0]} onDone={() => { setAdding(false); router.refresh(); }} />
+          <CheckReel referenceGroups={referenceGroups} initial={niche ?? niches[0]} onDone={() => router.refresh()} />
         )}
       </div>
 
@@ -280,60 +280,98 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-/** A reel Matteo already wants: Claude watches it and writes the brief; picked characters get it without a second review. */
-function AddReel({ referenceGroups, groups, initial, onDone }: { referenceGroups: ReferenceGroupDTO[]; groups: GroupDTO[]; initial: string; onDone: () => void }) {
+type Lookup = {
+  shortcode: string;
+  reference: { id: string; niche: string; status: string; source: string; views: number | null; handle: string | null; createdAt: string; decidedAt: string | null; hidden: boolean; videos: number; made: number } | null;
+  seen: { group: string | null; at: string; handle: string | null; views: number | null } | null;
+};
+const WHERE: Record<string, string> = {
+  pending: "waiting in To review", new: "waiting in To review", selected: "picked for This week", later: "Saved for later",
+  approved: "approved and being made", rejected: "discarded", cancelled: "cancelled",
+};
+
+/**
+ * One box for manual work: paste a reel link, see whether the hub already has it (and where), or whether
+ * research read it without picking it; add it only when it's new. So nothing gets done twice.
+ */
+function CheckReel({ referenceGroups, initial, onDone }: { referenceGroups: ReferenceGroupDTO[]; initial: string; onDone: () => void }) {
   const toast = useToast();
   const [url, setUrl] = useState("");
+  const [res, setRes] = useState<Lookup | null>(null);
   const [niche, setNiche] = useState(initial);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const members = groups.filter((g) => g.niche === niche);
-  useEffect(() => setPicked(new Set()), [niche]);
-  async function add() {
-    setBusy(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  async function check() {
+    setBusy("check");
+    setRes(null);
     try {
-      await api("/api/references", { method: "POST", json: { url, niche, groupIds: [...picked] } });
-      toast(picked.size
-        ? `Added. Claude watches it within a few minutes, then makes it for ${picked.size} character${picked.size > 1 ? "s" : ""}.`
-        : "Added. Claude watches it within a few minutes; it then waits here for your approval.");
+      setRes(await api<Lookup>(`/api/references/lookup?url=${encodeURIComponent(url.trim())}`));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function add(place: "review" | "week" | "later") {
+    setBusy(place);
+    try {
+      await api("/api/references", { method: "POST", json: { url: url.trim(), niche, place } });
+      toast(place === "week" ? "Added to This week" : place === "later" ? "Saved for later" : "Added to To review");
+      setUrl("");
+      setRes(null);
       onDone();
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+  const r = res?.reference;
   return (
     <div className="space-y-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="block min-w-[240px] flex-1">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (url.trim()) check(); }}>
+        <label className="block min-w-[260px] flex-1">
           <span className="mb-2 block text-[13px] text-muted">Reel link</span>
-          <input className="field w-full" placeholder="https://www.instagram.com/reel/…" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus />
+          <input className="field w-full" placeholder="https://www.instagram.com/reel/…" value={url} onChange={(e) => { setUrl(e.target.value); setRes(null); }} autoFocus />
         </label>
-        <label className="block">
-          <span className="mb-2 block text-[13px] text-muted">Reference group</span>
-          <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)}>
-            {referenceGroups.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-          </select>
-        </label>
-      </div>
-      <div>
-        <div className="mb-2 text-[13px] text-muted">Make it straight away for <span className="text-faint">(optional: none = review it first)</span></div>
-        {members.length ? (
-          <div className="flex flex-wrap gap-2">
-            {members.map((g) => (
-              <Chip key={g.id} on={picked.has(g.id)} onClick={() => setPicked((s) => { const n = new Set(s); if (!n.delete(g.id)) n.add(g.id); return n; })}>
-                <span className="normal-case">{g.name}</span>{g.persona ? <span className="ml-1 text-faint">· {g.persona}</span> : null}
-              </Chip>
-            ))}
+        <Button type="submit" variant="primary" loading={busy === "check"} disabled={!url.trim()}>Check</Button>
+      </form>
+
+      {res && r && (
+        <div className="rounded-xl border border-line bg-elev p-4 text-[14px]" suppressHydrationWarning>
+          <div className="flex items-center gap-2 font-semibold"><Check className="size-4 text-ok" /> Already in the hub. Nothing to add.</div>
+          <p className="mt-1.5 text-muted">
+            <span className="capitalize text-ink">{r.niche}</span> · {WHERE[r.status] ?? r.status}
+            {r.status === "approved" && r.videos ? ` (${r.made} of ${r.videos} videos made)` : ""}
+            {" · "}{r.source === "scout" ? "found by research" : "added by hand"} {ago(r.createdAt)}
+            {r.decidedAt && r.status !== "pending" ? `, decided ${ago(r.decidedAt)}` : ""}
+            {r.views ? ` · ${compact(r.views)} views` : ""}
+            {r.hidden ? " · cleared from the page" : ""}
+          </p>
+        </div>
+      )}
+
+      {res && !r && (
+        <div className="space-y-3 rounded-xl border border-line bg-elev p-4 text-[14px]" suppressHydrationWarning>
+          <p className="font-semibold">{res.seen ? "Research read this reel but didn't pick it." : "Not in the hub yet."}</p>
+          {res.seen && (
+            <p className="text-muted">
+              Seen in <span className="capitalize text-ink">{res.seen.group ?? "a research run"}</span> {ago(res.seen.at)}
+              {res.seen.handle ? ` from @${res.seen.handle}` : ""}{res.seen.views ? ` with ${compact(res.seen.views)} views` : ""}.
+            </p>
+          )}
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="mb-1.5 block text-[12.5px] text-muted">Reference group</span>
+              <select className="field h-9 py-0 capitalize" value={niche} onChange={(e) => setNiche(e.target.value)}>
+                {referenceGroups.map((g) => <option key={g.id} value={g.name}>{g.name}</option>)}
+              </select>
+            </label>
+            <Button size="sm" variant="primary" loading={busy === "week"} disabled={!!busy} onClick={() => add("week")}><Check className="size-4" /> Add to This week</Button>
+            <Button size="sm" loading={busy === "later"} disabled={!!busy} onClick={() => add("later")}>Save for later</Button>
+            <Button size="sm" variant="ghost" loading={busy === "review"} disabled={!!busy} onClick={() => add("review")}>Add to To review</Button>
           </div>
-        ) : (
-          <p className="text-[13.5px] text-faint">No posting group is in this reference group yet.</p>
-        )}
-      </div>
-      <Button variant="primary" loading={busy} disabled={!url.trim()} onClick={add}>
-        <Plus className="size-4" /> {picked.size ? `Add and make for ${picked.size}` : "Add for review"}
-      </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -343,6 +381,8 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
   const toast = useToast();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const [watching, setWatching] = useState(false);
+  const code = r.url.match(/\/(?:reel|reels|p)\/([\w-]+)/)?.[1];
   const personas = [...new Set(groups.map((g) => g.persona).filter((p): p is string => !!p))].sort();
   const all = groups.map((g) => g.id);
   const isAll = all.length > 0 && all.every((id) => picked.has(id));
@@ -371,9 +411,10 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
         {r.clipUrl ? (
           <video src={r.clipUrl} poster={r.thumbUrl ?? undefined} controls playsInline preload="metadata" className="aspect-[9/16] w-full bg-black object-contain" />
         ) : (
-          <div className="flex aspect-[9/16] w-full items-center justify-center p-3 text-center text-[12.5px] text-faint">
-            {r.status === "new" ? "Claude is watching it…" : "No clip saved"}
-          </div>
+          <button onClick={() => setWatching(true)} className="group/w flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 text-[13px] text-muted transition-colors hover:bg-elev2 hover:text-ink" aria-label="Watch this reel">
+            <span className="flex size-12 items-center justify-center rounded-full bg-elev2 transition-colors group-hover/w:bg-accent group-hover/w:text-white"><Play className="ml-0.5 size-5" /></span>
+            Watch
+          </button>
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-2.5">
@@ -434,6 +475,15 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
           </div>
         )}
       </div>
+      <AnimatePresence>
+        {watching && code && (
+          <Modal title={r.handle ? `@${r.handle} · ${compact(r.views)} views` : "Reel"} onClose={() => setWatching(false)}
+            footer={<a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-accent">Open on Instagram <ExternalLink className="size-3.5" /></a>}>
+            {/* Instagram's own player: nothing is downloaded or stored. */}
+            <iframe src={`https://www.instagram.com/reel/${code}/embed/`} title="Instagram reel" className="mx-auto block h-[min(70vh,640px)] w-full max-w-[400px] rounded-lg bg-white" allow="autoplay; encrypted-media; picture-in-picture" />
+          </Modal>
+        )}
+      </AnimatePresence>
     </article>
   );
 }
@@ -501,7 +551,7 @@ function History({ decided, jobs, groups }: { decided: ReferenceDTO[]; jobs: Job
   return (
     <section className="rounded-2xl border border-line bg-surface" aria-labelledby="history">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-        <h2 id="history" className="mr-1 text-[15px] font-semibold">Last two weeks</h2>
+        <h2 id="history" className="mr-1 text-[15px] font-semibold">Approval history <span className="font-normal text-faint">· last two weeks</span></h2>
         <div role="tablist" aria-label="Decided reels" className="flex rounded-full bg-elev p-[3px]">
           {BUCKETS.map((b) => (
             <button key={b.id} role="tab" aria-selected={tab === b.id} onClick={() => setTab(b.id)}

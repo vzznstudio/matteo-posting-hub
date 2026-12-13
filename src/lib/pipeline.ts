@@ -104,3 +104,8 @@ export function pickHandles(handles: string[], researchedAt: Record<string, stri
     .slice(0, Math.max(0, n))
     .map((x) => x.h);
 }
+
+/** The shortcode of an Instagram reel or post link, or null. */
+export function shortcodeOf(url: string) {
+  return String(url ?? "").match(/instagram\.com\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/([\w-]+)/i)?.[1] ?? null;
+}

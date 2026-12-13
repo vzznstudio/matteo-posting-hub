@@ -70,3 +70,11 @@ test("research rotation: never-researched accounts first, then the oldest", asyn
   assert.deepEqual(pickHandles(["a", "b", "c", "d"], at, 3), ["c", "d", "b"]);
   assert.deepEqual(pickHandles(["a", "b"], {}, 5), ["a", "b"]);
 });
+
+test("shortcode from any reel link", async () => {
+  const { shortcodeOf } = await import("./pipeline.ts");
+  assert.equal(shortcodeOf("https://www.instagram.com/reel/DAbc123XyZ_/?igsh=xyz"), "DAbc123XyZ_");
+  assert.equal(shortcodeOf("https://instagram.com/some.user/reel/C9x-1/"), "C9x-1");
+  assert.equal(shortcodeOf("https://www.instagram.com/p/Bq2/"), "Bq2");
+  assert.equal(shortcodeOf("https://www.instagram.com/some.user/"), null);
+});

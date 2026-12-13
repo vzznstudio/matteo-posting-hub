@@ -1,7 +1,7 @@
 # Job: research one reference group
 
 Find the reels worth remaking for one reference group and put them on the Research page for Matteo to pick from.
-This job does research only: never generate a video.
+This job does research only: never download, brief or generate a video.
 
 `context.json` -> `job.payload`:
 - `referenceGroup`: the group's name. Tag every reference with it as `niche`.
@@ -17,8 +17,7 @@ Steps, with a `note` after each:
 4. Rank:
    - `by` = `views`: `node scripts/score.mjs rank --by=views --handles=<same> --top=30 --per-account=3`
    - `by` = `outlier`: `node scripts/score.mjs rank` (then keep only these handles)
-5. Drop every reel the hub already has: `node <hub client> known`. Keep the best remaining reels: at least 12 (fewer only if research found fewer), at most 16. Prefer several accounts over one account's whole catalogue.
-6. For each kept reel (subagents, a few at a time, one reel each): watch it with the `watch` skill (`--out-dir watch-<shortcode>`; if Instagram needs a login, `node scripts/ig.mjs cookies` once, then `--cookies <viral-scout>/data/cookies.txt`), run `node scripts/cuts.mjs` on the video, and write a short brief from viral-scout's brief template: what happens beat by beat, the shot list on the cut times, the style. The remake keeps the same story; only the characters change. Upload the video: `node <hub client> upload <watch-<shortcode>/download/video.mp4> --reference`.
-7. Send each one: a JSON file with `{ "url", "niche": <referenceGroup>, "handle", "views", "likes", "medianViews", "multiple", "postedAt", "caption", "summary", "brief", "clipMediaId", "source": "scout", "status": "pending" }`, then `node <hub client> reference <file>`. `summary` is two plain lines on what happens in the reel.
-8. Add every reel you watched to viral-scout's `data/briefed.json`.
-9. `done` with: accounts read, reels read, references sent, and the 5 accounts viral-scout's `data/candidates.json` reached by the most paths (new accounts Matteo could add).
+5. Drop every reel the hub already has: `node <hub client> known`. Keep the best remaining reels: at least 12 (fewer only if research found fewer), at most 20. Prefer several accounts over one account's whole catalogue.
+6. Do not download, watch or brief anything: Matteo watches the reels in the panel and picks. For each kept reel, write a JSON file with `{ "url", "niche": <referenceGroup>, "handle", "views", "likes", "medianViews", "multiple", "postedAt", "caption", "source": "scout", "status": "pending" }` (numbers and caption straight from `data/shortlist.json` and `data/snapshots.jsonl`; leave out what isn't there, never guess) and send it with `node <hub client> reference <file>`.
+7. Add every reel you sent to viral-scout's `data/briefed.json`.
+8. `done` with: accounts read, reels read, references sent, and the 5 accounts viral-scout's `data/candidates.json` reached by the most paths (new accounts Matteo could add).
