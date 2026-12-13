@@ -2,7 +2,7 @@
 
 `reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.sheets` (character sheet image URLs; set only while the group has its sheets turned on in the hub), `group.character` (who appears: Soul ID, element or a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
-Our video comes out clean: no text in the picture except the subtitles we add at the end, no logos, no watermarks, no handles, nothing carried over from the source's screen.
+Our video comes out clean: the only text in the picture is what we add at the end (subtitles, and our rewrite of the source's on-screen text), no logos, no watermarks, no handles, nothing carried over from the source's screen.
 
 Look of our video: cartoon reference groups (`reference.niche` like `cartoons`) make animated videos. Every other group (drama, nutrition, workout, wellness...) makes photoreal live action, even when the source is animated. See "Animated source, real video" below.
 
@@ -14,7 +14,10 @@ What stays: the story, its beats, the order and length of the shots, the camera 
 2. Exact cuts: `node /root/.claude/skills/viral-scout/scripts/cuts.mjs src.mp4` -> `shots.json`. A shot that is clearly two shots: rerun with `--threshold=0.15`.
 3. Frames per shot: `node <skill_dir>/scripts/frames.mjs src.mp4 --shots shots.json --out frames --dense 4`. That gives each shot's first, middle and last frame, plus 4 frames a second inside each shot so movement and direction show. Read them shot by shot.
 4. Pacing sheet: `ffmpeg -i src.mp4 -vf "fps=4,scale=216:-1,drawtext=text='%{pts\:flt}':x=6:y=6:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.6,tile=10x5" -frames:v 1 pacing.jpg` (more tiles for longer reels). From it write `beats.md`: every beat with its start and end time, and every hold (a moment where nothing moves much, often 0.5-1.5 s: a hug, a look, a held reaction). Camera angle changes inside one cut count as beats too. Speech: only if the reel has spoken words, `/root/hub-runner/whisper/bin/python <skill_dir>/scripts/subs.py --transcribe src.mp4 > speech.json` (words with times); most cartoons have none.
-5. Not ours: while reading the frames, list in `beats.md` under "Not ours" every piece of on-screen text in the source: its subtitles or captions, watermarks, logos, @handles, app or platform marks, text stickers, end cards. None of it goes into a prompt, a reference image or our video. Describe the scene, never the text on it.
+5. On-screen text, two lists in `beats.md`:
+   - "Not ours": the source's subtitles of its speech, watermarks, logos, @handles, app or platform marks, stickers, end cards, "follow for more". None of it goes into a prompt, a reference image or our video.
+   - "On-screen text": text that is part of the content (a title like "How to do a lat pull-down", step labels, tips, sets and reps, a quote, a "3 days later" card). For each: what it says, when it appears and goes (from the 4 fps pacing sheet), where (top, center, lower), and whether it is a title or plain text. We put this text back ourselves at the end, in our own words with our fonts (step 5); the video model never draws it.
+   Either way, describe the scene to the model, never the text on it.
 
 ## Animated source, real video
 
@@ -50,13 +53,16 @@ Spoken words: when the source has speech, write our own lines for it (the same m
 
 ## 5. Text and file
 
-1. Subtitles: every video where someone speaks gets them; a video with no spoken words gets none (most cartoons, music-only workout clips). `/root/hub-runner/whisper/bin/python <skill_dir>/scripts/subs.py render.mp4 script.txt subbed.mp4 --lang <language>`. It times our `script.txt` to the render's audio and burns plain white subtitles in ZT Nature Medium (no outline, no shadow, no box; short lines of up to 5 words), a third up from the bottom (clear of the app buttons). Elegant or old-fashioned stories may use `--font "ZT Formom"` (serif) instead. Exit 3 = no speech in the render: no subtitles. `"text": "heard"` in its output means the render says other words than the script: the subtitles follow what is said; check they read well. Look at 2-3 frames of `subbed.mp4`: one short line, readable, not over a face.
-2. Final file: 9:16, H.264 + AAC (`ffmpeg -i subbed.mp4 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k final.mp4`; `render.mp4` when there are no subtitles).
+1. Text on the video, one pass for both:
+   - Subtitles: every video where someone speaks gets them; a video with no spoken words gets none (most cartoons, music-only workout clips): pass `-` instead of `script.txt`.
+   - On-screen text: when the source had content text ("On-screen text" in `beats.md`), write `overlays.json` with our version of each: same meaning and the same numbers (sets, reps, grams, seconds), our wording, the video's language, short; same times and position as the source, `kind` `title` for a heading. Example: `[{"text": "How to do a lat pull-down", "start": 0.3, "end": 3.0, "at": "top", "kind": "title"}, {"text": "Chest up, pull to your upper chest", "start": 3.2, "end": 6.0, "at": "lower"}]`. Titles come out in ZT Formom, other text in ZT Nature, plain white like the subtitles. Keep a `lower` text and a subtitle from showing at the same moment when you can.
+   - `/root/hub-runner/whisper/bin/python <skill_dir>/scripts/subs.py render.mp4 <script.txt|-> subbed.mp4 --lang <language> [--overlays overlays.json]`. It times our `script.txt` to the render's audio and burns plain white subtitles in ZT Nature Medium (no outline, no shadow, no box; short lines of up to 5 words), a third up from the bottom (clear of the app buttons). Elegant or old-fashioned stories may use `--font "ZT Formom"` (serif) instead. Exit 3 = nothing to burn (no speech and no overlays): use `render.mp4` as it is. `"text": "heard"` in its output means the render says other words than the script: the subtitles follow what is said; check they read well. Look at 2-3 frames of `subbed.mp4`: one short line, readable, not over a face.
+2. Final file: 9:16, H.264 + AAC (`ffmpeg -i subbed.mp4 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k final.mp4`; `render.mp4` when nothing was burned).
 3. Caption in `caption.txt` and a title, both written fresh with `references/captions.md` (never the source's caption).
 
 ## 6. Log, upload, schedule
 
-1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "sheetsUsed", "variants", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "script": "<script.txt>", "subtitles": true | false, "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
+1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "sheetsUsed", "variants", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "script": "<script.txt>", "subtitles": true | false, "overlays": <overlays.json or []>, "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
 2. `<hub> upload final.mp4` -> `{"id"}`.
 3. `<hub> post <jobId> <id> --caption-file caption.txt --title "<title>"`. That schedules it on every platform of the group at its slot and marks the job done.
 4. Higgsfield out of credits or down: `defer` 120. A character group with no `group.sheets` and nothing in `group.character`: `fail` and say "add a character sheet on the Character sheets page, or a description".

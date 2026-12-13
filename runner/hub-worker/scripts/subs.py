@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Burn clean, readable subtitles onto a finished render.
 
-  /root/hub-runner/whisper/bin/python subs.py <video> <script.txt> <out.mp4> [--lang en] [--model small] [--font "ZT Nature"]
+  /root/hub-runner/whisper/bin/python subs.py <video> <script.txt|-> <out.mp4> [--lang en] [--model small] [--font "ZT Nature"] [--overlays overlays.json]
   /root/hub-runner/whisper/bin/python subs.py --transcribe <video> [--lang en]   (what a reel says, with times)
   /root/hub-runner/whisper/bin/python subs.py --selftest
 
 script.txt holds only the words spoken, in order (Claude's script; no speaker names, no stage directions).
 Timing comes from faster-whisper on the render's own audio; the text comes from the script, so names and
 spelling are right. If the render says something else (match under 50%), the subtitles follow what is said.
-Exit 3: no speech in the render, post it without subtitles.
+Script "-": no subtitles (nobody speaks), only the overlays.
+overlays.json: our rewrite of the source's on-screen text, burned in plain white with the ZT fonts:
+  [{"text": "Pull to your upper chest", "start": 1.2, "end": 3.4, "at": "top"|"center"|"lower", "kind": "title"|"text"}]
+Exit 3: nothing to burn (no speech and no overlays): post the render as it is.
 """
 import difflib
 import json
@@ -70,7 +73,15 @@ def ts(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
-def ass(words, w, h, font=FONT):
+# Overlay positions as a share of the height: top clear of the app's top bar, lower above the subtitles.
+AT = {"top": ("8", 0.13), "center": ("5", 0.5), "lower": ("2", 0.62)}
+
+
+def esc(t):
+    return t.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", "\\N")
+
+
+def ass(words, w, h, font=FONT, overlays=()):
     size = round(h * 0.03)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
@@ -78,6 +89,9 @@ def ass(words, w, h, font=FONT):
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bottom centre, a third up from the bottom: clear of the Reels / Shorts / TikTok buttons and caption.
         f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
+        # On-screen text: titles in ZT Formom, other text in ZT Nature; plain white like the subtitles.
+        f"Style: Title,ZT Formom,{round(h * 0.046)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
+        f"Style: Text,ZT Nature,{round(h * 0.034)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     groups = chunks(words)
@@ -85,6 +99,10 @@ def ass(words, w, h, font=FONT):
         nxt_start = groups[gi + 1][0][1] if gi + 1 < len(groups) else g[-1][2] + 0.4
         end = min(g[-1][2] + 0.35, nxt_start)
         lines.append(f"Dialogue: 0,{ts(g[0][1])},{ts(end)},Sub,,0,0,0,,{{\\fad(80,80)}}" + " ".join(x[0] for x in g))
+    for o in overlays:
+        an, y = AT.get(o.get("at", "top"), AT["top"])
+        style = "Title" if o.get("kind") == "title" else "Text"
+        lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},{style},,0,0,0,,{{\\an{an}\\pos({w // 2},{round(h * y)})\\fad(150,150)}}{esc(str(o['text']))}")
     return "\n".join(lines) + "\n"
 
 
@@ -102,23 +120,27 @@ def hear(video, lang=None, model="small"):
     return heard, info.language
 
 
-def run(video, script_path, out, lang=None, model="small", font=FONT):
-    script_words = open(script_path, encoding="utf-8-sig").read().split()
+def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_path=None):
+    overlays = json.load(open(overlays_path, encoding="utf-8-sig")) if overlays_path else []
     probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", video]))
     w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
-    heard, language = hear(video, lang, model)
-    if not heard:
-        print(json.dumps({"subtitles": False, "reason": "no speech in the render"}))
+    words, ratio, source, heard, language = [], 0.0, "none", [], None
+    if script_path != "-":
+        script_words = open(script_path, encoding="utf-8-sig").read().split()
+        heard, language = hear(video, lang, model)
+        if heard:
+            words, ratio = align(script_words, heard) if script_words else (heard, 0.0)
+            source = "script"
+            if ratio < 0.5:  # the render says something else: subtitle what is said
+                words, source = heard, "heard"
+    if not words and not overlays:
+        print(json.dumps({"subtitles": False, "overlays": 0, "reason": "no speech in the render and no overlays"}))
         sys.exit(3)
-    words, ratio = align(script_words, heard) if script_words else (heard, 0.0)
-    source = "script"
-    if ratio < 0.5:  # the render says something else: subtitle what is said
-        words, source = heard, "heard"
     ass_path = os.path.splitext(out)[0] + ".ass"
-    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font))
+    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays))
     flt = "ass=" + ass_path.replace("\\", "/").replace(":", "\\:") + ":fontsdir=" + FONT_DIR
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", flt, "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out], check=True)
-    print(json.dumps({"subtitles": True, "out": out, "ass": ass_path, "language": language, "match": round(ratio, 2), "text": source, "heard": " ".join(x[0] for x in heard)}))
+    print(json.dumps({"subtitles": bool(words), "overlays": len(overlays), "out": out, "ass": ass_path, "language": language, "match": round(ratio, 2), "text": source, "heard": " ".join(x[0] for x in heard)}))
 
 
 def selftest():
@@ -133,6 +155,9 @@ def selftest():
     assert words[1][1] >= 0.2 and words[1][2] <= 0.6, words  # missed word kept, in order
     out = ass(words, 1080, 1920)
     assert "Style: Sub,ZT Nature,58," in out and out.count("Dialogue:") == 1 and "\\c&" not in out, out
+    out = ass([], 1080, 1920, overlays=[{"text": "Lat pull-down {form}", "start": 1, "end": 3, "at": "top", "kind": "title"}, {"text": "Chest up", "start": 2, "end": 4, "at": "lower"}])
+    assert "Title,,0,0,0,,{\\an8\\pos(540,250)\\fad(150,150)}Lat pull-down (form)" in out, out
+    assert "Text,,0,0,0,,{\\an2\\pos(540,1190)" in out and "Style: Title,ZT Formom,88," in out, out
     print("selftest ok")
 
 
@@ -146,7 +171,7 @@ if __name__ == "__main__":
         print(json.dumps({"language": language, "text": " ".join(x[0] for x in heard), "words": [[x[0], round(x[1], 2), round(x[2], 2)] for x in heard]}, ensure_ascii=False))
     elif len(a) >= 3:
         opt = dict(zip(a[3::2], a[4::2]))
-        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT))
+        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT), opt.get("--overlays"))
     else:
         print(__doc__)
         sys.exit(2)
