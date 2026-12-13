@@ -8,7 +8,8 @@ What stays: the story, its beats, the order and length of the shots, the camera 
 
 1. Download it for analysis only (never as generation input): `yt-dlp --cookies /root/.claude/skills/viral-scout/data/cookies.txt -o src.mp4 "<reference.url>"` (no cookies file: `node /root/.claude/skills/viral-scout/scripts/ig.mjs cookies` once).
 2. Exact cuts: `node /root/.claude/skills/viral-scout/scripts/cuts.mjs src.mp4` -> `shots.json`. A shot that is clearly two shots: rerun with `--threshold=0.15`.
-3. Frames per shot: `node <skill_dir>/scripts/frames.mjs src.mp4 --shots shots.json --out frames --dense 4`. That gives each shot's first, middle and last frame, plus 4 frames a second inside each shot so movement and direction show. Read them shot by shot. Speech: only if the reel has spoken words, transcribe with the `watch` skill's whisper (`--out-dir watch`); most cartoons have none.
+3. Frames per shot: `node <skill_dir>/scripts/frames.mjs src.mp4 --shots shots.json --out frames --dense 4`. That gives each shot's first, middle and last frame, plus 4 frames a second inside each shot so movement and direction show. Read them shot by shot.
+4. Pacing sheet: `ffmpeg -i src.mp4 -vf "fps=4,scale=216:-1,drawtext=text='%{pts\:flt}':x=6:y=6:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.6,tile=10x5" -frames:v 1 pacing.jpg` (more tiles for longer reels). From it write `beats.md`: every beat with its start and end time, and every hold (a moment where nothing moves much, often 0.5-1.5 s: a hug, a look, a held reaction). Camera angle changes inside one cut count as beats too. Speech: only if the reel has spoken words, transcribe with the `watch` skill's whisper (`--out-dir watch`); most cartoons have none.
 
 ## 2. Continuity sheet before any prompt
 
@@ -16,7 +17,7 @@ Fill `references/continuity.md` for every shot, in `continuity.md` in the workin
 
 ## 3. Prompt
 
-Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Length: a source under 60 s keeps its length rounded to the nearest 5 s (42 s -> 40 s, 47 s -> 45 s). A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
+Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Pacing is 1:1 with the source: every beat at the same time, every hold as long as in `beats.md`. Length = the source's, to the whole second (12.4 s -> 12 s); never shorten a short reel to a round number, that squeezes the holds. A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat, and holds stay at least 0.5 s. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
 
 ## 4. Render and review
 

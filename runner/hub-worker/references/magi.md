@@ -18,7 +18,7 @@ About 37.5 credits per 15 s. Always quote first.
 
 1. **Style:** the source's look in plain words (e.g. `Soft 3D animated short film, vertical 9:16, warm evening light, soft depth of field, expressive cartoon faces, no text on screen.`). Never name a studio's characters; "Pixar-style" only as a look label.
 2. **Cast:** one sentence per character in capitals: hair, outfit, build, one prop. Character groups: `Use the reference sheet exactly for face, proportions and outfit: image 1 is NAME.`
-3. **Shots:** `Shot 1 (0-2.1s): <framing>, <who is where>, <one action with its direction>.` One line per shot from `shots.json`, the same times. Direction words from the continuity sheet: "walks TOWARD the camera and the front door", "turns from facing the window to facing her".
+3. **Shots:** `Shot 1 (0-2.1s): <framing>, <who is where>, <one action with its direction>.` One line per shot from `beats.md`, the same times. Write every hold in capitals with its length (`they HOLD the hug still for 1.5 seconds`), and open the style line with the pace (`Slow, gentle, warm pacing: let every moment breathe`). Without that MAGI rushes through the actions. Direction words from the continuity sheet: "walks TOWARD the camera and the front door", "turns from facing the window to facing her".
 4. **Audio:** `Audio: <music mood like the source's>, <1-2 sound effects>, no spoken words.` (or the remake's spoken lines when the source has speech).
 
 ## What breaks renders
