@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Burn clean, readable subtitles onto a finished render.
 
-  /root/hub-runner/whisper/bin/python subs.py <video> <script.txt> <out.mp4> [--lang en] [--model small]
+  /root/hub-runner/whisper/bin/python subs.py <video> <script.txt> <out.mp4> [--lang en] [--model small] [--font "ZT Nature"]
   /root/hub-runner/whisper/bin/python subs.py --transcribe <video> [--lang en]   (what a reel says, with times)
   /root/hub-runner/whisper/bin/python subs.py --selftest
 
@@ -18,9 +18,9 @@ import subprocess
 import sys
 import tempfile
 
-FONT_DIR = "/usr/share/fonts/truetype/montserrat"
-ACTIVE = "&H003CD7FF&"  # warm yellow (ASS is BGR) on the word being spoken
-MAX_WORDS, MAX_CHARS, GAP = 4, 24, 0.6
+FONT_DIR = "/usr/share/fonts/truetype/zt"
+FONT = "ZT Nature"  # ZT Nature Medium; --font "ZT Formom" for the other one
+MAX_WORDS, MAX_CHARS, GAP = 5, 30, 0.6
 
 
 def norm(w):
@@ -52,7 +52,7 @@ def align(script_words, heard):
 
 
 def chunks(words):
-    """Group words into short lines: at most 4 words / 24 chars, break after punctuation or a pause."""
+    """Group words into short lines: at most 5 words / 30 chars, break after punctuation or a pause."""
     out, cur = [], []
     for i, w in enumerate(words):
         cur.append(w)
@@ -70,25 +70,21 @@ def ts(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
-def ass(words, w, h):
-    size, outline = round(h * 0.043), max(3, round(h * 0.0032))
+def ass(words, w, h, font=FONT):
+    size, outline = round(h * 0.03), max(2, round(h * 0.0018))
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bottom centre, a third up from the bottom: clear of the Reels / Shorts / TikTok buttons and caption.
-        f"Style: Sub,Montserrat ExtraBold,{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
+        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     groups = chunks(words)
     for gi, g in enumerate(groups):
         nxt_start = groups[gi + 1][0][1] if gi + 1 < len(groups) else g[-1][2] + 0.4
         end = min(g[-1][2] + 0.35, nxt_start)
-        for k, (word, start, _) in enumerate(g):
-            s = g[0][1] if k == 0 else start
-            e = g[k + 1][1] if k + 1 < len(g) else end
-            text = " ".join(("{\\c" + ACTIVE + "}" + x[0] + "{\\c&H00FFFFFF&}") if j == k else x[0] for j, x in enumerate(g))
-            lines.append(f"Dialogue: 0,{ts(s)},{ts(e)},Sub,,0,0,0,,{{\\fad(60,0)}}{text}" if k == 0 else f"Dialogue: 0,{ts(s)},{ts(e)},Sub,,0,0,0,,{text}")
+        lines.append(f"Dialogue: 0,{ts(g[0][1])},{ts(end)},Sub,,0,0,0,,{{\\fad(80,80)}}" + " ".join(x[0] for x in g))
     return "\n".join(lines) + "\n"
 
 
@@ -106,7 +102,7 @@ def hear(video, lang=None, model="small"):
     return heard, info.language
 
 
-def run(video, script_path, out, lang=None, model="small"):
+def run(video, script_path, out, lang=None, model="small", font=FONT):
     script_words = open(script_path, encoding="utf-8-sig").read().split()
     probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", video]))
     w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
@@ -119,7 +115,7 @@ def run(video, script_path, out, lang=None, model="small"):
     if ratio < 0.5:  # the render says something else: subtitle what is said
         words, source = heard, "heard"
     ass_path = os.path.splitext(out)[0] + ".ass"
-    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h))
+    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font))
     flt = "ass=" + ass_path.replace("\\", "/").replace(":", "\\:") + ":fontsdir=" + FONT_DIR
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", flt, "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out], check=True)
     print(json.dumps({"subtitles": True, "out": out, "ass": ass_path, "language": language, "match": round(ratio, 2), "text": source, "heard": " ".join(x[0] for x in heard)}))
@@ -135,7 +131,8 @@ def selftest():
     assert [len(x) for x in g] == [1, 1, 3], g  # breaks after "Hi," and "Nonna!"
     words, _ = align(["one", "two", "three"], [("one", 0, 0.2), ("three", 0.6, 0.8)])
     assert words[1][1] >= 0.2 and words[1][2] <= 0.6, words  # missed word kept, in order
-    assert "Montserrat ExtraBold" in ass(words, 1080, 1920)
+    out = ass(words, 1080, 1920)
+    assert "Style: Sub,ZT Nature,58," in out and out.count("Dialogue:") == 1 and "\\c&" not in out, out
     print("selftest ok")
 
 
@@ -149,7 +146,7 @@ if __name__ == "__main__":
         print(json.dumps({"language": language, "text": " ".join(x[0] for x in heard), "words": [[x[0], round(x[1], 2), round(x[2], 2)] for x in heard]}, ensure_ascii=False))
     elif len(a) >= 3:
         opt = dict(zip(a[3::2], a[4::2]))
-        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"))
+        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT))
     else:
         print(__doc__)
         sys.exit(2)
