@@ -96,17 +96,17 @@ function Review({ references, jobs, groups, referenceGroups }: Omit<Props, "tab"
         <Chip on={niche === null} onClick={() => setNiche(null)}>All</Chip>
         {niches.map((n) => <Chip key={n} on={niche === n} onClick={() => setNiche(n)}>{n}</Chip>)}
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => setAdding((v) => !v)}><Link2 className="size-4" /> Add reel by link</Button>
+          <Button size="sm" onClick={() => setAdding((v) => !v)}><Link2 className="size-4" /> Add accounts by link</Button>
           <Button size="sm" variant="primary" loading={busy} disabled={!!research} onClick={runResearch}>
             <Sparkles className="size-4" /> {research ? `Research ${research.status}` : "Run research now"}
           </Button>
         </div>
       </div>
-      {adding && <AddByLink niches={niches} onDone={() => { setAdding(false); router.refresh(); }} />}
+      {adding && <AddAccounts referenceGroups={referenceGroups} onDone={() => { setAdding(false); router.refresh(); }} />}
 
       {open.length === 0 && (
         <p className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">
-          Nothing to review. Research runs every Sunday at 00:30; you can also run it now or add a reel by link.
+          Nothing to review. Research runs every Sunday at 00:30 on the accounts of your reference groups; you can also run it now.
         </p>
       )}
       <div className="space-y-4">
@@ -133,16 +133,18 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function AddByLink({ niches, onDone }: { niches: string[]; onDone: () => void }) {
+function AddAccounts({ referenceGroups, onDone }: { referenceGroups: ReferenceGroupDTO[]; onDone: () => void }) {
   const toast = useToast();
-  const [url, setUrl] = useState("");
-  const [niche, setNiche] = useState(niches[0] ?? "");
+  const [links, setLinks] = useState("");
+  const [rg, setRg] = useState(referenceGroups[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   async function add() {
     setBusy(true);
     try {
-      await api("/api/references", { method: "POST", json: { url, niche } });
-      toast("Added. Claude watches it and writes the brief within a few minutes.");
+      const before = referenceGroups.find((r) => r.id === rg)?.handles.length ?? 0;
+      const res = await api<{ handles: string[] }>(`/api/reference-groups/${rg}`, { method: "PATCH", json: { addHandles: links } });
+      const added = res.handles.length - before;
+      toast(added ? `Added ${added} account${added > 1 ? "s" : ""}. Research watches them from the next run.` : "Those accounts were already in it");
       onDone();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -153,16 +155,16 @@ function AddByLink({ niches, onDone }: { niches: string[]; onDone: () => void })
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
       <label className="block min-w-[240px] flex-1">
-        <span className="mb-2 block text-[13px] text-muted">Reel link</span>
-        <input className="field w-full" placeholder="https://www.instagram.com/reel/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <span className="mb-2 block text-[13px] text-muted">Instagram account links (or @names), several at once is fine</span>
+        <textarea className="field min-h-[44px] w-full" rows={2} placeholder="https://www.instagram.com/account/" value={links} onChange={(e) => setLinks(e.target.value)} />
       </label>
       <label className="block">
         <span className="mb-2 block text-[13px] text-muted">Reference group</span>
-        <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)}>
-          {niches.map((n) => <option key={n} value={n}>{n}</option>)}
+        <select className="field capitalize" value={rg} onChange={(e) => setRg(e.target.value)}>
+          {referenceGroups.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
       </label>
-      <Button variant="primary" loading={busy} disabled={!url.trim()} onClick={add}>Add</Button>
+      <Button variant="primary" loading={busy} disabled={!links.trim() || !rg} onClick={add}>Add</Button>
     </div>
   );
 }

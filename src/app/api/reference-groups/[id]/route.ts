@@ -4,7 +4,7 @@ import { parseHandles } from "@/lib/pipeline";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// Body: { name?, handles?: string (free text) | string[], groupIds?: string[] (the posting groups that remake it) }
+// Body: { name?, handles?: string (free text) | string[] (replaces), addHandles?: string (free text, merged), groupIds?: string[] }
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
   const b = await req.json();
@@ -16,6 +16,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
   let handles = rg.handles;
   let bad: string[] = [];
   if (b.handles !== undefined) ({ handles, bad } = parseHandles(Array.isArray(b.handles) ? b.handles.join(" ") : String(b.handles)));
+  if (typeof b.addHandles === "string") {
+    const add = parseHandles(b.addHandles);
+    bad = add.bad;
+    handles = [...handles, ...add.handles.filter((h) => !handles.includes(h))];
+  }
   if (bad.length) return NextResponse.json({ error: `Not Instagram accounts: ${bad.slice(0, 5).join(", ")}` }, { status: 400 });
 
   await db.$transaction(async (tx) => {
