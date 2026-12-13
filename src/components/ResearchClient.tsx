@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, EyeOff, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import type { FolderDTO, GroupDTO } from "@/lib/types";
 import type { CharacterPlanDTO, FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
@@ -897,10 +897,21 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
  * groups it is in, plus "Add reference group". Shares add up to 100, or none at all (the group stays out).
  */
 function Mix({ groups, referenceGroups, folders }: { groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; folders: FolderDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
   const sections = [
-    ...folders.map((f) => ({ key: f.id, name: f.name, list: groups.filter((g) => g.folderId === f.id) })),
-    { key: "none", name: folders.length ? "Ungrouped" : "Groups", list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
+    ...folders.filter((f) => f.research !== false).map((f) => ({ key: f.id, folderId: f.id as string | null, name: f.name, list: groups.filter((g) => g.folderId === f.id) })),
+    { key: "none", folderId: null, name: folders.length ? "Ungrouped" : "Groups", list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
   ].filter((s) => s.list.length);
+  const hidden = folders.filter((f) => f.research === false);
+  async function show(id: string, research: boolean) {
+    try {
+      await api(`/api/folders/${id}`, { method: "PATCH", json: { research } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
   return (
     <div className="space-y-4">
       <p className="max-w-[75ch] text-[13.5px] text-muted">
@@ -913,12 +924,33 @@ function Mix({ groups, referenceGroups, folders }: { groups: GroupDTO[]; referen
             <ChevronDown className="size-4 text-muted transition-transform group-open/f:rotate-0 -rotate-90" />
             <span className="text-[15px] font-semibold">{s.name}</span>
             <span className="text-[13px] text-faint">{s.list.filter((g) => g.mix.length).length} of {s.list.length} with shares</span>
+            {s.folderId && (
+              <button
+                type="button"
+                onClick={(e) => { e.preventDefault(); show(s.folderId!, false); }}
+                className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-elev hover:text-ink"
+                aria-label={`Hide ${s.name} from Research`}
+              >
+                <EyeOff className="size-3.5" /> Hide
+              </button>
+            )}
           </summary>
           <ul className="divide-y divide-line border-t border-line">
             {s.list.map((g) => <MixGroup key={g.id} g={g} referenceGroups={referenceGroups} />)}
           </ul>
         </details>
       ))}
+      {hidden.length > 0 && (
+        <p className="text-[13px] text-faint">
+          Hidden from Research:{" "}
+          {hidden.map((f, i) => (
+            <span key={f.id}>
+              {i > 0 && ", "}
+              {f.name} <button type="button" onClick={() => show(f.id, true)} className="underline hover:text-ink">Show</button>
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

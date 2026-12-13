@@ -29,6 +29,7 @@ model Folder {
   id       String  @id @default(cuid())
   name     String
   position Int     @default(0)
+  research Boolean @default(true) // shown on Research > Mix; off for folders that never remake reels
   groups   Group[]
 }
 

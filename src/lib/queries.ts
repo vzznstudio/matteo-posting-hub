@@ -10,7 +10,7 @@ const toAccount = (a: AccountRow): AccountDTO => ({
   profileUrl: a.profileUrl,
 });
 
-export const getFolders = () => db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true } });
+export const getFolders = () => db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, research: true } });
 
 type MediaRow = {
   id: string; fileName: string; mime: string; originalName: string; size: bigint; width: number | null; height: number | null;

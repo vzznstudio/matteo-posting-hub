@@ -16,7 +16,7 @@ export type GroupDTO = {
   mix: { rg: string; weight: number }[]; // share of the group's posts from each reference group (viral pipeline)
   sheets: { id: string; url: string }[]; sheetOn: boolean; // character sheets every generation uses while on
 };
-export type FolderDTO = { id: string; name: string };
+export type FolderDTO = { id: string; name: string; research?: boolean };
 
 /** Where "open profile" goes. direct=false means it's a search, not the exact page. */
 export function profileLink(a: Pick<AccountDTO, "platform" | "handle" | "name" | "profileUrl">): { url: string; direct: boolean } {

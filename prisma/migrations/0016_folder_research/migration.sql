@@ -1,0 +1,1 @@
+ALTER TABLE "Folder" ADD COLUMN "research" BOOLEAN NOT NULL DEFAULT true;
