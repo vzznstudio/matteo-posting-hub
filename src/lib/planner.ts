@@ -75,7 +75,7 @@ export const FIRST_MIN = 13 * 60; // 13:00
 export const LAST_MIN = 23 * 60; // 23:00
 export const STEP_MIN = 30;
 const SLOTS = (LAST_MIN - FIRST_MIN) / STEP_MIN + 1; // 21 slots, 13:00..23:00
-const PRIME = (s: number) => { const m = FIRST_MIN + s * STEP_MIN; return m >= 18 * 60 && m <= 21 * 60 + 30; }; // 18:00-21:30 cost nothing extra
+const PRIME = (s: number) => { const m = FIRST_MIN + s * STEP_MIN; return m >= 16 * 60 && m <= 21 * 60 + 30; }; // 16:00-21:30 cost nothing extra
 const MAX_PER_DAY = 2;
 const MIN_APART = 6; // two posts on one day sit at least 3 h apart
 
