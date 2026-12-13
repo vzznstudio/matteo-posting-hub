@@ -5,19 +5,19 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
-import type { GroupDTO } from "@/lib/types";
+import type { FolderDTO, GroupDTO } from "@/lib/types";
 import type { CharacterPlanDTO, FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
 
 type Tab = "review" | "plan" | "pipeline" | "references" | "mix" | "characters";
 type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean };
-type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO };
+type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO; folders: FolderDTO[] };
 /** Is this posting group in that reference group (share above 0)? */
 const inRg = (g: GroupDTO, rg: string) => g.mix.some((m) => m.rg === rg);
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs, plan }: Props) {
+export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs, plan, folders }: Props) {
   const router = useRouter();
   // Running work changes on its own: refresh every 30 s while anything is open.
   const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
@@ -55,7 +55,7 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
       {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
       {tab === "characters" && <Characters groups={groups} referenceGroups={referenceGroups} />}
-      {tab === "mix" && <Mix groups={groups} referenceGroups={referenceGroups} />}
+      {tab === "mix" && <Mix groups={groups} referenceGroups={referenceGroups} folders={folders} />}
       {tab === "plan" && <Plan plan={plan} groups={groups} />}
     </div>
   );
@@ -63,7 +63,7 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan">) {
+function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan" | "folders">) {
   const router = useRouter();
   const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
@@ -868,52 +868,54 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
 
 /* ---------- mix ---------- */
 
-/** One row per character: what share of its posts comes from each reference group. */
-function Mix({ groups, referenceGroups }: { groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[] }) {
-  const [showAll, setShowAll] = useState(false);
-  const rows = showAll ? groups : groups.filter((g) => g.mix.length);
+/**
+ * Like the Setup page: folders, then their groups. Each group opens to its own shares: only the reference
+ * groups it is in, plus "Add reference group". Shares add up to 100, or none at all (the group stays out).
+ */
+function Mix({ groups, referenceGroups, folders }: { groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; folders: FolderDTO[] }) {
+  const sections = [
+    ...folders.map((f) => ({ key: f.id, name: f.name, list: groups.filter((g) => g.folderId === f.id) })),
+    { key: "none", name: folders.length ? "Ungrouped" : "Groups", list: groups.filter((g) => !g.folderId || !folders.some((f) => f.id === g.folderId)) },
+  ].filter((s) => s.list.length);
   return (
     <div className="space-y-4">
       <p className="max-w-[75ch] text-[13.5px] text-muted">
-        Each character (posting group) takes its weekly posts from the reference groups it is in, by these shares. The Planner decides how many it posts;
-        the shares decide from where. Shares add up to 100%, or leave a row empty to keep a character out. Stella at 40 / 50 / 10 posting 6 a week gets 2, 3 and 1.
+        Open a group to set where its posts come from. The Planner decides how many it posts; the shares decide from which reference groups.
+        Stella at 40% nutrition, 50% workout and 10% podcast, posting 6 a week, gets 2, 3 and 1. A group with no shares stays out of research and the plan.
       </p>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-        <table className="w-full min-w-[560px] text-left text-[14px]">
-          <thead className="text-[12.5px] text-muted">
-            <tr className="border-b border-line">
-              <th className="px-4 py-3 font-medium">Character</th>
-              {referenceGroups.map((r) => <th key={r.id} className="px-2 py-3 font-medium capitalize">{r.name}</th>)}
-              <th className="px-2 py-3 font-medium">Total</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((g) => <MixRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
-          </tbody>
-        </table>
-        {!rows.length && <p className="px-4 py-4 text-[14px] text-faint">No character has a mix yet. Show all groups to set one.</p>}
-      </div>
-      <Button size="sm" variant="ghost" onClick={() => setShowAll((v) => !v)}>{showAll ? "Only characters with a mix" : "Show all groups"}</Button>
+      {sections.map((s) => (
+        <details key={s.key} open className="group/f rounded-2xl border border-line bg-surface">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 sm:px-5">
+            <ChevronDown className="size-4 text-muted transition-transform group-open/f:rotate-0 -rotate-90" />
+            <span className="text-[15px] font-semibold">{s.name}</span>
+            <span className="text-[13px] text-faint">{s.list.filter((g) => g.mix.length).length} of {s.list.length} with shares</span>
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {s.list.map((g) => <MixGroup key={g.id} g={g} referenceGroups={referenceGroups} />)}
+          </ul>
+        </details>
+      ))}
     </div>
   );
 }
 
-function MixRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: ReferenceGroupDTO[] }) {
+function MixGroup({ g, referenceGroups }: { g: GroupDTO; referenceGroups: ReferenceGroupDTO[] }) {
   const router = useRouter();
   const toast = useToast();
-  const initial = () => Object.fromEntries(referenceGroups.map((r) => [r.name, String(g.mix.find((m) => m.rg === r.name)?.weight ?? "")]));
-  const [w, setW] = useState<Record<string, string>>(initial);
+  const initial = () => g.mix.map((m) => ({ rg: m.rg, weight: String(m.weight) }));
+  const [rows, setRows] = useState(initial);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setW(initial()), [g]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = Object.values(w).reduce((a, v) => a + (Number(v) || 0), 0);
-  const dirty = JSON.stringify(w) !== JSON.stringify(initial());
-  const valid = total === 100 || total === 0;
+  useEffect(() => setRows(initial()), [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = rows.reduce((a, r) => a + (Number(r.weight) || 0), 0);
+  const dirty = JSON.stringify(rows) !== JSON.stringify(initial());
+  const valid = rows.length === 0 || total === 100;
+  const free = referenceGroups.filter((r) => !rows.some((x) => x.rg === r.name));
   async function save() {
     setBusy(true);
     try {
-      await api("/api/mix", { method: "PATCH", json: { groupId: g.id, weights: Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Number(v) || 0])) } });
-      toast(`Saved ${g.name}'s mix`);
+      await api("/api/mix", { method: "PATCH", json: { groupId: g.id, weights: Object.fromEntries(rows.map((r) => [r.rg, Number(r.weight) || 0])) } });
+      toast(`Saved ${g.name}`);
       router.refresh();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -922,22 +924,38 @@ function MixRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: Referenc
     }
   }
   return (
-    <tr>
-      <td className="px-4 py-2.5 font-medium">{g.name}{g.persona ? <span className="ml-1.5 text-[12.5px] font-normal text-faint">{g.persona}</span> : null}</td>
-      {referenceGroups.map((r) => (
-        <td key={r.id} className="px-2 py-2.5">
-          <div className="flex items-center gap-1">
-            <input inputMode="numeric" className="field h-9 w-16 text-right tabular" placeholder="–" value={w[r.name] ?? ""}
-              onChange={(e) => setW((x) => ({ ...x, [r.name]: e.target.value.replace(/[^\d]/g, "").slice(0, 3) }))} aria-label={`${g.name}: share from ${r.name}`} />
-            <span className="text-faint">%</span>
+    <li>
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-elev sm:px-5">
+        <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${open ? "" : "-rotate-90"}`} />
+        <span className="font-medium">{g.name}</span>
+        {g.persona && <span className="text-[12.5px] text-faint">{g.persona}</span>}
+        <span className="ml-auto truncate text-[13px] text-muted">{g.mix.length ? g.mix.map((m) => `${m.weight}% ${m.rg}`).join(" · ") : <span className="text-faint">no shares</span>}</span>
+      </button>
+      {open && (
+        <div className="space-y-3 px-4 pb-4 pl-11 sm:px-5 sm:pl-12">
+          {rows.map((r, i) => (
+            <div key={r.rg} className="flex items-center gap-2">
+              <span className="w-44 truncate text-[14px] capitalize">{r.rg}</span>
+              <input inputMode="numeric" className="field h-9 w-20 text-right tabular" value={r.weight}
+                onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, weight: e.target.value.replace(/[^\d]/g, "").slice(0, 3) } : y)))}
+                aria-label={`${g.name}: share from ${r.rg}`} />
+              <span className="text-faint">%</span>
+              <button onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`Remove ${r.rg}`} className="flex size-9 items-center justify-center rounded-lg text-faint hover:bg-elev hover:text-ink"><X className="size-4" /></button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-3">
+            {free.length > 0 && (
+              <select className="field h-9 py-0 text-[13.5px] capitalize" value="" onChange={(e) => e.target.value && setRows((x) => [...x, { rg: e.target.value, weight: x.length ? "" : "100" }])} aria-label={`Add a reference group to ${g.name}`}>
+                <option value="">+ Add reference group</option>
+                {free.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+              </select>
+            )}
+            {rows.length > 0 && <span className={`text-[13px] tabular ${valid ? "text-muted" : "text-danger"}`}>Total {total}%{valid ? "" : ", make it 100%"}</span>}
+            <Button size="sm" variant="primary" className="ml-auto" loading={busy} disabled={!dirty || !valid} onClick={save}>Save</Button>
           </div>
-        </td>
-      ))}
-      <td className={`px-2 py-2.5 tabular ${valid ? "text-muted" : "text-danger"}`}>{total}%</td>
-      <td className="px-4 py-2.5 text-right">
-        <Button size="sm" variant="primary" loading={busy} disabled={!dirty || !valid} onClick={save}>Save</Button>
-      </td>
-    </tr>
+        </div>
+      )}
+    </li>
   );
 }
 
