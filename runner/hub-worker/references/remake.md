@@ -17,7 +17,7 @@ Fill `references/continuity.md` for every shot, in `continuity.md` in the workin
 
 ## 3. Prompt
 
-Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Pacing is 1:1 with the source: every beat at the same time, every hold as long as in `beats.md`. Length = the source's, to the whole second (12.4 s -> 12 s); never shorten a short reel to a round number, that squeezes the holds. A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat, and holds stay at least 0.5 s. Each shot line restates who is where and which way they move, in the continuity sheet's words. Who appears: `group.sheets` not empty -> every generation uses every sheet: import each URL into Higgsfield (`media_import_url`), pass them all as `image_references`, map each by name in the cast line. `group.sheets` empty -> no sheet, even if `group.character` links one (the sheets are turned off): use `group.character`'s Soul ID, element or description, or for cartoons a new cast.
+Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Pacing is 1:1 with the source: every beat at the same time, every hold as long as in `beats.md`. Length = the source's, to the whole second (12.4 s -> 12 s); never shorten a short reel to a round number, that squeezes the holds. A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat, and holds stay at least 0.5 s. Each shot line restates who is where and which way they move, in the continuity sheet's words. Who appears: `group.sheets` not empty -> follow `references/sheets.md`: pick the sheets that fit the shots, make any missing outfit or angle with Seedream 5.5, and pass the picked set as `image_references`, mapped by name in the cast line. `group.sheets` empty -> no sheet, even if `group.character` links one (the sheets are turned off): use `group.character`'s Soul ID, element or description, or for cartoons a new cast.
 
 ## 4. Render and review
 
@@ -37,7 +37,7 @@ Build it with `references/magi.md`. Total length = the source's (Magi renders 4-
 
 ## 6. Log, upload, schedule
 
-1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
+1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "sheetsUsed", "variants", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
 2. `<hub> upload final.mp4` -> `{"id"}`.
 3. `<hub> post <jobId> <id> --caption-file caption.txt --title "<title>"`. That schedules it on every platform of the group at its slot and marks the job done.
 4. Higgsfield out of credits or down: `defer` 120. A character group with no `group.sheets` and nothing in `group.character`: `fail` and say "add a character sheet on the Character sheets page, or a description".

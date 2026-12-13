@@ -10,7 +10,7 @@ From the cartoon-reel-engine skill's tested settings (Higgsfield connector).
 | `aspect_ratio` | `9:16` |
 | `generate_audio` | `true` (music and effects come with the video) |
 | `enhance_prompt` | `false` (the shot list is the control) |
-| `medias` | `group.sheets` not empty: `image_references` with every sheet, imported with `media_import_url`; a start image can't be combined with references |
+| `medias` | `group.sheets` not empty: `image_references` with the set picked in `references/sheets.md` (at most 10), imported with `media_import_url`; a start image can't be combined with references |
 
 About 37.5 credits per 15 s. Always quote first.
 

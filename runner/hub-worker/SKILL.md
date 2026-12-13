@@ -17,7 +17,7 @@ The hub (https://matteopostinghub.vzzn.studio) decides what is due; this skill d
 | Job kind | Playbook |
 |---|---|
 | `research` | `references/research.md` |
-| `generate` | `references/remake.md`, with `references/continuity.md`, `references/magi.md` and `references/captions.md` |
+| `generate` | `references/remake.md`, with `references/continuity.md`, `references/sheets.md` (when `group.sheets` is set), `references/magi.md` and `references/captions.md` |
 | `brief` (old jobs only) | `fail` it: "briefs are no longer made; the reel is watched in the panel" |
 
 3. Report with `<hub> note <jobId> "<one short line>"` after every real step (name reels by their number, e.g. `#12`), at least every 10 minutes (90 quiet minutes counts as a crash).

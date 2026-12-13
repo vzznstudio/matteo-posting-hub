@@ -13,7 +13,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   // Character sheets: the full ordered list of sheet images (uploaded with source "sheet").
   let sheetIds: string[] | undefined;
   if (Array.isArray(sheets)) {
-    sheetIds = [...new Set(sheets.filter((s): s is string => typeof s === "string"))].slice(0, 6);
+    sheetIds = [...new Set(sheets.filter((s): s is string => typeof s === "string"))].slice(0, 20);
     const found = await db.media.count({ where: { id: { in: sheetIds }, source: "sheet", trashedAt: null } });
     if (found !== sheetIds.length) return NextResponse.json({ error: "A character sheet is missing. Upload it again." }, { status: 400 });
   }

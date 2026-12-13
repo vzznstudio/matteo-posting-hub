@@ -7,7 +7,7 @@ import type { FolderDTO, GroupDTO } from "@/lib/types";
 import { api, Avatar, PageHeader, Toggle, useToast } from "./ui";
 import { uploadFile } from "./upload";
 
-const MAX_SHEETS = 6;
+const MAX_SHEETS = 20;
 
 /** Character sheets per posting group: while on, every video Claude makes for the group uses them. */
 export function CharactersClient({ groups, folders }: { groups: GroupDTO[]; folders: FolderDTO[] }) {
@@ -19,7 +19,7 @@ export function CharactersClient({ groups, folders }: { groups: GroupDTO[]; fold
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
         title="Character sheets"
-        sub="Add a character sheet to a group and turn it on: every video Research makes for that group's accounts then uses it for the face, build and outfit. Turn it off to make videos without it."
+        sub="Add up to 20 sheets per character (angles, outfits, expressions) and turn them on. For each video Claude picks the sheets that fit its shots, and makes a missing outfit or angle with Seedream 5.5. Turn it off to make videos without them."
       />
       {sections.map((s) => (
         <section key={s.key} className="mb-8">
