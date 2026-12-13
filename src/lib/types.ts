@@ -13,6 +13,7 @@ export type AccountDTO = {
 export type GroupDTO = {
   id: string; name: string; folderId: string | null; hidden: boolean; tiktokDraft: boolean; blendSound: boolean;
   niche: string | null; persona: string | null; character: string; accounts: AccountDTO[];
+  mix: { rg: string; weight: number }[]; // share of the group's posts from each reference group (viral pipeline)
 };
 export type FolderDTO = { id: string; name: string };
 

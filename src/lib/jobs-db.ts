@@ -37,7 +37,13 @@ export async function approveReference(referenceId: string, groupIds: string[]) 
     if (!planned.includes(groupId)) { await log("warn", "pipeline", `"${g.name}" is not in the Planner's posting plan (planned folder, not manual, posts a week above 0), so it has no slots`); continue; }
     const slotAt = groupSlots(groupId, planned, planner, s.timezone, now).find((t) => !taken.has(t.getTime()));
     if (!slotAt) { await log("warn", "pipeline", `No free slot in the next 3 weeks for "${g.name}"; raise its posts a week in the Planner`); continue; }
-    await db.job.create({ data: { kind: "generate", referenceId, groupId, slotAt, dueAt: generationDue(slotAt, s.timezone, now) } });
+    const job = await db.job.create({ data: { kind: "generate", referenceId, groupId, slotAt, dueAt: generationDue(slotAt, s.timezone, now) } });
+    // Logged in the character's queue too, so the weekly fill never gives it this reel again.
+    await db.assignment.upsert({
+      where: { groupId_referenceId: { groupId, referenceId } },
+      create: { groupId, referenceId, referenceGroup: ref.niche, status: "planned", slotAt, jobId: job.id },
+      update: { status: "planned", slotAt, jobId: job.id },
+    });
     made.push({ groupId, slotAt });
     await log("info", "pipeline", `Approved "${ref.summary.slice(0, 60) || ref.url}" for "${g.name}": posts ${slotAt.toISOString()}`);
   }
@@ -78,17 +84,19 @@ export async function jobContext(jobId: string) {
     ? await db.group.findUnique({ where: { id: job.groupId }, include: { accounts: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
     : null;
   const clip = job.reference?.clipMediaId ? await db.media.findUnique({ where: { id: job.reference.clipMediaId } }) : null;
-  const groups = await db.group.findMany({ where: { niche: { not: null } }, select: { id: true, name: true, niche: true, persona: true, character: true } });
+  const mixes = await db.groupMix.findMany({ where: { weight: { gt: 0 } } });
+  const groups = (await db.group.findMany({ where: { id: { in: [...new Set(mixes.map((m) => m.groupId))] } }, select: { id: true, name: true, persona: true, character: true } }))
+    .map((g) => ({ ...g, mix: mixes.filter((m) => m.groupId === g.id).map((m) => ({ referenceGroup: m.referenceGroup, weight: m.weight })) }));
   // The Planner's choice for this group: model and length.
   const planner = cleanPlanner((await getSettings()).planner);
   const allot = group ? planner.allot[group.id] ?? null : null; // keyed by group id
   return {
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
-    group: group && { id: group.id, name: group.name, niche: group.niche, persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
-    niches: [...new Set(groups.map((g) => g.niche!))],
+    group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
+    niches: [...new Set(mixes.map((m) => m.referenceGroup))],
     // The accounts research watches, per reference group (= niche).
-    referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, rankBy: r.rankBy, handles: r.handles, groups: groups.filter((g) => g.niche === r.name).map((g) => g.name) })),
+    referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, rankBy: r.rankBy, handles: r.handles, groups: groups.filter((g) => g.mix.some((m) => m.referenceGroup === r.name)).map((g) => g.name) })),
     groups,
   };
 }
@@ -107,6 +115,8 @@ export async function finishGenerate(jobId: string, b: { mediaId: string; captio
     });
     // A send that failed on a platform still leaves the post in the Queue, where it can be retried.
     const sent = post && post.status !== "failed" && post.status !== "partial";
+    // The character's log: this reel is made, with its post.
+    await db.assignment.updateMany({ where: { jobId }, data: { status: "made", postId: post?.id ?? null } });
     await db.job.update({ where: { id: jobId }, data: { status: "done", postId: post?.id, leaseUntil: null, note: sent ? `Scheduled for ${at.toLocaleString("en-GB", { timeZone: (await getSettings()).timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Made, but sending to a platform failed: retry it in the Queue" } });
     return post;
   } catch (e) {
@@ -164,8 +174,8 @@ export async function ensureWeeklyResearch() {
   if (due > new Date()) return;
   // Any research since Sunday 00:30 (weekly or by hand) counts as this week's.
   if (await db.job.findFirst({ where: { kind: "research", dueAt: { gte: due } } })) return;
-  const groups = await db.group.findMany({ where: { niche: { not: null } }, select: { niche: true } });
-  const rgs = (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).filter((r) => r.handles.length && groups.some((g) => g.niche === r.name));
+  const mixes = await db.groupMix.findMany({ where: { weight: { gt: 0 } }, select: { referenceGroup: true } });
+  const rgs = (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).filter((r) => r.handles.length && mixes.some((m) => m.referenceGroup === r.name));
   let i = 0;
   for (const rg of rgs) {
     const job = await queueResearch(rg.id, MAX_ACCOUNTS_PER_RUN, new Date(due.getTime() + i * 3 * 3600_000)).catch(() => null);

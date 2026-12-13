@@ -3,6 +3,7 @@
 import { runCleanup } from "./lib/cleanup";
 import { syncStatuses } from "./lib/publish";
 import { ensureWeeklyResearch } from "./lib/jobs-db";
+import { ensureWeeklyPlan, releaseJobs } from "./lib/plan";
 
 const safe = (fn: () => Promise<unknown>, label: string) => () =>
   fn().catch((e) => console.error(`[${label}]`, (e as Error).message));
@@ -13,4 +14,6 @@ if (process.env.DATABASE_URL) {
   setTimeout(safe(runCleanup, "cleanup"), 30_000);
   setInterval(safe(ensureWeeklyResearch, "research"), 10 * 60 * 1000); // queues Sunday's research run
   setTimeout(safe(ensureWeeklyResearch, "research"), 60_000);
+  setInterval(safe(ensureWeeklyPlan, "plan"), 60 * 60 * 1000); // Sunday evening: plan next week from the picks
+  setInterval(safe(releaseJobs, "release"), 10 * 60 * 1000); // with "Make videos" on: planned reels become video jobs
 }

@@ -30,6 +30,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
       // Groups and references are joined by name: carry the rename over.
       await tx.group.updateMany({ where: { niche: rg.name }, data: { niche: name } });
       await tx.reference.updateMany({ where: { niche: rg.name }, data: { niche: name } });
+      await tx.groupMix.updateMany({ where: { referenceGroup: rg.name }, data: { referenceGroup: name } });
+      await tx.assignment.updateMany({ where: { referenceGroup: rg.name }, data: { referenceGroup: name } });
     }
     if (Array.isArray(b.groupIds)) {
       const ids = b.groupIds.map(String);
@@ -47,6 +49,8 @@ export async function DELETE(_: Request, { params }: Ctx) {
   if (!rg) return NextResponse.json({ ok: true });
   await db.$transaction([
     db.group.updateMany({ where: { niche: rg.name }, data: { niche: null } }),
+    db.groupMix.deleteMany({ where: { referenceGroup: rg.name } }),
+    db.assignment.deleteMany({ where: { referenceGroup: rg.name, status: "queued" } }),
     db.referenceGroup.delete({ where: { id } }),
   ]);
   return NextResponse.json({ ok: true });

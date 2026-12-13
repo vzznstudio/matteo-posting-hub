@@ -6,15 +6,18 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import type { GroupDTO } from "@/lib/types";
-import type { FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
+import type { CharacterPlanDTO, FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
 
-type Tab = "review" | "pipeline" | "references" | "characters";
-type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[] };
+type Tab = "review" | "plan" | "pipeline" | "references" | "mix" | "characters";
+type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean };
+type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO };
+/** Is this posting group in that reference group (share above 0)? */
+const inRg = (g: GroupDTO, rg: string) => g.mix.some((m) => m.rg === rg);
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs }: Props) {
+export function ResearchClient({ tab, references, jobs, groups, referenceGroups, runs, plan }: Props) {
   const router = useRouter();
   // Running work changes on its own: refresh every 30 s while anything is open.
   const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
@@ -26,8 +29,10 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "review", label: `Review${references.filter((r) => r.status === "pending").length ? ` · ${references.filter((r) => r.status === "pending").length}` : ""}` },
+    { id: "plan", label: "Plan" },
     { id: "pipeline", label: "Pipeline" },
     { id: "references", label: "Reference groups" },
+    { id: "mix", label: "Mix" },
     { id: "characters", label: "Characters" },
   ];
   return (
@@ -50,13 +55,15 @@ export function ResearchClient({ tab, references, jobs, groups, referenceGroups,
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
       {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
       {tab === "characters" && <Characters groups={groups} referenceGroups={referenceGroups} />}
+      {tab === "mix" && <Mix groups={groups} referenceGroups={referenceGroups} />}
+      {tab === "plan" && <Plan plan={plan} groups={groups} />}
     </div>
   );
 }
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab">) {
+function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan">) {
   const router = useRouter();
   const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
@@ -88,7 +95,7 @@ function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props,
       </div>
 
       {referenceGroups.filter((rg) => !niche || rg.name === niche).map((rg) => (
-        <GroupResearch key={rg.id} rg={rg} groups={groups.filter((g) => g.niche === rg.name)}
+        <GroupResearch key={rg.id} rg={rg} groups={groups.filter((g) => inRg(g, rg.name))}
           references={references.filter((r) => r.niche === rg.name)} runs={runs.filter((r) => r.group === rg.name)} />
       ))}
 
@@ -702,7 +709,7 @@ function Characters({ groups, referenceGroups }: { groups: GroupDTO[]; reference
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] text-muted">
-        A posting group in a reference group remakes that group's reels. Persona lets you approve a reel only for some characters (for example young, old).
+        Which reference groups a character remakes, and how much of each, is set on the Mix tab. Persona lets you make a reel only for some characters (for example young, old).
         "Character" tells Claude who appears in this group's videos: the Higgsfield Soul ID or element name, and a short description.
       </p>
       {groups.map((g) => <CharacterRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
@@ -713,15 +720,14 @@ function Characters({ groups, referenceGroups }: { groups: GroupDTO[]; reference
 function CharacterRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: ReferenceGroupDTO[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [niche, setNiche] = useState(g.niche ?? "");
   const [persona, setPersona] = useState(g.persona ?? "");
   const [character, setCharacter] = useState(g.character);
   const [busy, setBusy] = useState(false);
-  const dirty = niche !== (g.niche ?? "") || persona !== (g.persona ?? "") || character !== g.character;
+  const dirty = persona !== (g.persona ?? "") || character !== g.character;
   async function save() {
     setBusy(true);
     try {
-      await api(`/api/groups/${g.id}`, { method: "PATCH", json: { niche, persona, character } });
+      await api(`/api/groups/${g.id}`, { method: "PATCH", json: { persona, character } });
       toast(`Saved ${g.name}`);
       router.refresh();
     } catch (e) {
@@ -733,10 +739,7 @@ function CharacterRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: Re
   return (
     <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-[170px_150px_120px_1fr_auto] lg:items-start">
       <div className="pt-2 text-[15px] font-semibold sm:col-span-2 lg:col-span-1">{g.name}</div>
-      <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)} aria-label={`Reference group of ${g.name}`}>
-        <option value="">No reference group</option>
-        {referenceGroups.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-      </select>
+      <span className="pt-2 text-[13px] text-muted">{g.mix.length ? g.mix.map((m) => `${m.weight}% ${m.rg}`).join(" · ") : "no mix"}</span>
       <input className="field" placeholder="Persona" value={persona} onChange={(e) => setPersona(e.target.value)} aria-label={`Persona of ${g.name}`} />
       <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: sheet image link, Soul ID or element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
       <Button variant="primary" loading={busy} disabled={!dirty} onClick={save}>Save</Button>
@@ -787,11 +790,10 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
   const [name, setName] = useState(r.name);
   const [handles, setHandles] = useState(r.handles);
   const [adding, setAdding] = useState("");
-  const [members, setMembers] = useState<Set<string>>(new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id)));
+  const members = groups.filter((g) => inRg(g, r.name));
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setName(r.name); setHandles(r.handles); setMembers(new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id))); }, [r, groups]);
-  const before = new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id));
-  const dirty = name !== r.name || handles.join() !== r.handles.join() || members.size !== before.size || [...members].some((id) => !before.has(id));
+  useEffect(() => { setName(r.name); setHandles(r.handles); }, [r]);
+  const dirty = name !== r.name || handles.join() !== r.handles.join();
 
   // Accepts @names, profile links, or several at once; the server checks them again.
   function add() {
@@ -804,7 +806,7 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
   async function save() {
     setBusy(true);
     try {
-      await api(`/api/reference-groups/${r.id}`, { method: "PATCH", json: { name, handles, groupIds: [...members] } });
+      await api(`/api/reference-groups/${r.id}`, { method: "PATCH", json: { name, handles } });
       toast(`Saved ${name}`);
       router.refresh();
     } catch (e) {
@@ -827,7 +829,7 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
       <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4">
         <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open/rg:rotate-180" />
         <span className="text-[16px] font-semibold capitalize">{r.name}</span>
-        <span className="text-[13px] text-muted">{r.handles.length} account{r.handles.length === 1 ? "" : "s"} · {before.size} posting group{before.size === 1 ? "" : "s"}</span>
+        <span className="text-[13px] text-muted">{r.handles.length} account{r.handles.length === 1 ? "" : "s"} · {members.length} character{members.length === 1 ? "" : "s"}</span>
       </summary>
       <div className="space-y-5 border-t border-line px-5 py-4">
         <label className="block max-w-[320px]">
@@ -851,18 +853,9 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
           </div>
         </div>
         <div>
-          <div className="mb-2 text-[13px] text-muted">Posting groups that remake these reels</div>
-          <div className="flex flex-wrap gap-2">
-            {groups.map((g) => {
-              const elsewhere = g.niche && g.niche !== r.name ? g.niche : null;
-              return (
-                <Chip key={g.id} on={members.has(g.id)} onClick={() => setMembers((m) => { const n = new Set(m); if (!n.delete(g.id)) n.add(g.id); return n; })}>
-                  <span className="normal-case">{g.name}</span>{elsewhere && !members.has(g.id) ? <span className="ml-1 text-faint normal-case">· in {elsewhere}</span> : null}
-                </Chip>
-              );
-            })}
-          </div>
-          <p className="mt-2 text-[12.5px] text-faint">A posting group belongs to one reference group: ticking it here moves it.</p>
+          <div className="mb-2 text-[13px] text-muted">Characters that remake these reels</div>
+          <p className="text-[14px]">{members.length ? members.map((g) => `${g.name} (${g.mix.find((m) => m.rg === r.name)?.weight}%)`).join(", ") : <span className="text-faint">none yet</span>}</p>
+          <p className="mt-1.5 text-[12.5px] text-faint">Set who is in it, and with what share, on the <Link href="/research?tab=mix" className="underline">Mix</Link> tab.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" loading={busy} disabled={!dirty || !name.trim()} onClick={save}>Save</Button>
@@ -870,5 +863,201 @@ function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: Group
         </div>
       </div>
     </details>
+  );
+}
+
+/* ---------- mix ---------- */
+
+/** One row per character: what share of its posts comes from each reference group. */
+function Mix({ groups, referenceGroups }: { groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const rows = showAll ? groups : groups.filter((g) => g.mix.length);
+  return (
+    <div className="space-y-4">
+      <p className="max-w-[75ch] text-[13.5px] text-muted">
+        Each character (posting group) takes its weekly posts from the reference groups it is in, by these shares. The Planner decides how many it posts;
+        the shares decide from where. Shares add up to 100%, or leave a row empty to keep a character out. Stella at 40 / 50 / 10 posting 6 a week gets 2, 3 and 1.
+      </p>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+        <table className="w-full min-w-[560px] text-left text-[14px]">
+          <thead className="text-[12.5px] text-muted">
+            <tr className="border-b border-line">
+              <th className="px-4 py-3 font-medium">Character</th>
+              {referenceGroups.map((r) => <th key={r.id} className="px-2 py-3 font-medium capitalize">{r.name}</th>)}
+              <th className="px-2 py-3 font-medium">Total</th>
+              <th className="px-4 py-3" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((g) => <MixRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
+          </tbody>
+        </table>
+        {!rows.length && <p className="px-4 py-4 text-[14px] text-faint">No character has a mix yet. Show all groups to set one.</p>}
+      </div>
+      <Button size="sm" variant="ghost" onClick={() => setShowAll((v) => !v)}>{showAll ? "Only characters with a mix" : "Show all groups"}</Button>
+    </div>
+  );
+}
+
+function MixRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: ReferenceGroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const initial = () => Object.fromEntries(referenceGroups.map((r) => [r.name, String(g.mix.find((m) => m.rg === r.name)?.weight ?? "")]));
+  const [w, setW] = useState<Record<string, string>>(initial);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setW(initial()), [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = Object.values(w).reduce((a, v) => a + (Number(v) || 0), 0);
+  const dirty = JSON.stringify(w) !== JSON.stringify(initial());
+  const valid = total === 100 || total === 0;
+  async function save() {
+    setBusy(true);
+    try {
+      await api("/api/mix", { method: "PATCH", json: { groupId: g.id, weights: Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Number(v) || 0])) } });
+      toast(`Saved ${g.name}'s mix`);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <tr>
+      <td className="px-4 py-2.5 font-medium">{g.name}{g.persona ? <span className="ml-1.5 text-[12.5px] font-normal text-faint">{g.persona}</span> : null}</td>
+      {referenceGroups.map((r) => (
+        <td key={r.id} className="px-2 py-2.5">
+          <div className="flex items-center gap-1">
+            <input inputMode="numeric" className="field h-9 w-16 text-right tabular" placeholder="–" value={w[r.name] ?? ""}
+              onChange={(e) => setW((x) => ({ ...x, [r.name]: e.target.value.replace(/[^\d]/g, "").slice(0, 3) }))} aria-label={`${g.name}: share from ${r.name}`} />
+            <span className="text-faint">%</span>
+          </div>
+        </td>
+      ))}
+      <td className={`px-2 py-2.5 tabular ${valid ? "text-muted" : "text-danger"}`}>{total}%</td>
+      <td className="px-4 py-2.5 text-right">
+        <Button size="sm" variant="primary" loading={busy} disabled={!dirty || !valid} onClick={save}>Save</Button>
+      </td>
+    </tr>
+  );
+}
+
+/* ---------- plan ---------- */
+
+const VIDEO_JOB: Record<string, string> = { queued: "to be made", deferred: "to be made", running: "making", done: "made", failed: "failed", cancelled: "planned" };
+const ITEM_STATE: Record<string, { label: string; cls: string }> = {
+  planned: { label: "planned", cls: "text-muted" },
+  made: { label: "made", cls: "text-ok" },
+};
+
+function Plan({ plan, groups }: { plan: PlanDTO; groups: GroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [result, setResult] = useState<{ groups: { groupId: string; name: string; note?: string; slots: number; planned: Record<string, number>; unfilled: number; short: Record<string, number> }[] } | null>(null);
+  async function run(week: 0 | 1) {
+    setBusy(`plan${week}`);
+    try {
+      setResult(await api("/api/plan", { method: "POST", json: { action: "plan", week } }));
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function videos(on: boolean) {
+    if (on && !window.confirm("Turn on making videos? Every planned reel then becomes a video job on its generation day, and spends Higgsfield credits.")) return;
+    setBusy("videos");
+    try {
+      const r = await api<{ jobs: number; stopped: number }>("/api/plan", { method: "POST", json: { action: "videos", on } });
+      toast(on ? `Making videos is on. ${r.jobs} video jobs queued.` : `Making videos is off. Plans stay${r.stopped ? `; ${r.stopped} jobs not started yet were cancelled` : ""}.`);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <div className="min-w-0 flex-1 space-y-1.5 text-[13.5px] text-muted">
+          <p className="max-w-[75ch]">
+            Reels picked for This week go into the queue of every character in their reference group. Each week every character&apos;s Planner slots are filled
+            from its queues by its mix, the most viewed first. A reel planned but not made goes back to the front of its queue the week after.
+            A character never gets the same reel twice. Next week is planned on its own every Sunday from 21:00.
+          </p>
+          <p>
+            Making videos: <span className={plan.makeVideos ? "font-medium text-ok" : "font-medium text-warn"}>{plan.makeVideos ? "on" : "off, nothing is made or spent"}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button loading={busy === "plan0"} disabled={!!busy} onClick={() => run(0)}>Fill the rest of this week</Button>
+          <Button variant="primary" loading={busy === "plan1"} disabled={!!busy} onClick={() => run(1)}>Plan next week</Button>
+          <Button variant={plan.makeVideos ? "danger" : "secondary"} loading={busy === "videos"} disabled={!!busy} onClick={() => videos(!plan.makeVideos)}>
+            {plan.makeVideos ? "Stop making videos" : "Start making videos"}
+          </Button>
+        </div>
+      </div>
+
+      {result && (
+        <div className="rounded-2xl border border-line bg-elev p-4 text-[13.5px]">
+          <div className="mb-2 font-semibold">Just planned</div>
+          <ul className="space-y-1">
+            {result.groups.map((g) => (
+              <li key={g.groupId}>
+                <span className="font-medium">{g.name}</span>{" "}
+                {g.note ? <span className="text-warn">{g.note}</span> : (
+                  <span className="text-muted">
+                    {Object.entries(g.planned).map(([rg, n]) => `${n} ${rg}`).join(", ") || "nothing new"}
+                    {g.unfilled ? <span className="text-warn"> · {g.unfilled} slot{g.unfilled > 1 ? "s" : ""} unfilled{Object.keys(g.short).length ? ` (not enough picks in ${Object.keys(g.short).join(", ")})` : ""}</span> : null}
+                  </span>
+                )}
+              </li>
+            ))}
+            {!result.groups.length && <li className="text-faint">No character has a mix yet.</li>}
+          </ul>
+        </div>
+      )}
+
+      {!plan.characters.length && (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-[14px] text-muted">
+          No character has a mix yet. Set them on the <Link href="/research?tab=mix" className="text-accent">Mix</Link> tab.
+        </p>
+      )}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {plan.characters.map((c) => (
+          <section key={c.groupId} className="rounded-2xl border border-line bg-surface">
+            <div className="border-b border-line px-4 py-3 sm:px-5">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <h2 className="text-[16px] font-semibold">{c.name}</h2>
+                <span className="text-[13px] text-muted">{c.mix.map((m) => `${m.weight}% ${m.rg}`).join(" · ")}</span>
+              </div>
+              <div className="mt-1 text-[13px] text-faint">
+                In queue: {Object.keys(c.queued).length ? Object.entries(c.queued).map(([rg, n]) => `${n} ${rg}`).join(", ") : "nothing"} · made so far: {c.made}
+              </div>
+            </div>
+            {c.items.length ? (
+              <ul className="divide-y divide-line">
+                {c.items.map((it) => (
+                  <li key={it.id} className="flex items-center gap-3 px-4 py-2.5 text-[13.5px] sm:px-5">
+                    <span className="w-28 shrink-0 tabular text-muted" suppressHydrationWarning>{it.slotAt ? formatWhen(it.slotAt) : "–"}</span>
+                    <span className="w-14 shrink-0 tabular font-medium">{compact(it.views)}</span>
+                    <a href={it.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:text-accent">{it.summary || (it.handle ? `@${it.handle}` : it.url)}</a>
+                    <span className="hidden shrink-0 text-[12.5px] capitalize text-faint sm:inline">{it.rg}</span>
+                    <span className={`shrink-0 text-[12.5px] ${(ITEM_STATE[it.status] ?? ITEM_STATE.planned).cls}`}>
+                      {it.status === "planned" && it.jobStatus ? (VIDEO_JOB[it.jobStatus] ?? it.jobStatus) : (ITEM_STATE[it.status]?.label ?? it.status)}
+                      {it.rolled ? ` · rolled ${it.rolled}×` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-4 text-[13.5px] text-faint sm:px-5">Nothing planned yet.</p>
+            )}
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }

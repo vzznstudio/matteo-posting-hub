@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { log } from "@/lib/log";
 import { shortcodeOf } from "@/lib/pipeline";
+import { syncQueues } from "@/lib/plan";
 
 const PLACES = { review: "pending", week: "selected", later: "later" } as const;
 const WHERE: Record<string, string> = { new: "to review", pending: "to review", selected: "this week", later: "saved for later", approved: "approved", rejected: "discarded", cancelled: "cancelled" };
@@ -23,5 +24,6 @@ export async function POST(req: Request) {
     data: { url: `https://www.instagram.com/reel/${shortcode}/`, shortcode, niche: n, handle, source: "link", status, decidedAt: status === "pending" ? null : new Date() },
   });
   await log("info", "pipeline", `Reel added by hand to ${n} (${place ?? "review"}): ${ref.url}`);
+  if (status === "selected") await syncQueues();
   return NextResponse.json(ref);
 }

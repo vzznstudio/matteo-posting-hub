@@ -78,3 +78,25 @@ test("shortcode from any reel link", async () => {
   assert.equal(shortcodeOf("https://www.instagram.com/p/Bq2/"), "Bq2");
   assert.equal(shortcodeOf("https://www.instagram.com/some.user/"), null);
 });
+
+test("quotas: Stella 40/50/10 over 6 slots is 2/3/1, and fairness carries over weeks", async () => {
+  const { quotas } = await import("./pipeline.ts");
+  const mix = [{ rg: "nutrition", weight: 40, got: 0 }, { rg: "workout", weight: 50, got: 0 }, { rg: "podcast", weight: 10, got: 0 }];
+  assert.deepEqual(quotas(6, mix, 0), { nutrition: 2, workout: 3, podcast: 1 });
+  // after a week where podcast got its 1 (more than its 0.6 share), next week leans the other way
+  const w2 = quotas(6, [{ rg: "nutrition", weight: 40, got: 2 }, { rg: "workout", weight: 50, got: 3 }, { rg: "podcast", weight: 10, got: 1 }], 6);
+  assert.equal(w2.nutrition + w2.workout + w2.podcast, 6);
+  assert.equal(w2.podcast, 0);
+  assert.equal(w2.nutrition, 3); // 40% of 12 = 4.8, had 2 -> owed the most
+  assert.deepEqual(quotas(5, [{ rg: "cartoons", weight: 100, got: 0 }], 0), { cartoons: 5 });
+  assert.deepEqual(quotas(0, mix, 0), { nutrition: 0, workout: 0, podcast: 0 });
+  assert.deepEqual(quotas(3, [{ rg: "a", weight: 0, got: 0 }], 0), { a: 0 });
+});
+
+test("interleave spreads groups through the week", async () => {
+  const { interleave } = await import("./pipeline.ts");
+  const out = interleave({ A: [1, 2, 3], B: [4, 5], C: [6] }).map((x) => x.group).join("");
+  assert.equal(out.length, 6);
+  assert.ok(!/AAA|BB/.test(out), out);
+  assert.equal(out.split("").filter((c) => c === "A").length, 3);
+});

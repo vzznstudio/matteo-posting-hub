@@ -109,3 +109,40 @@ export function pickHandles(handles: string[], researchedAt: Record<string, stri
 export function shortcodeOf(url: string) {
   return String(url ?? "").match(/instagram\.com\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/([\w-]+)/i)?.[1] ?? null;
 }
+
+/**
+ * How many of this week's `slots` each reference group gets, by weight, made fair over a window: each
+ * group is owed weight x (slots in the window) minus what it got in the window's earlier weeks, and this
+ * week's slots go to whoever is owed most (largest remainder). Stateless, so re-planning a week gives the
+ * same answer. `got` = reels it already had in the earlier weeks of the window; `prior` = their slots.
+ */
+export function quotas(slots: number, mix: { rg: string; weight: number; got: number }[], prior: number) {
+  const live = mix.filter((m) => m.weight > 0);
+  const W = live.reduce((a, m) => a + m.weight, 0);
+  const out: Record<string, number> = Object.fromEntries(mix.map((m) => [m.rg, 0]));
+  if (!W || slots <= 0) return out;
+  const total = prior + slots;
+  let owed = live.map((m) => ({ rg: m.rg, want: Math.max(0, (total * m.weight) / W - m.got) }));
+  const sum = owed.reduce((a, o) => a + o.want, 0);
+  owed = sum > 0 ? owed.map((o) => ({ ...o, want: (o.want * slots) / sum })) : live.map((m) => ({ rg: m.rg, want: (slots * m.weight) / W }));
+  for (const o of owed) out[o.rg] = Math.floor(o.want);
+  let left = slots - Object.values(out).reduce((a, b) => a + b, 0);
+  for (const o of [...owed].sort((a, b) => (b.want - Math.floor(b.want)) - (a.want - Math.floor(a.want)) || b.want - a.want)) {
+    if (left <= 0) break;
+    out[o.rg]++; left--;
+  }
+  return out;
+}
+
+/** Spread reference groups through a week: [A,A,A,B,B,C] -> A,B,A,C,A,B (the biggest share keeps its lead). */
+export function interleave<T>(byGroup: Record<string, T[]>) {
+  const left = Object.entries(byGroup).map(([k, v]) => ({ k, v: [...v], n: v.length }));
+  const out: { group: string; item: T }[] = [];
+  const total = left.reduce((a, x) => a + x.n, 0);
+  for (let i = 0; i < total; i++) {
+    // next: the group that has used the smallest part of its share so far (ties: the bigger share)
+    const next = left.filter((x) => x.v.length).sort((a, b) => (a.n - a.v.length) / a.n - (b.n - b.v.length) / b.n || b.n - a.n)[0];
+    out.push({ group: next.k, item: next.v.shift()! });
+  }
+  return out;
+}

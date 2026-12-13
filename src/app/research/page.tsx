@@ -1,16 +1,16 @@
 import { Shell } from "@/components/Shell";
 import { ResearchClient } from "@/components/ResearchClient";
-import { getResearchData } from "@/lib/queries";
+import { getPlanData, getResearchData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function ResearchPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
-  const data = await getResearchData();
-  const t = tab === "pipeline" || tab === "references" || tab === "characters" ? tab : "review";
+  const [data, plan] = await Promise.all([getResearchData(), getPlanData()]);
+  const t = (["pipeline", "references", "characters", "mix", "plan"] as const).find((x) => x === tab) ?? "review";
   return (
     <Shell>
-      <ResearchClient tab={t} {...data} />
+      <ResearchClient tab={t} {...data} plan={plan} />
     </Shell>
   );
 }

@@ -1,6 +1,6 @@
 # Remake an approved reel for one character
 
-`reference` is the viral reel. `group` is who it is for: `group.niche` (the reference group), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
+`reference` is the viral reel (its reference group is `reference.niche`). `group` is who it is for: `group.mix` (its reference groups and shares), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
 What stays: the story, its beats, the order and length of the shots, the camera framing, the pacing, the kind of ending. What changes: who is in it (this group's character, or for cartoons a new cast), and details that make it ours (setting variant, props, colours). Not a new idea: this reel already proved itself.
 

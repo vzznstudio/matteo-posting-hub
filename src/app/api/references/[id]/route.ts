@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { approveReference } from "@/lib/jobs-db";
+import { syncQueues } from "@/lib/plan";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,12 +21,14 @@ export async function POST(req: Request, { params }: Ctx) {
   }
   if (b.action === "week" || b.action === "later") {
     await db.reference.update({ where: { id }, data: { status: b.action === "week" ? "selected" : "later", decidedAt: new Date() } });
+    await syncQueues(); // picked: into every character's queue of its reference group; unpicked: out
     return NextResponse.json({ ok: true });
   }
   if (b.action === "reject" || b.action === "reopen") {
     // Rejecting a reel Claude hasn't watched yet also stops that work.
     if (b.action === "reject") await db.job.updateMany({ where: { referenceId: id, kind: "brief", status: { in: ["queued", "deferred"] } }, data: { status: "cancelled" } });
     await db.reference.update({ where: { id }, data: { status: b.action === "reject" ? "rejected" : "pending", decidedAt: b.action === "reject" ? new Date() : null } });
+    await syncQueues();
     return NextResponse.json({ ok: true });
   }
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

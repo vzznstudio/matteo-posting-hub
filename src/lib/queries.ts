@@ -31,11 +31,12 @@ export async function getAccounts() {
 export async function getGroups(): Promise<GroupDTO[]> {
   const groups = await db.group.findMany({
     orderBy: { position: "asc" },
-    include: { accounts: { include: { account: true }, orderBy: { position: "asc" } } },
+    include: { accounts: { include: { account: true }, orderBy: { position: "asc" } }, mix: true },
   });
   return groups.map((g) => ({
     id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, tiktokDraft: g.tiktokDraft, blendSound: g.blendSound,
     niche: g.niche, persona: g.persona, character: g.character, accounts: g.accounts.map((ga) => toAccount(ga.account)),
+    mix: g.mix.filter((m) => m.weight > 0).map((m) => ({ rg: m.referenceGroup, weight: m.weight })).sort((a, b) => b.weight - a.weight),
   }));
 }
 
@@ -146,4 +147,36 @@ export async function getResearchData() {
     return { id: j.id, group: p.referenceGroup ?? "", status: j.status, dueAt: j.dueAt.toISOString(), updatedAt: j.updatedAt.toISOString(), accounts: p.handles?.length ?? 0, pick: p.pick ?? null, finds: r?.finds ?? null, note: j.note, error: j.error };
   });
   return { references, jobs: jobRows, groups, referenceGroups, runs };
+}
+
+/* ---------- the weekly plan ---------- */
+
+export type PlanItemDTO = { id: string; status: string; slotAt: string | null; rg: string; rolled: number; jobStatus: string | null; url: string; handle: string | null; views: number | null; summary: string };
+export type CharacterPlanDTO = { groupId: string; name: string; mix: { rg: string; weight: number }[]; queued: Record<string, number>; made: number; items: PlanItemDTO[] };
+
+/** Every character with a mix: its queues, what is planned from last week to two weeks ahead, and how much it has made. */
+export async function getPlanData() {
+  const [groups, s] = await Promise.all([getGroups(), getSettings()]);
+  const withMix = groups.filter((g) => g.mix.length);
+  const ids = withMix.map((g) => g.id);
+  const since = new Date(Date.now() - 8 * 86400_000), until = new Date(Date.now() + 15 * 86400_000);
+  const rows = await db.assignment.findMany({ where: { groupId: { in: ids } }, orderBy: { slotAt: "asc" } });
+  const refs = new Map((await db.reference.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.referenceId))] } } })).map((r) => [r.id, r]));
+  const jobs = new Map((await db.job.findMany({ where: { id: { in: rows.map((r) => r.jobId).filter((x): x is string => !!x) } }, select: { id: true, status: true } })).map((j) => [j.id, j.status]));
+  const characters: CharacterPlanDTO[] = withMix.map((g) => {
+    const mine = rows.filter((r) => r.groupId === g.id);
+    const queued: Record<string, number> = {};
+    for (const r of mine.filter((r) => r.status === "queued")) queued[r.referenceGroup] = (queued[r.referenceGroup] ?? 0) + 1;
+    const items = mine
+      .filter((r) => r.slotAt && r.slotAt >= since && r.slotAt <= until && (r.status === "planned" || r.status === "made"))
+      .map((r) => {
+        const ref = refs.get(r.referenceId);
+        return {
+          id: r.id, status: r.status, slotAt: r.slotAt?.toISOString() ?? null, rg: r.referenceGroup, rolled: r.rolled, jobStatus: r.jobId ? jobs.get(r.jobId) ?? null : null,
+          url: ref?.url ?? "", handle: ref?.handle ?? null, views: ref?.views ?? null, summary: ref?.summary ?? "",
+        };
+      });
+    return { groupId: g.id, name: g.name, mix: g.mix, queued, made: mine.filter((r) => r.status === "made").length, items };
+  });
+  return { characters, makeVideos: s.makeVideos };
 }

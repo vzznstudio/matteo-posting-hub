@@ -47,6 +47,7 @@ model Group {
   createdAt   DateTime       @default(now())
   accounts    GroupAccount[]
   posts       Post[]
+  mix         GroupMix[]
 }
 
 model GroupAccount {
@@ -135,6 +136,7 @@ model Settings {
   timezone        String  @default("Europe/Rome")
   planner         Json? // credits + posting planner, see src/lib/planner.ts
   agentToken      String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
+  makeVideos      Boolean @default(false) // viral pipeline: planned remakes become video jobs only when on
 }
 
 /// What the hub did when publishing: sends per platform, conversions, bakes, retries, status changes. Kept 30 days.
@@ -212,4 +214,32 @@ model ReferenceGroup {
   researchedAt Json     @default("{}") // { handle: ISO time it was last researched }, so runs rotate through big lists
   position     Int      @default(0)
   createdAt    DateTime @default(now())
+}
+
+/// How much of a character's (posting group's) weekly posts come from each reference group. Weights in %.
+model GroupMix {
+  groupId        String
+  referenceGroup String // ReferenceGroup.name
+  weight         Int    @default(0)
+  group          Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, referenceGroup])
+}
+
+/// One reel in one character's queue. A character never gets the same reel twice.
+model Assignment {
+  id             String    @id @default(cuid())
+  groupId        String
+  referenceId    String
+  referenceGroup String
+  status         String    @default("queued") // queued | planned | made | skipped
+  slotAt         DateTime? // planned: when it posts
+  jobId          String?
+  postId         String?
+  rolled         Int       @default(0) // weeks it was planned but not made, and went back to the front of the queue
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([groupId, referenceId])
+  @@index([groupId, status])
 }
