@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     shortcode,
     reference: ref && {
-      id: ref.id, niche: ref.niche, status: ref.status, source: ref.source, views: ref.views, handle: ref.handle,
+      id: ref.id, num: ref.num, niche: ref.niche, status: ref.status, source: ref.source, views: ref.views, handle: ref.handle,
       createdAt: ref.createdAt, decidedAt: ref.decidedAt, hidden: !!ref.hiddenAt,
       videos: ref.jobs.length, made: ref.jobs.filter((j) => j.status === "done").length,
     },

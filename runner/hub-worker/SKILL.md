@@ -20,7 +20,7 @@ The hub (https://matteopostinghub.vzzn.studio) decides what is due; this skill d
 | `generate` | `references/remake.md`, with `references/continuity.md`, `references/magi.md` and `references/captions.md` |
 | `brief` (old jobs only) | `fail` it: "briefs are no longer made; the reel is watched in the panel" |
 
-3. Report with `<hub> note <jobId> "<one short line>"` after every real step, at least every 10 minutes (90 quiet minutes counts as a crash).
+3. Report with `<hub> note <jobId> "<one short line>"` after every real step (name reels by their number, e.g. `#12`), at least every 10 minutes (90 quiet minutes counts as a crash).
 4. Finish with exactly one of `<hub> done <jobId> "<what you made>"`, `<hub> fail <jobId> "<what's wrong, in one line>"` when it needs a person, or `<hub> defer <jobId> <minutes> "<why>"` when it may work later.
 
 ## Answering "what's happening?"

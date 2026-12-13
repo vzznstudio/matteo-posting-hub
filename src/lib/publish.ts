@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { log } from "./log";
 import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
 import type { Track } from "./types";
+import { postedId } from "./ids";
 
 type FullPost = NonNullable<Awaited<ReturnType<typeof loadPost>>>;
 type Target = FullPost["targets"][number];
@@ -295,6 +296,19 @@ async function refreshAggregate(postId: string, publishedAt?: Date) {
   });
 }
 
+/** Marks a target published and gives it its posted ID (nth post on that account). Returns the ID. */
+async function markPublished(t: { id: string; accountId: string; account: { handle: string | null; name: string; platform: string }; post: { scheduledAt: Date | null; referenceId: string | null } }, url: string | null) {
+  const at = t.post.scheduledAt ?? new Date();
+  const [n, ref, s] = await Promise.all([
+    db.postTarget.count({ where: { accountId: t.accountId, postedId: { not: null } } }),
+    t.post.referenceId ? db.reference.findUnique({ where: { id: t.post.referenceId }, select: { num: true } }) : null,
+    db.settings.findUnique({ where: { id: 1 }, select: { timezone: true } }),
+  ]);
+  const pid = postedId(t.account, n + 1, ref?.num ?? null, at, s?.timezone || "Europe/Rome");
+  await db.postTarget.update({ where: { id: t.id }, data: { status: "published", url, postedId: pid, postedAt: at } });
+  return pid;
+}
+
 /** Ask both providers what happened to targets whose time has passed. */
 export async function syncStatuses() {
   const due = await db.postTarget.findMany({
@@ -315,8 +329,8 @@ export async function syncStatuses() {
         const p = posts.find((x) => x.id === t.remoteId);
         if (!p) continue;
         if (p.state === "PUBLISHED") {
-          await db.postTarget.update({ where: { id: t.id }, data: { status: "published", url: p.releaseURL } });
-          await log("info", t.account.platform, `@${t.account.handle ?? t.account.name}: published${p.releaseURL ? ` ${p.releaseURL}` : ""}`, t.postId);
+          const pid = await markPublished(t, p.releaseURL ?? null);
+          await log("info", t.account.platform, `@${t.account.handle ?? t.account.name}: published as ${pid}${p.releaseURL ? ` ${p.releaseURL}` : ""}`, t.postId);
         } else if (p.state === "ERROR") {
           await db.postTarget.update({
             where: { id: t.id },
@@ -328,14 +342,11 @@ export async function syncStatuses() {
         const { data } = await postforme.results(t.remoteId!);
         if (!data.length) continue;
         const r = data[0];
-        await db.postTarget.update({
-          where: { id: t.id },
-          data: r.success
-            ? { status: "published", url: r.platform_data?.url ?? null }
-            : { status: "failed", error: JSON.stringify(r.error).slice(0, 500) },
-        });
+        const pid = r.success
+          ? await markPublished(t, r.platform_data?.url ?? null)
+          : (await db.postTarget.update({ where: { id: t.id }, data: { status: "failed", error: JSON.stringify(r.error).slice(0, 500) } }), null);
         await log(r.success ? "info" : "error", t.account.platform, r.success
-          ? `@${t.account.handle ?? t.account.name}: published${r.platform_data?.url ? ` ${r.platform_data.url}` : ""}`
+          ? `@${t.account.handle ?? t.account.name}: published as ${pid}${r.platform_data?.url ? ` ${r.platform_data.url}` : ""}`
           : `@${t.account.handle ?? t.account.name}: failed on the platform: ${JSON.stringify(r.error).slice(0, 300)}`, t.postId);
       }
       touched.add(t.postId);

@@ -1,6 +1,6 @@
 # Remake an approved reel for one character
 
-`reference` is the viral reel (its reference group is `reference.niche`). `group` is who it is for: `group.mix` (its reference groups and shares), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
+`reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.character` (who appears: for character groups a character sheet image link, Soul ID or element, plus a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
 What stays: the story, its beats, the order and length of the shots, the camera framing, the pacing, the kind of ending. What changes: who is in it (this group's character, or for cartoons a new cast), and details that make it ours (setting variant, props, colours). Not a new idea: this reel already proved itself.
 
@@ -16,7 +16,7 @@ Fill `references/continuity.md` for every shot, in `continuity.md` in the workin
 
 ## 3. Prompt
 
-Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). For a source over 60 s, condense to under 60 s keeping every beat. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
+Build it with `references/magi.md`. Total length = the source's (Magi renders 4-30 s per clip; longer sources: see magi.md). Length: a source under 60 s keeps its length rounded to the nearest 5 s (42 s -> 40 s, 47 s -> 45 s). A source over 60 s is condensed to under 60 s (at most 55 s), keeping every beat. Each shot line restates who is where and which way they move, in the continuity sheet's words. Character groups: the character sheet goes in as an image reference, mapped by name in the cast line.
 
 ## 4. Render and review
 
@@ -32,11 +32,11 @@ Build it with `references/magi.md`. Total length = the source's (Magi renders 4-
 
 1. Speech: burn subtitles into a copy with ffmpeg (white text, black outline, lower third, the remake's own words). No speech: no subtitles. Magi never draws text.
 2. Final file: 9:16, H.264 + AAC (`ffmpeg -i render.mp4 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k final.mp4`).
-3. Caption in `caption.txt` with `references/captions.md`.
+3. Caption in `caption.txt` and a title, both written fresh with `references/captions.md` (never the source's caption).
 
 ## 6. Log, upload, schedule
 
 1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
 2. `<hub> upload final.mp4` -> `{"id"}`.
-3. `<hub> post <jobId> <id> --caption-file caption.txt`. That schedules it on every platform of the group at its slot and marks the job done.
+3. `<hub> post <jobId> <id> --caption-file caption.txt --title "<title>"`. That schedules it on every platform of the group at its slot and marks the job done.
 4. Higgsfield out of credits or down: `defer` 120. The character can't be produced (no sheet, Soul ID or element in `group.character`): `fail` and say what is missing.

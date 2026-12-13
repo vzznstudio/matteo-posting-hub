@@ -120,6 +120,8 @@ model PostTarget {
   status    String  @default("pending") // pending | scheduled | published | failed | skipped
   error     String?
   url       String?
+  postedId  String?   @unique // <account>.<platform>_<nth post on that account>_<reference ID or noref>_<time>, set when it publishes
+  postedAt  DateTime?
   post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -154,6 +156,7 @@ model Log {
 /// A viral reel found by research (or pasted by hand) that Matteo approves for remaking.
 model Reference {
   id           String    @id @default(cuid())
+  num          Int       @unique @default(autoincrement()) // shown as #12: the name people and Claude use for this reel
   niche        String
   url          String
   shortcode    String?   @unique

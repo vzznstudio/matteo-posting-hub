@@ -1,6 +1,7 @@
 // Read-only views of the pipeline, for the tracker connector (/api/mcp/<key>) and the agent status route.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db, getSettings } from "./db";
+import { refId } from "./ids";
 
 /** The tracker's URL key: derived from the runner token, so it needs no setting and changes with it. */
 export async function trackerKey() {
@@ -41,7 +42,7 @@ export async function pipelineStatus() {
 export async function jobRows(a: { status?: string; kind?: string; limit?: number }) {
   const rows = await db.job.findMany({
     where: { ...(a.status ? { status: a.status } : {}), ...(a.kind ? { kind: a.kind } : {}) },
-    orderBy: { createdAt: "desc" }, take: clamp(a.limit, 50, 300), include: { reference: { select: { url: true, handle: true, views: true } } },
+    orderBy: { createdAt: "desc" }, take: clamp(a.limit, 50, 300), include: { reference: { select: { num: true, url: true, handle: true, views: true } } },
   });
   const groups = new Map((await db.group.findMany({ select: { id: true, name: true } })).map((g) => [g.id, g.name]));
   return rows.map((j) => {
@@ -49,7 +50,7 @@ export async function jobRows(a: { status?: string; kind?: string; limit?: numbe
     return {
       id: j.id, kind: j.kind, status: j.status, created: j.createdAt.toISOString(), due: j.dueAt.toISOString(), updated: j.updatedAt.toISOString(),
       slot: j.slotAt?.toISOString() ?? null, group: j.groupId ? groups.get(j.groupId) ?? "removed group" : (j.payload as Payload)?.referenceGroup ?? null,
-      reel: j.reference?.url ?? null, reelViews: j.reference?.views ?? null, attempts: j.attempts, note: j.note, error: j.error, postId: j.postId,
+      reelId: j.reference ? refId(j.reference.num) : null, reel: j.reference?.url ?? null, reelViews: j.reference?.views ?? null, attempts: j.attempts, note: j.note, error: j.error, postId: j.postId,
       reelsRead: Array.isArray(r?.finds) ? r!.finds!.length : null, costCredits: r?.costCredits ?? null, renders: Array.isArray(r?.renders) ? r!.renders!.length : null,
     };
   });
@@ -61,7 +62,7 @@ export async function referenceRows(a: { group?: string; status?: string; limit?
     orderBy: { createdAt: "desc" }, take: clamp(a.limit, 100, 500),
   });
   return rows.map((r) => ({
-    group: r.niche, status: r.status, url: r.url, handle: r.handle, views: r.views, likes: r.likes, multiple: r.multiple,
+    id: refId(r.num), group: r.niche, status: r.status, url: r.url, handle: r.handle, views: r.views, likes: r.likes, multiple: r.multiple,
     posted: r.postedAt?.toISOString() ?? null, source: r.source, added: r.createdAt.toISOString(), decided: r.decidedAt?.toISOString() ?? null, cleared: !!r.hiddenAt,
   }));
 }

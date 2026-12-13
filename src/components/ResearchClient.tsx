@@ -8,6 +8,7 @@ import { Check, ChevronDown, ExternalLink, Link2, Play, Plus, RotateCw, Sparkles
 import type { FolderDTO, GroupDTO } from "@/lib/types";
 import type { CharacterPlanDTO, FindDTO, JobDTO, ReferenceDTO, ReferenceGroupDTO, ResearchRunDTO } from "@/lib/queries";
 import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
+import { refId } from "@/lib/ids";
 
 type Tab = "review" | "plan" | "pipeline" | "references" | "mix" | "characters";
 type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean };
@@ -270,7 +271,7 @@ function Pile({ title, hint, refs, groups, empty, compactRows }: { title: string
       ) : compactRows ? (
         <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">{refs.map((r) => <PickedRow key={r.id} r={r} />)}</ul>
       ) : (
-        <div className="grid gap-4 2xl:grid-cols-2">{refs.map((r) => <ReferenceCard key={r.id} r={r} groups={groups} />)}</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">{refs.map((r) => <ReferenceCard key={r.id} r={r} groups={groups} />)}</div>
       )}
     </div>
   );
@@ -289,6 +290,7 @@ function PickedRow({ r }: { r: ReferenceDTO }) {
   }
   return (
     <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
+      <span className="w-12 shrink-0 tabular text-[13px] text-faint">{refId(r.num)}</span>
       <span className="w-16 shrink-0 tabular text-[14px] font-semibold">{compact(r.views)}</span>
       <span className="min-w-0 flex-1 truncate text-[14px]">{r.summary || r.url}</span>
       {r.handle && <span className="hidden text-[13px] text-muted sm:inline">@{r.handle}</span>}
@@ -307,7 +309,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 type Lookup = {
   shortcode: string;
-  reference: { id: string; niche: string; status: string; source: string; views: number | null; handle: string | null; createdAt: string; decidedAt: string | null; hidden: boolean; videos: number; made: number } | null;
+  reference: { id: string; num: number; niche: string; status: string; source: string; views: number | null; handle: string | null; createdAt: string; decidedAt: string | null; hidden: boolean; videos: number; made: number } | null;
   seen: { group: string | null; at: string; handle: string | null; views: number | null } | null;
 };
 const WHERE: Record<string, string> = {
@@ -365,7 +367,7 @@ function CheckReel({ referenceGroups, initial, onDone }: { referenceGroups: Refe
         <div className="rounded-xl border border-line bg-elev p-4 text-[14px]" suppressHydrationWarning>
           <div className="flex items-center gap-2 font-semibold"><Check className="size-4 text-ok" /> Already in the hub. Nothing to add.</div>
           <p className="mt-1.5 text-muted">
-            <span className="capitalize text-ink">{r.niche}</span> · {WHERE[r.status] ?? r.status}
+            <span className="font-semibold text-ink tabular">{refId(r.num)}</span> · <span className="capitalize text-ink">{r.niche}</span> · {WHERE[r.status] ?? r.status}
             {r.status === "approved" && r.videos ? ` (${r.made} of ${r.videos} videos made)` : ""}
             {" · "}{r.source === "scout" ? "found by research" : "added by hand"} {ago(r.createdAt)}
             {r.decidedAt && r.status !== "pending" ? `, decided ${ago(r.decidedAt)}` : ""}
@@ -407,6 +409,7 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
+  const [openText, setOpenText] = useState(false);
   const code = r.url.match(/\/(?:reel|reels|p)\/([\w-]+)/)?.[1];
   const personas = [...new Set(groups.map((g) => g.persona).filter((p): p is string => !!p))].sort();
   const all = groups.map((g) => g.id);
@@ -431,56 +434,63 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
   }
 
   return (
-    <article className="grid grid-cols-[132px_1fr] gap-4 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-[168px_1fr] sm:p-4">
-      <div className="overflow-hidden rounded-xl bg-elev">
-        {r.clipUrl ? (
-          <video src={r.clipUrl} poster={r.thumbUrl ?? undefined} controls playsInline preload="metadata" className="aspect-[9/16] w-full bg-black object-contain" />
-        ) : (
-          <button onClick={() => setWatching(true)} className="group/w flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 text-[13px] text-muted transition-colors hover:bg-elev2 hover:text-ink" aria-label="Watch this reel">
-            <span className="flex size-12 items-center justify-center rounded-full bg-elev2 transition-colors group-hover/w:bg-accent group-hover/w:text-white"><Play className="ml-0.5 size-5" /></span>
-            Watch
-          </button>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-col gap-2.5">
+    // Compact card: 2 to 6 a row. The caption shows two lines; tap it for the rest.
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+      {r.clipUrl ? (
+        <video src={r.clipUrl} poster={r.thumbUrl ?? undefined} controls playsInline preload="metadata" className="aspect-[4/5] w-full bg-black object-contain" />
+      ) : (
+        <button onClick={() => setWatching(true)} className="group/w relative flex aspect-[16/10] w-full items-center justify-center bg-elev text-muted transition-colors hover:bg-elev2 hover:text-ink" aria-label={`Watch reel ${refId(r.num)}`}>
+          <span className="flex size-10 items-center justify-center rounded-full bg-elev2 transition-colors group-hover/w:bg-accent group-hover/w:text-white"><Play className="ml-0.5 size-4" /></span>
+          <span className="absolute top-2 left-2 rounded-md bg-bg/70 px-1.5 py-0.5 text-[12px] font-semibold text-ink tabular">{refId(r.num)}</span>
+        </button>
+      )}
+      <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[22px] leading-none font-semibold tabular">{compact(r.views)}</span>
-            <span className="text-[13px] text-muted">views</span>
-            {r.multiple != null && <span className="text-[13px] font-medium text-ok tabular">{r.multiple.toFixed(1)}× its normal</span>}
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            {r.clipUrl && <span className="text-[12px] font-semibold text-faint tabular">{refId(r.num)}</span>}
+            <span className="text-[18px] leading-none font-semibold tabular">{compact(r.views)}</span>
+            <span className="text-[12px] text-muted">views</span>
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-2 text-[13px] text-muted">
-            {r.handle && <span>@{r.handle}</span>}
-            {r.postedAt && <span suppressHydrationWarning>· {ago(r.postedAt)}</span>}
-            <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent">Original <ExternalLink className="size-3" /></a>
+          {r.multiple != null && <div className="mt-1 text-[12px] font-medium text-ok tabular">{r.multiple.toFixed(1)}× its normal</div>}
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
+            {r.handle && <span className="truncate">@{r.handle}</span>}
+            {r.postedAt && <span className="shrink-0" suppressHydrationWarning>· {ago(r.postedAt)}</span>}
+            <a href={r.url} target="_blank" rel="noreferrer" className="ml-auto shrink-0 text-accent" aria-label="Open on Instagram"><ExternalLink className="size-3.5" /></a>
           </div>
         </div>
-        <p className="line-clamp-4 text-[14px] leading-relaxed text-ink">{r.summary || (r.status === "new" ? "Waiting for Claude's brief." : r.caption.slice(0, 300) || "No summary.")}</p>
+        {(() => {
+          const text = r.summary || (r.status === "new" ? "Waiting for Claude's brief." : r.caption || "No caption.");
+          return (
+            <button onClick={() => setOpenText((v) => !v)} aria-expanded={openText} className={`text-left text-[12.5px] leading-snug text-ink/85 hover:text-ink ${openText ? "whitespace-pre-wrap" : "line-clamp-2"}`}>
+              {text}
+            </button>
+          );
+        })()}
         {r.brief && (
           <details className="rounded-lg border border-line bg-elev">
-            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[13px] text-muted"><ChevronDown className="size-4" /> Brief</summary>
-            <pre className="max-h-[360px] overflow-auto px-3 pb-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
+            <summary className="flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-[12px] text-muted"><ChevronDown className="size-3.5" /> Brief</summary>
+            <pre className="max-h-[300px] overflow-auto px-2.5 pb-2.5 font-sans text-[12px] leading-relaxed whitespace-pre-wrap text-ink/90">{r.brief}</pre>
           </details>
         )}
         {r.status === "new" ? (
           <div className="mt-auto space-y-2">
             {r.approvedFor.length > 0 && (
-              <p className="text-[13px] text-muted">Made for {r.approvedFor.map((id) => groups.find((g) => g.id === id)?.name ?? "a removed group").join(", ")} as soon as Claude has watched it.</p>
+              <p className="text-[12px] text-muted">Made for {r.approvedFor.map((id) => groups.find((g) => g.id === id)?.name ?? "a removed group").join(", ")} once Claude has watched it.</p>
             )}
             <Button size="sm" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Remove</Button>
           </div>
         ) : (
-          <div className="mt-auto space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" loading={busy === "week"} disabled={!!busy} onClick={() => decide("week")}><Check className="size-4" /> This week</Button>
-              {r.status !== "later" && <Button size="sm" loading={busy === "later"} disabled={!!busy} onClick={() => decide("later")}>Later</Button>}
-              <Button size="sm" variant="ghost" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /> Discard</Button>
+          <div className="mt-auto space-y-1.5 pt-1">
+            <div className="flex gap-1.5">
+              <Button size="sm" variant="primary" className="flex-1 px-2" loading={busy === "week"} disabled={!!busy} onClick={() => decide("week")}><Check className="size-4" /> Week</Button>
+              {r.status !== "later" && <Button size="sm" className="px-2.5" loading={busy === "later"} disabled={!!busy} onClick={() => decide("later")}>Later</Button>}
+              <Button size="sm" variant="ghost" className="px-2" aria-label={`Discard reel ${refId(r.num)}`} title="Discard" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /></Button>
             </div>
             {groups.length > 0 && (
-              <details className="text-[13px]">
-                <summary className="cursor-pointer text-faint hover:text-muted">Make it now for specific characters</summary>
+              <details className="text-[12px]">
+                <summary className="cursor-pointer text-faint hover:text-muted">Make now for…</summary>
                 <div className="mt-2 space-y-2">
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     <Chip on={isAll} onClick={() => setMany(all, !isAll)}>All {r.niche}</Chip>
                     {personas.map((p) => {
                       const ids = personaIds(p);
@@ -502,7 +512,7 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
       </div>
       <AnimatePresence>
         {watching && code && (
-          <Modal title={r.handle ? `@${r.handle} · ${compact(r.views)} views` : "Reel"} onClose={() => setWatching(false)}
+          <Modal title={refId(r.num) + (r.handle ? ` · @${r.handle} · ${compact(r.views)} views` : "")} onClose={() => setWatching(false)}
             footer={<a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-accent">Open on Instagram <ExternalLink className="size-3.5" /></a>}>
             {/* Instagram's own player: nothing is downloaded or stored. */}
             <iframe src={`https://www.instagram.com/reel/${code}/embed/`} title="Instagram reel" className="mx-auto block h-[min(70vh,640px)] w-full max-w-[400px] rounded-lg bg-white" allow="autoplay; encrypted-media; picture-in-picture" />
@@ -601,6 +611,7 @@ function History({ decided, jobs, groups }: { decided: ReferenceDTO[]; jobs: Job
               <li key={r.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="tabular text-[13px] text-faint">{refId(r.num)}</span>
                     <span className="truncate text-[14.5px]">{r.summary || (r.handle ? `@${r.handle}` : r.url)}</span>
                     <span className="text-[12.5px] capitalize text-faint">{r.niche}</span>
                   </div>

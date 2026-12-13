@@ -2,6 +2,7 @@ import "server-only";
 import { db, getSettings } from "./db";
 import { cleanPlanner } from "./planner";
 import { mediaUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
+import { refId } from "./ids";
 
 type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
 const toAccount = (a: AccountRow): AccountDTO => ({
@@ -86,7 +87,7 @@ export async function getPlannerData() {
 /* ---------- viral pipeline ---------- */
 
 export type ReferenceDTO = {
-  id: string; niche: string; url: string; handle: string | null; views: number | null; medianViews: number | null; multiple: number | null;
+  id: string; num: number; niche: string; url: string; handle: string | null; views: number | null; medianViews: number | null; multiple: number | null;
   likes: number | null; postedAt: string | null; caption: string; summary: string; brief: string; score: number | null;
   clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string; decidedAt: string | null;
 };
@@ -117,7 +118,7 @@ export async function getResearchData() {
     db.job.findMany({
       where: { hiddenAt: null, OR: [{ status: { in: ["queued", "running", "deferred", "failed"] } }, { updatedAt: { gte: recent } }] },
       orderBy: [{ dueAt: "asc" }],
-      include: { reference: { select: { summary: true, url: true, handle: true } } },
+      include: { reference: { select: { num: true, summary: true, url: true, handle: true } } },
       take: 300,
     }),
     getGroups(),
@@ -126,7 +127,7 @@ export async function getResearchData() {
   const mediaIds = refs.flatMap((r) => [r.clipMediaId, r.thumbMediaId]).filter((x): x is string => !!x);
   const media = new Map((await db.media.findMany({ where: { id: { in: mediaIds } } })).map((m) => [m.id, mediaUrl(m.id, m.fileName)]));
   const references: ReferenceDTO[] = refs.map((r) => ({
-    id: r.id, niche: r.niche, url: r.url, handle: r.handle, views: r.views, medianViews: r.medianViews, multiple: r.multiple, likes: r.likes,
+    id: r.id, num: r.num, niche: r.niche, url: r.url, handle: r.handle, views: r.views, medianViews: r.medianViews, multiple: r.multiple, likes: r.likes,
     postedAt: r.postedAt?.toISOString() ?? null, caption: r.caption, summary: r.summary, brief: r.brief, score: r.score,
     clipUrl: r.clipMediaId ? media.get(r.clipMediaId) ?? null : null, thumbUrl: r.thumbMediaId ? media.get(r.thumbMediaId) ?? null : null,
     source: r.source, status: r.status, approvedFor: r.approvedFor, createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
@@ -135,7 +136,7 @@ export async function getResearchData() {
     id: j.id, kind: j.kind, status: j.status, dueAt: j.dueAt.toISOString(), slotAt: j.slotAt?.toISOString() ?? null, groupId: j.groupId,
     referenceId: j.referenceId,
     referenceLabel: j.reference
-      ? j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url)
+      ? `${refId(j.reference.num)} · ` + (j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url))
       : j.kind === "research" ? researchLabel(j.payload, j.result) : null,
     postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(),
   }));
