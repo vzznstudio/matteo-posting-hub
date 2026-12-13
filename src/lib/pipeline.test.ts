@@ -57,3 +57,9 @@ test("research is due Sunday 00:30", () => {
   const l = localDate(due, TZ);
   assert.deepEqual([l.d, l.weekday, l.minute], [13, 6, 30]);
 });
+
+test("reference accounts: @names, links and plain names, cleaned and deduplicated", async () => {
+  const { parseHandles } = await import("./pipeline.ts");
+  assert.deepEqual(parseHandles("@Big.Nutri, https://www.instagram.com/toon_drama/ toon_drama\nhttps://instagram.com/reel/ABC/ bad!name"),
+    { handles: ["big.nutri", "toon_drama"], bad: ["https://instagram.com/reel/ABC/", "bad!name"] });
+});

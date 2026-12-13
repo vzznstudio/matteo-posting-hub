@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { parseHandles } from "@/lib/pipeline";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+// Body: { name?, handles?: string (free text) | string[], groupIds?: string[] (the posting groups that remake it) }
+export async function PATCH(req: Request, { params }: Ctx) {
+  const { id } = await params;
+  const b = await req.json();
+  const rg = await db.referenceGroup.findUnique({ where: { id } });
+  if (!rg) return NextResponse.json({ error: "That reference group no longer exists" }, { status: 404 });
+  const name = typeof b.name === "string" ? b.name.trim().toLowerCase().slice(0, 40) : rg.name;
+  if (!name) return NextResponse.json({ error: "Give it a name" }, { status: 400 });
+  if (name !== rg.name && (await db.referenceGroup.findUnique({ where: { name } }))) return NextResponse.json({ error: `"${name}" already exists` }, { status: 409 });
+  let handles = rg.handles;
+  let bad: string[] = [];
+  if (b.handles !== undefined) ({ handles, bad } = parseHandles(Array.isArray(b.handles) ? b.handles.join(" ") : String(b.handles)));
+  if (bad.length) return NextResponse.json({ error: `Not Instagram accounts: ${bad.slice(0, 5).join(", ")}` }, { status: 400 });
+
+  await db.$transaction(async (tx) => {
+    await tx.referenceGroup.update({ where: { id }, data: { name, handles: handles.slice(0, 200) } });
+    if (name !== rg.name) {
+      // Groups and references are joined by name: carry the rename over.
+      await tx.group.updateMany({ where: { niche: rg.name }, data: { niche: name } });
+      await tx.reference.updateMany({ where: { niche: rg.name }, data: { niche: name } });
+    }
+    if (Array.isArray(b.groupIds)) {
+      const ids = b.groupIds.map(String);
+      await tx.group.updateMany({ where: { niche: name, id: { notIn: ids } }, data: { niche: null } });
+      await tx.group.updateMany({ where: { id: { in: ids } }, data: { niche: name } }); // a group is in one reference group
+    }
+  });
+  return NextResponse.json({ ok: true, handles });
+}
+
+// Posting groups leave it; its past references stay as they are.
+export async function DELETE(_: Request, { params }: Ctx) {
+  const { id } = await params;
+  const rg = await db.referenceGroup.findUnique({ where: { id } });
+  if (!rg) return NextResponse.json({ ok: true });
+  await db.$transaction([
+    db.group.updateMany({ where: { niche: rg.name }, data: { niche: null } }),
+    db.referenceGroup.delete({ where: { id } }),
+  ]);
+  return NextResponse.json({ ok: true });
+}

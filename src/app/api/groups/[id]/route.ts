@@ -29,7 +29,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (typeof blendSound === "boolean") await tx.group.update({ where: { id }, data: { blendSound } });
     // Viral pipeline: niche picks which references the group remakes, persona is its approval tag.
     const tag = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase().slice(0, 40) || null : undefined);
-    if (tag(niche) !== undefined) await tx.group.update({ where: { id }, data: { niche: tag(niche) } });
+    const n = tag(niche);
+    if (n !== undefined) await tx.group.update({ where: { id }, data: { niche: n } });
+    if (n) await tx.referenceGroup.upsert({ where: { name: n }, update: {}, create: { name: n } });
     if (tag(persona) !== undefined) await tx.group.update({ where: { id }, data: { persona: tag(persona) } });
     if (typeof character === "string") await tx.group.update({ where: { id }, data: { character: character.trim().slice(0, 2000) } });
     if (typeof name === "string" && name.trim()) {

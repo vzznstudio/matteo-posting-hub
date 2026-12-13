@@ -89,6 +89,7 @@ export type ReferenceDTO = {
   likes: number | null; postedAt: string | null; caption: string; summary: string; brief: string; score: number | null;
   clipUrl: string | null; thumbUrl: string | null; source: string; status: string; approvedFor: string[]; createdAt: string;
 };
+export type ReferenceGroupDTO = { id: string; name: string; handles: string[] };
 export type JobDTO = {
   id: string; kind: string; status: string; dueAt: string; slotAt: string | null; groupId: string | null; referenceId: string | null;
   referenceLabel: string | null; postId: string | null; attempts: number; note: string; error: string | null; updatedAt: string;
@@ -96,7 +97,7 @@ export type JobDTO = {
 
 export async function getResearchData() {
   const recent = new Date(Date.now() - 14 * 86400_000);
-  const [refs, jobs, groups] = await Promise.all([
+  const [refs, jobs, groups, rgs] = await Promise.all([
     db.reference.findMany({
       where: { OR: [{ status: { in: ["new", "pending"] } }, { decidedAt: { gte: recent } }] },
       orderBy: [{ score: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
@@ -109,6 +110,7 @@ export async function getResearchData() {
       take: 300,
     }),
     getGroups(),
+    db.referenceGroup.findMany({ orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
   ]);
   const mediaIds = refs.flatMap((r) => [r.clipMediaId, r.thumbMediaId]).filter((x): x is string => !!x);
   const media = new Map((await db.media.findMany({ where: { id: { in: mediaIds } } })).map((m) => [m.id, mediaUrl(m.id, m.fileName)]));
@@ -123,5 +125,6 @@ export async function getResearchData() {
     referenceId: j.referenceId, referenceLabel: j.reference ? j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url) : null,
     postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(),
   }));
-  return { references, jobs: jobRows, groups };
+  const referenceGroups: ReferenceGroupDTO[] = rgs.map((r) => ({ id: r.id, name: r.name, handles: r.handles }));
+  return { references, jobs: jobRows, groups, referenceGroups };
 }

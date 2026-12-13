@@ -126,15 +126,15 @@ model PostTarget {
 }
 
 model Settings {
-  id              Int    @id @default(1)
-  autoTrashDays   Int    @default(90) // 0 = never auto-trash
-  purgeDays       Int    @default(30)
-  youtubePrivacy  String @default("public")
-  tiktokPrivacy   String @default("public")
-  defaultPostTime String @default("18:00")
-  timezone        String @default("Europe/Rome")
+  id              Int     @id @default(1)
+  autoTrashDays   Int     @default(90) // 0 = never auto-trash
+  purgeDays       Int     @default(30)
+  youtubePrivacy  String  @default("public")
+  tiktokPrivacy   String  @default("public")
+  defaultPostTime String  @default("18:00")
+  timezone        String  @default("Europe/Rome")
   planner         Json? // credits + posting planner, see src/lib/planner.ts
-  agentToken        String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
+  agentToken      String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
 }
 
 /// What the hub did when publishing: sends per platform, conversions, bakes, retries, status changes. Kept 30 days.
@@ -196,4 +196,14 @@ model Job {
   reference   Reference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
 
   @@index([status, dueAt])
+}
+
+/// A reference group: the viral accounts research watches, and the posting groups that remake their reels.
+/// Posting groups join one through Group.niche = name; references carry it in Reference.niche.
+model ReferenceGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  handles   String[] @default([]) // Instagram usernames, without @
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
 }

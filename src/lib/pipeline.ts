@@ -82,3 +82,16 @@ export function researchDue(at: Date, tz: string) {
   const s = weekStart(at, tz);
   return localToUtc(s.y, s.m, s.d + 6, 30, tz);
 }
+
+const RESERVED = new Set(["p", "reel", "reels", "explore", "stories", "accounts", "direct", "tv"]);
+/** "@a, https://instagram.com/b/ c" -> usernames, lower case, no duplicates; anything else in `bad`. */
+export function parseHandles(text: string) {
+  const handles: string[] = [];
+  const bad: string[] = [];
+  for (const raw of text.split(/[\s,;]+/).filter(Boolean)) {
+    const fromUrl = raw.match(/instagram\.com\/([A-Za-z0-9._]+)/i)?.[1];
+    const h = (fromUrl ?? raw).replace(/^@/, "").replace(/\/+$/, "").toLowerCase();
+    if (/^[a-z0-9._]{1,30}$/.test(h) && !RESERVED.has(h)) { if (!handles.includes(h)) handles.push(h); } else bad.push(raw);
+  }
+  return { handles, bad };
+}

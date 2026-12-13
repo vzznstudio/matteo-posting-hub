@@ -87,6 +87,8 @@ export async function jobContext(jobId: string) {
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
     group: group && { id: group.id, name: group.name, niche: group.niche, persona: group.persona, character: group.character, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
     niches: [...new Set(groups.map((g) => g.niche!))],
+    // The accounts research watches, per reference group (= niche).
+    referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, handles: r.handles, groups: groups.filter((g) => g.niche === r.name).map((g) => g.name) })),
     groups,
   };
 }

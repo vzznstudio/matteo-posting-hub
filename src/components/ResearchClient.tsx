@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { Check, ChevronDown, ExternalLink, Link2, RotateCw, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Link2, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import type { GroupDTO } from "@/lib/types";
-import type { JobDTO, ReferenceDTO } from "@/lib/queries";
+import type { JobDTO, ReferenceDTO, ReferenceGroupDTO } from "@/lib/queries";
 import { api, Button, formatWhen, PageHeader, useToast } from "./ui";
 
-type Tab = "review" | "pipeline" | "characters";
-type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[] };
+type Tab = "review" | "pipeline" | "references" | "characters";
+type Props = { tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[] };
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references, jobs, groups }: Props) {
+export function ResearchClient({ tab, references, jobs, groups, referenceGroups }: Props) {
   const router = useRouter();
   // Running work changes on its own: refresh every 30 s while anything is open.
   const live = jobs.some((j) => ["queued", "running", "deferred"].includes(j.status)) || references.some((r) => r.status === "new");
@@ -27,6 +27,7 @@ export function ResearchClient({ tab, references, jobs, groups }: Props) {
   const tabs: { id: Tab; label: string }[] = [
     { id: "review", label: `Review${references.filter((r) => r.status === "pending").length ? ` · ${references.filter((r) => r.status === "pending").length}` : ""}` },
     { id: "pipeline", label: "Pipeline" },
+    { id: "references", label: "Reference groups" },
     { id: "characters", label: "Characters" },
   ];
   return (
@@ -45,19 +46,20 @@ export function ResearchClient({ tab, references, jobs, groups }: Props) {
           </div>
         }
       />
-      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} />}
+      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} />}
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
-      {tab === "characters" && <Characters groups={groups} />}
+      {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
+      {tab === "characters" && <Characters groups={groups} referenceGroups={referenceGroups} />}
     </div>
   );
 }
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups }: Omit<Props, "tab">) {
+function Review({ references, jobs, groups, referenceGroups }: Omit<Props, "tab">) {
   const router = useRouter();
   const toast = useToast();
-  const niches = useMemo(() => [...new Set(groups.map((g) => g.niche).filter((n): n is string => !!n))].sort(), [groups]);
+  const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,8 +84,8 @@ function Review({ references, jobs, groups }: Omit<Props, "tab">) {
   if (!niches.length) {
     return (
       <div className="rounded-2xl border border-line bg-surface p-6 text-[15px] text-muted">
-        No group has a niche yet. Open <Link href="/research?tab=characters" className="text-accent">Characters</Link> and give each pipeline group its niche
-        (for example nutrition, cartoon, drama) and a persona tag (for example young, old).
+        No reference group yet. Open <Link href="/research?tab=references" className="text-accent">Reference groups</Link>, create one per niche
+        (for example nutrition, cartoon, drama), add the viral accounts to watch, and pick the posting groups that remake them.
       </div>
     );
   }
@@ -91,7 +93,7 @@ function Review({ references, jobs, groups }: Omit<Props, "tab">) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Chip on={niche === null} onClick={() => setNiche(null)}>All niches</Chip>
+        <Chip on={niche === null} onClick={() => setNiche(null)}>All</Chip>
         {niches.map((n) => <Chip key={n} on={niche === n} onClick={() => setNiche(n)}>{n}</Chip>)}
         <div className="ml-auto flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setAdding((v) => !v)}><Link2 className="size-4" /> Add reel by link</Button>
@@ -155,7 +157,7 @@ function AddByLink({ niches, onDone }: { niches: string[]; onDone: () => void })
         <input className="field w-full" placeholder="https://www.instagram.com/reel/…" value={url} onChange={(e) => setUrl(e.target.value)} />
       </label>
       <label className="block">
-        <span className="mb-2 block text-[13px] text-muted">Niche</span>
+        <span className="mb-2 block text-[13px] text-muted">Reference group</span>
         <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)}>
           {niches.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
@@ -223,7 +225,7 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
           <div className="space-y-3 border-t border-line pt-3">
             <div className="text-[13px] text-muted">Approve for</div>
             {groups.length === 0 ? (
-              <p className="text-[13.5px] text-faint">No group has the niche "{r.niche}". Set it in Characters.</p>
+              <p className="text-[13.5px] text-faint">No posting group is in "{r.niche}". Add some in Reference groups.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 <Chip on={isAll} onClick={() => setMany(all, !isAll)}>All {r.niche}</Chip>
@@ -345,21 +347,19 @@ function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
 
 /* ---------- characters ---------- */
 
-function Characters({ groups }: { groups: GroupDTO[] }) {
-  const niches = [...new Set(groups.map((g) => g.niche).filter((n): n is string => !!n))].sort();
+function Characters({ groups, referenceGroups }: { groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[] }) {
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] text-muted">
-        A group with a niche takes part in research. References of a niche can be approved for every group in it, or only for one persona.
+        A posting group in a reference group remakes that group's reels. Persona lets you approve a reel only for some characters (for example young, old).
         "Character" tells Claude who appears in this group's videos: the Higgsfield Soul ID or element name, and a short description.
       </p>
-      <datalist id="niches">{niches.map((n) => <option key={n} value={n} />)}</datalist>
-      {groups.map((g) => <CharacterRow key={g.id} g={g} />)}
+      {groups.map((g) => <CharacterRow key={g.id} g={g} referenceGroups={referenceGroups} />)}
     </div>
   );
 }
 
-function CharacterRow({ g }: { g: GroupDTO }) {
+function CharacterRow({ g, referenceGroups }: { g: GroupDTO; referenceGroups: ReferenceGroupDTO[] }) {
   const router = useRouter();
   const toast = useToast();
   const [niche, setNiche] = useState(g.niche ?? "");
@@ -382,10 +382,142 @@ function CharacterRow({ g }: { g: GroupDTO }) {
   return (
     <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-[170px_150px_120px_1fr_auto] lg:items-start">
       <div className="pt-2 text-[15px] font-semibold sm:col-span-2 lg:col-span-1">{g.name}</div>
-      <input className="field" list="niches" placeholder="Niche (none = off)" value={niche} onChange={(e) => setNiche(e.target.value)} aria-label={`Niche of ${g.name}`} />
+      <select className="field capitalize" value={niche} onChange={(e) => setNiche(e.target.value)} aria-label={`Reference group of ${g.name}`}>
+        <option value="">No reference group</option>
+        {referenceGroups.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+      </select>
       <input className="field" placeholder="Persona" value={persona} onChange={(e) => setPersona(e.target.value)} aria-label={`Persona of ${g.name}`} />
       <textarea className="field min-h-[44px] sm:col-span-2 lg:col-span-1" rows={2} placeholder="Character: Soul ID / element, and a short description" value={character} onChange={(e) => setCharacter(e.target.value)} aria-label={`Character of ${g.name}`} />
       <Button variant="primary" loading={busy} disabled={!dirty} onClick={save}>Save</Button>
     </div>
+  );
+}
+
+/* ---------- reference groups ---------- */
+
+function ReferenceGroups({ referenceGroups, groups }: { referenceGroups: ReferenceGroupDTO[]; groups: GroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setBusy(true);
+    try {
+      await api("/api/reference-groups", { method: "POST", json: { name } });
+      setName("");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-[13.5px] text-muted">
+        One reference group per niche. Research watches its accounts every Sunday and finds the reels that beat each account's normal views.
+        The posting groups you tick remake them: approve a reel for all of them or for one persona.
+      </p>
+      {referenceGroups.map((r) => <ReferenceGroupCard key={r.id} r={r} groups={groups} />)}
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-dashed border-line-strong p-4">
+        <label className="block min-w-[220px] flex-1">
+          <span className="mb-2 block text-[13px] text-muted">New reference group</span>
+          <input className="field w-full" placeholder="e.g. nutrition, cartoon, drama" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && create()} />
+        </label>
+        <Button variant="primary" loading={busy} disabled={!name.trim()} onClick={create}><Plus className="size-4" /> Create</Button>
+      </div>
+    </div>
+  );
+}
+
+function ReferenceGroupCard({ r, groups }: { r: ReferenceGroupDTO; groups: GroupDTO[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [name, setName] = useState(r.name);
+  const [handles, setHandles] = useState(r.handles);
+  const [adding, setAdding] = useState("");
+  const [members, setMembers] = useState<Set<string>>(new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id)));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setName(r.name); setHandles(r.handles); setMembers(new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id))); }, [r, groups]);
+  const before = new Set(groups.filter((g) => g.niche === r.name).map((g) => g.id));
+  const dirty = name !== r.name || handles.join() !== r.handles.join() || members.size !== before.size || [...members].some((id) => !before.has(id));
+
+  // Accepts @names, profile links, or several at once; the server checks them again.
+  function add() {
+    const found = adding.split(/[\s,;]+/).filter(Boolean).map((x) => (x.match(/instagram\.com\/([A-Za-z0-9._]+)/i)?.[1] ?? x).replace(/^@/, "").replace(/\/+$/, "").toLowerCase());
+    const ok = found.filter((h) => /^[a-z0-9._]{1,30}$/.test(h));
+    if (ok.length < found.length) toast(`Skipped: ${found.filter((h) => !ok.includes(h)).join(", ")}`, "error");
+    setHandles((hs) => [...hs, ...ok.filter((h) => !hs.includes(h))]);
+    setAdding("");
+  }
+  async function save() {
+    setBusy(true);
+    try {
+      await api(`/api/reference-groups/${r.id}`, { method: "PATCH", json: { name, handles, groupIds: [...members] } });
+      toast(`Saved ${name}`);
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!confirm(`Delete the reference group "${r.name}"? Its posting groups leave it; reels already found stay.`)) return;
+    try {
+      await api(`/api/reference-groups/${r.id}`, { method: "DELETE" });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+  return (
+    <details className="group/rg rounded-2xl border border-line bg-surface" open={!r.handles.length}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4">
+        <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open/rg:rotate-180" />
+        <span className="text-[16px] font-semibold capitalize">{r.name}</span>
+        <span className="text-[13px] text-muted">{r.handles.length} account{r.handles.length === 1 ? "" : "s"} · {before.size} posting group{before.size === 1 ? "" : "s"}</span>
+      </summary>
+      <div className="space-y-5 border-t border-line px-5 py-4">
+        <label className="block max-w-[320px]">
+          <span className="mb-2 block text-[13px] text-muted">Name</span>
+          <input className="field w-full" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <div>
+          <div className="mb-2 text-[13px] text-muted">Accounts to watch</div>
+          <div className="flex flex-wrap gap-2">
+            {handles.map((h) => (
+              <span key={h} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-elev pl-3.5 pr-1.5 text-[13.5px]">
+                <a href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer" className="hover:text-accent">@{h}</a>
+                <button aria-label={`Remove @${h}`} onClick={() => setHandles((hs) => hs.filter((x) => x !== h))} className="flex size-6 items-center justify-center rounded-full text-muted hover:bg-elev2 hover:text-ink"><X className="size-3.5" /></button>
+              </span>
+            ))}
+            {!handles.length && <span className="text-[13.5px] text-faint">None yet.</span>}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input className="field min-w-[240px] flex-1" placeholder="@account or profile link (several at once is fine)" value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Enter" && adding.trim() && add()} />
+            <Button disabled={!adding.trim()} onClick={add}><Plus className="size-4" /> Add</Button>
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-[13px] text-muted">Posting groups that remake these reels</div>
+          <div className="flex flex-wrap gap-2">
+            {groups.map((g) => {
+              const elsewhere = g.niche && g.niche !== r.name ? g.niche : null;
+              return (
+                <Chip key={g.id} on={members.has(g.id)} onClick={() => setMembers((m) => { const n = new Set(m); if (!n.delete(g.id)) n.add(g.id); return n; })}>
+                  <span className="normal-case">{g.name}</span>{elsewhere && !members.has(g.id) ? <span className="ml-1 text-faint normal-case">· in {elsewhere}</span> : null}
+                </Chip>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[12.5px] text-faint">A posting group belongs to one reference group: ticking it here moves it.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" loading={busy} disabled={!dirty || !name.trim()} onClick={save}>Save</Button>
+          <Button variant="danger" onClick={remove}><Trash2 className="size-4" /> Delete</Button>
+        </div>
+      </div>
+    </details>
   );
 }
