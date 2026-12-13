@@ -128,7 +128,7 @@ export async function remakeOutput(jobId: string, note: string) {
   if (!job || job.status !== "review") throw new Error("This video isn't waiting for approval");
   const p = payloadOf(job.payload);
   const feedback = [...(Array.isArray(p.feedback) ? p.feedback : []), { note: note.trim().slice(0, 1000), at: new Date().toISOString(), output: p.output ?? null }];
-  await db.job.update({ where: { id: jobId }, data: { status: "queued", dueAt: new Date(), attempts: 0, error: null, note: `Remaking: ${note.trim().slice(0, 200)}`, payload: { ...p, output: undefined, feedback } as never } });
+  await db.job.update({ where: { id: jobId }, data: { status: "queued", dueAt: new Date(), attempts: 0, error: null, note: `Remaking: ${note.trim().slice(0, 200)}`, payload: { ...p, output: undefined, render: undefined, feedback } as never } });
   await log("info", "pipeline", `Video of job ${jobId} sent back to remake: ${note.trim().slice(0, 200)}`);
 }
 

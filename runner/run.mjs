@@ -64,7 +64,9 @@ const LIMIT = /usage limit|limit reached|rate limit|reached your .* limit|resets
 
 async function runJob(ctx) {
   const id = ctx.job.id;
-  const jobDir = path.join(WORK, `${new Date().toISOString().slice(0, 10)}-${ctx.job.kind}-${id}`);
+  // A job picked up again (a slow render, a deferral) keeps its folder and the files in it.
+  const old = fs.existsSync(WORK) ? fs.readdirSync(WORK).find((d) => d.endsWith(`-${id}`)) : undefined;
+  const jobDir = path.join(WORK, old ?? `${new Date().toISOString().slice(0, 10)}-${ctx.job.kind}-${id}`);
   fs.mkdirSync(jobDir, { recursive: true });
   const text = prompt(ctx, jobDir);
   const minutes = TIMEOUT_MIN[ctx.job.kind] ?? 60;

@@ -2,6 +2,8 @@
 
 **Sent back:** `job.payload.feedback` is a list of `{ note, at, output }`: a person watched an earlier version and wrote what to change. The last note comes first: fix exactly that, keep what they didn't mention (reuse `generation.json` from `<hub> job <id>`'s result where it still holds), and start your first `note` with "Remake: <their note>".
 
+**Picked up again:** `job.payload.render` set = an earlier run of this job already paid for a render and stopped while it was still going. Do not generate again. Your working folder is the same one, with that run's files (`beats.md`, `script.txt`, `prompt.txt`...). Check that Higgsfield job (`show_generation_by_ids` / `jobs_wait`): finished -> download it and go on from step 4.2; still rendering -> `defer` 20 again; failed -> `<hub> render <jobId> clear` and render once more from the saved prompt.
+
 `reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.sheets` (character sheet image URLs; set only while the group has its sheets turned on in the hub), `group.character` (who appears: Soul ID, element or a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
 Our video comes out clean: the only text in the picture is what we add at the end (subtitles, and our rewrite of the source's on-screen text), no logos, no watermarks, no handles, nothing carried over from the source's screen.
@@ -44,7 +46,7 @@ Spoken words: when the source has speech, write our own lines for it (the same m
 
 ## 4. Render and review
 
-1. `estimate_video_cost`, note the figure, then `generate_video` (`jobs_wait` between notes).
+1. `estimate_video_cost`, note the figure, then `generate_video`. Save the prompt in `prompt.txt` and, straight away, `<hub> render <jobId> <higgsfield job id> "<model> <seconds>s"`. Wait with `jobs_wait`, with a `note` at least every 10 minutes, for up to 20 minutes. Still rendering then (MAGI can take over an hour when busy): `defer` 20 "rendering on Higgsfield" and stop; the next run picks it up (see "Picked up again"). Higgsfield refuses a new render because too many are running: `defer` 30.
 2. Download the render to `render.mp4`. Side by side, shot by shot: `node <skill_dir>/scripts/frames.mjs compare src.mp4 render.mp4 --shots shots.json --out compare`. Check against the continuity sheet:
    - every beat present, in order, at about the same time;
    - every movement in the right direction, every character entering and leaving from the right side;
@@ -64,7 +66,7 @@ Spoken words: when the source has speech, write our own lines for it (the same m
 
 ## 6. Log, upload, schedule
 
-1. `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "sheetsUsed", "variants", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "script": "<script.txt>", "subtitles": true | false, "overlays": <overlays.json or []>, "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
+1. `<hub> render <jobId> clear`, then `generation.json`: `{ "model", "duration", "seed", "prompt", "imageRefs", "sheetsUsed", "variants", "costCredits", "renders": [{ "url", "review": "ok" | "<what was wrong>" }], "script": "<script.txt>", "subtitles": true | false, "overlays": <overlays.json or []>, "continuity": "<the sheet>", "caption" }`, then `<hub> result <jobId> generation.json`.
 2. `<hub> upload final.mp4` -> `{"id"}`.
 3. `<hub> post <jobId> <id> --caption-file caption.txt --title "<title>"`. The video then waits on Research > Output approval: a person approves it (it is scheduled at its slot on every platform of the group) or sends it back with a note. Your work on the job ends there: do not call `done`.
 4. Higgsfield out of credits or down: `defer` 120. A character group with no `group.sheets` and nothing in `group.character`: `fail` and say "add a character sheet on the Character sheets page, or a description".

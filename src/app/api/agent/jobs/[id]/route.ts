@@ -13,7 +13,9 @@ export async function GET(req: Request, { params }: Ctx) {
   return ctx ? NextResponse.json(ctx) : NextResponse.json({ error: "No such job" }, { status: 404 });
 }
 
-// Progress and outcome. Body: { note?, status?: "done"|"failed"|"deferred", error?, retryInMinutes? }
+// Progress and outcome. Body: { note?, status?: "done"|"failed"|"deferred", error?, retryInMinutes?, render? }
+// `render` keeps the Higgsfield job a slow render is waiting on, so the next run picks it up
+// instead of paying for a new one; null clears it.
 // A note also renews the lease: a run that keeps reporting is alive.
 export async function POST(req: Request, { params }: Ctx) {
   const denied = await agentDenied(req);
@@ -24,6 +26,10 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!job) return NextResponse.json({ error: "No such job" }, { status: 404 });
   const data: Record<string, unknown> = {};
   if (typeof b.note === "string") { data.note = b.note.slice(0, 500); data.leaseUntil = new Date(Date.now() + 90 * 60_000); }
+  if (b.render !== undefined) {
+    const p = job.payload && typeof job.payload === "object" && !Array.isArray(job.payload) ? (job.payload as Record<string, unknown>) : {};
+    data.payload = { ...p, render: b.render && typeof b.render === "object" ? b.render : undefined };
+  }
   // Awaiting approval: only the person decides now.
   if (job.status === "review" && b.status) return NextResponse.json({ ok: true, ignored: "The video is waiting for approval" });
   if (["done", "failed", "deferred"].includes(b.status)) {

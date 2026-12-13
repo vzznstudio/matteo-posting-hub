@@ -84,11 +84,13 @@ async function main() {
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
       break;
     }
+    // render <jobId> <higgsfieldJobId> [what it is]  |  render <jobId> clear
+    case "render": out = await call("POST", `/api/agent/jobs/${a[0]}`, { render: a[1] === "clear" ? null : { id: a[1], what: a.slice(2).join(" "), at: new Date().toISOString() } }); break;
     case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;
     case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
     case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
     default:
-      console.error("usage: hub.mjs job|note|upload|reference|post|done|fail|defer ...");
+      console.error("usage: hub.mjs job|note|upload|reference|post|render|done|fail|defer ...");
       process.exit(1);
   }
   console.log(JSON.stringify(out));
