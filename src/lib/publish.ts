@@ -125,10 +125,16 @@ export async function tiktokMediaUrl(media: { id: string; fileName: string; mime
   return publicMediaUrl(`${media.id}.h264`, copy);
 }
 
+/** TikTok (Postforme) refuses an empty caption ("caption is required"): fall back to the title, plus common tags. */
+export function captionOrFallback(caption: string, title?: string | null) {
+  if (caption.trim()) return caption;
+  return [title?.trim(), "#fyp #foryou #trending"].filter(Boolean).join("\n\n");
+}
+
 async function pfmBody(post: FullPost, accountExternalId: string, privacy: string, when: Date | null) {
   const baked = bakedFor(post, "tiktok");
   return {
-    caption: post.caption,
+    caption: captionOrFallback(post.caption, post.title),
     social_accounts: [accountExternalId],
     media: baked
       ? [{ url: publicMediaUrl(path.parse(baked).name, baked) }]

@@ -48,6 +48,10 @@ export async function createPost(b: NewPost) {
     },
   });
 
+  // No caption or title: Claude watches the video and writes them (a caption job, ahead of the long video jobs).
+  if (b.mode !== "draft" && (!post.caption.trim() || !post.title.trim())) {
+    await db.job.create({ data: { kind: "caption", postId: post.id, groupId: group.id, dueAt: new Date(Date.now() - 86400_000), note: "Waiting to write a caption" } });
+  }
   if (b.mode === "draft") return post;
   try {
     return await pushPost(post.id, b.mode === "now" ? "now" : "schedule");

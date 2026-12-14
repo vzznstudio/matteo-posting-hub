@@ -6,8 +6,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const fail = (e: unknown) => NextResponse.json({ error: (e as Error).message }, { status: 400 });
 
-// Body: { scheduledAt?, enabled?, caption?, title?, targets?: {accountId, enabled}[] }
-// Any change to a live post is re-pushed to every platform.
+// Body: { scheduledAt?, enabled?, caption?, title?, targets?: {accountId, enabled}[], retry? }
+// Any change to a live post is re-pushed to every platform. retry: true sends only the failed channels again, with the edits.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
   const b = await req.json();
@@ -29,6 +29,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   try {
     const fresh = await db.post.findUniqueOrThrow({ where: { id } });
+    if (b.retry) {
+      await db.post.update({ where: { id }, data: { enabled: true } });
+      return NextResponse.json(await retryFailed(id));
+    }
     if (!fresh.enabled) {
       await unschedulePost(id);
       return NextResponse.json(await db.post.findUnique({ where: { id } }));

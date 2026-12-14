@@ -6,11 +6,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, CheckCircle2, ExternalLink, GripVertical, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, ExternalLink, GripVertical, PencilLine, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
-import { api, Avatar, Button, formatWhen, PageHeader, STATUS_STYLE, Toggle, toLocalInput, useEscape, useToast } from "./ui";
+import { api, Avatar, Button, formatWhen, Modal, PageHeader, STATUS_STYLE, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 
 export function QueueClient({ posts: initial, groups, folders }: { posts: PostDTO[]; groups: GroupDTO[]; folders: FolderDTO[] }) {
@@ -290,6 +290,10 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
   const toast = useToast();
   const [when, setWhen] = useState(post.scheduledAt ? toLocalInput(new Date(post.scheduledAt)) : "");
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [caption, setCaption] = useState(post.caption);
+  const [title, setTitle] = useState(post.title);
+  const failed = post.targets.filter((t) => t.status === "failed" && t.enabled);
   const editable = post.status !== "published";
   const preview = post.targets.find((t) => t.account.platform === "instagram")?.account ?? post.targets[0]?.account;
   useEscape(onClose);
@@ -350,7 +354,13 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[13px] text-muted">Channels</span>
-              {post.targets.filter((t) => t.status === "failed" && t.enabled).length > 1 && (
+              <span className="flex flex-wrap gap-2">
+              {failed.length > 0 && (
+                <Button size="sm" disabled={busy !== null} onClick={() => { setCaption(post.caption); setTitle(post.title); setEditing(true); }}>
+                  <PencilLine className="size-3.5" /> Retry with edits
+                </Button>
+              )}
+              {failed.length > 1 && (
                 <Button
                   size="sm"
                   disabled={busy !== null}
@@ -360,6 +370,7 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
                   <RotateCw className="size-3.5" /> Retry all failed
                 </Button>
               )}
+              </span>
             </div>
             <div className="overflow-hidden rounded-2xl border border-line">
               {post.targets.map((t) => {
@@ -419,6 +430,41 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
             </span>
           </button>
         </div>
+        <AnimatePresence>
+          {editing && (
+            <Modal
+              title="Retry with edits"
+              onClose={() => setEditing(false)}
+              footer={
+                <>
+                  <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+                  <Button
+                    variant="primary"
+                    loading={busy === "edit"}
+                    disabled={busy !== null}
+                    onClick={() => run("edit", () => api(`/api/posts/${post.id}`, { method: "PATCH", json: { caption, title, retry: true } }), `Retrying ${failed.length} channel${failed.length > 1 ? "s" : ""} with your edits`).then(() => setEditing(false))}
+                  >
+                    <RotateCw className="size-4" /> Save and retry
+                  </Button>
+                </>
+              }
+            >
+              <div className="space-y-4">
+                <p className="text-[13px] text-muted">
+                  Retries {failed.map((t) => `${t.account.name} (${PLATFORM_LABEL[t.account.platform]})`).join(", ")} with the text below. The video stays. To change the video or the sound, use Repost: it opens Create with everything filled in.
+                </p>
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] text-muted">Caption</span>
+                  <textarea className="field min-h-[120px] w-full" rows={5} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="TikTok needs a caption: even a line and a few hashtags" />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] text-muted">Title (YouTube, TikTok)</span>
+                  <input className="field w-full" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
+                </label>
+              </div>
+            </Modal>
+          )}
+        </AnimatePresence>
         <div className="flex items-center justify-between gap-2 border-t border-line px-6 py-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
           <Button
             variant="danger"

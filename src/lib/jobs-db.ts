@@ -93,8 +93,17 @@ export async function jobContext(jobId: string) {
   // The Planner's choice for this group: model and length.
   const planner = cleanPlanner((await getSettings()).planner);
   const allot = group ? planner.allot[group.id] ?? null : null; // keyed by group id
+  // Caption jobs: the post that needs a caption, with its files.
+  const post = job.kind === "caption" && job.postId
+    ? await db.post.findUnique({ where: { id: job.postId }, include: { media: { include: { media: true }, orderBy: { position: "asc" } }, targets: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
+    : null;
   return {
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
+    post: post && {
+      id: post.id, format: post.format, caption: post.caption, title: post.title, scheduledAt: post.scheduledAt, status: post.status,
+      media: post.media.map((m) => ({ url: publicMediaUrl(m.media.id, m.media.fileName), mime: m.media.mime })),
+      platforms: post.targets.filter((t) => t.enabled).map((t) => t.account.platform),
+    },
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
     group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, sheets: sheetUrls, outfits: sheetUrls.length ? group.outfitsUrl : null, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
     niches: [...new Set(mixes.map((m) => m.referenceGroup))],
@@ -224,4 +233,27 @@ export async function ensureWeeklyResearch() {
     if (job) { await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), weekly: true } } }); i++; }
   }
   if (!rgs.length) await db.job.create({ data: { kind: "research", dueAt: due, status: "cancelled", note: "No reference group with accounts and posting groups", payload: { weekly: true } } });
+}
+
+/**
+ * A caption job's result: fill the post's empty caption and/or title (never overwrite what a person wrote) and
+ * send it again to every platform it hasn't published on yet, so the scheduled copies carry the new text.
+ */
+export async function finishCaption(jobId: string, b: { caption?: string; title?: string }) {
+  const job = await db.job.findUnique({ where: { id: jobId } });
+  if (!job || job.kind !== "caption" || !job.postId) throw new Error("Not a caption job");
+  const post = await db.post.findUnique({ where: { id: job.postId } });
+  if (!post) { await db.job.update({ where: { id: jobId }, data: { status: "cancelled", note: "The post was deleted" } }); return { ok: true, skipped: "post deleted" }; }
+  const data: { caption?: string; title?: string } = {};
+  if (!post.caption.trim() && b.caption?.trim()) data.caption = b.caption.trim().slice(0, 5000);
+  if (!post.title.trim() && b.title?.trim()) data.title = b.title.trim().slice(0, 100);
+  if (Object.keys(data).length) await db.post.update({ where: { id: post.id }, data });
+  let resent = false;
+  if (Object.keys(data).length && post.enabled && post.status !== "published" && post.scheduledAt && post.scheduledAt.getTime() > Date.now() + 2 * 60_000) {
+    const { pushPost } = await import("./publish");
+    await pushPost(post.id, "schedule");
+    resent = true;
+  }
+  await db.job.update({ where: { id: jobId }, data: { status: "done", leaseUntil: null, note: Object.keys(data).length ? `Wrote the ${Object.keys(data).join(" and ")}${resent ? "; sent again to the platforms" : post.status === "published" ? " (already posted: kept for the record)" : ""}` : "Nothing to fill: a person had already written them" } });
+  return { ok: true, filled: Object.keys(data), resent };
 }

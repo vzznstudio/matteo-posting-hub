@@ -88,13 +88,15 @@ async function main() {
     case "credits": out = await call("POST", "/api/agent/credits", { jobId: a[0], credits: Number(a[1]), model: a[2], seconds: flag(a, "--seconds"), kind: flag(a, "--kind"), hfJobId: flag(a, "--hf"), what: flag(a, "--what"), url: flag(a, "--url") }); break;
     // render <jobId> <higgsfieldJobId> [what it is]  |  render <jobId> clear
     case "render": out = await call("POST", `/api/agent/jobs/${a[0]}`, { render: a[1] === "clear" ? null : { id: a[1], what: a.slice(2).join(" "), at: new Date().toISOString() } }); break;
+    // caption <jobId> <caption.txt> [--title "..."]: a caption job's result
+    case "caption": out = await call("POST", `/api/agent/jobs/${a[0]}/caption`, { caption: fs.readFileSync(a[1], "utf8"), title: flag(a, "--title") ?? "" }); break;
     // replace-media <postId> <mediaId>: swap the video of a scheduled post and schedule it again
     case "replace-media": out = await call("POST", `/api/agent/posts/${a[0]}/media`, { mediaId: a[1] }); break;
     case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;
     case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
     case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
     default:
-      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|done|fail|defer ...");
+      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|done|fail|defer ...");
       process.exit(1);
   }
   console.log(JSON.stringify(out));
