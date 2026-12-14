@@ -84,11 +84,12 @@ export type PlanPost = { key: string; day: number; minute: number };
 /**
  * Deterministic week plan: every key gets its posts a week (7 by default), at most 2 per day (so at
  * 7 a week never more than 3 empty days in a row), spread so the whole set follows DAY_WEIGHT, at
- * 13:00-23:00 with the fewest posts sharing a time slot.
+ * 13:00-23:00 with the fewest posts sharing a time slot. Monday is the test day: every key posts
+ * exactly once on Monday, and the rest of its posts go Tuesday to Sunday.
  */
 export function schedule(keys: string[], perWeek: number | ((key: string) => number) = POSTS_PER_WEEK): PlanPost[] {
   if (!keys.length) return [];
-  const want = keys.map((k) => Math.max(0, Math.min(14, Math.round(typeof perWeek === "number" ? perWeek : perWeek(k)))));
+  const want = keys.map((k) => Math.max(0, Math.min(13, Math.round(typeof perWeek === "number" ? perWeek : perWeek(k)))));
   const total = want.reduce((a, b) => a + b, 0);
   const wSum = DAY_WEIGHT.reduce((a, b) => a + b, 0);
   const target = DAY_WEIGHT.map((w) => (total * w) / wSum);
@@ -105,9 +106,10 @@ export function schedule(keys: string[], perWeek: number | ((key: string) => num
       const count = counts[i];
       let best = -1;
       let bestScore = -Infinity;
-      for (let k = 0; k < 7; k++) {
+      if (p === 0) best = 0; // the first post of every key is its Monday post
+      for (let k = 0; k < 7 && p > 0; k++) {
         const d = (k + i + p) % 7; // rotate the tie-break so accounts don't all pick the same day
-        if (count[d] >= MAX_PER_DAY) continue;
+        if (d === 0 || count[d] >= MAX_PER_DAY) continue; // Monday holds exactly one post per key
         const score = target[d] - dayLoad[d] - (count[d] ? 0.5 : 0); // mild preference for a new day over a second post
         if (score > bestScore + 1e-9) { bestScore = score; best = d; }
       }

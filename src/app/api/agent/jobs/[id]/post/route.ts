@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const b = await req.json();
   try {
     const r = await finishGenerate(id, { mediaId: String(b.mediaId), caption: b.caption, title: b.title });
-    return NextResponse.json({ ok: true, ...r, next: "The video waits for a person's approval. Your work on this job is done: do not call done." });
+    return NextResponse.json({ ok: true, ...r, next: r.waiting ? "The video waits for a person's approval. Your work on this job is done: do not call done." : "Scheduled at its slot (autopilot). Your work on this job is done: do not call done." });
   } catch (e) {
     const msg = (e as Error).message;
     await db.job.update({ where: { id }, data: { error: msg.slice(0, 2000) } }).catch(() => {});

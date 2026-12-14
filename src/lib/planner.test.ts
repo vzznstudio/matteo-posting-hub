@@ -37,7 +37,7 @@ test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 13:00-23:00, 
     for (const p of mine) for (const q of mine) if (p !== q && p.day === q.day) assert.ok(Math.abs(p.minute - q.minute) >= 180);
   }
   plan.forEach((p) => { perDay[p.day]++; assert.ok(p.minute >= FIRST_MIN && p.minute <= LAST_MIN); });
-  assert.equal(perDay[0], Math.min(...perDay), "Monday is the lightest day");
+  assert.equal(perDay[0], keys.length, "Monday: exactly one post per key");
   assert.ok(perDay[5] > perDay[3] && perDay[4] > perDay[1], "weekend heavier than midweek");
   assert.deepEqual(schedule(keys), plan, "deterministic");
 });
@@ -49,9 +49,9 @@ test("toCsv quotes only when needed", () => {
 test("schedule: per-key frequency, fewer posts land on the best days", () => {
   const plan = schedule(["a", "b", "c"], (k) => ({ a: 5, b: 3, c: 14 })[k]!);
   const n = (k: string) => plan.filter((p) => p.key === k).length;
-  assert.deepEqual([n("a"), n("b"), n("c")], [5, 3, 14]);
+  assert.deepEqual([n("a"), n("b"), n("c")], [5, 3, 13]); // 13 at most: one on Monday, two on each other day
   const b = plan.filter((p) => p.key === "b");
-  assert.ok(b.every((p) => p.day > 0) && b.filter((p) => p.day >= 4).length >= 2, "3 a week skip Monday, mostly Fri-Sun");
+  assert.ok(b.filter((p) => p.day === 0).length === 1 && b.filter((p) => p.day >= 4).length >= 1, "one on Monday, the rest mostly Fri-Sun");
   assert.equal(cleanPlanner({ allot: { g: { type: "manual", length: 40, perWeek: 99 } } }).allot.g.perWeek, 7);
   assert.equal(cleanPlanner({ allot: { g: { perWeek: 0 } } }).allot.g.perWeek, 0);
   assert.equal(schedule(["a", "b"], (k) => (k === "a" ? 0 : 3)).filter((p) => p.key === "a").length, 0);

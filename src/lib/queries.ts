@@ -181,5 +181,5 @@ export async function getPlanData() {
       });
     return { groupId: g.id, name: g.name, mix: g.mix, queued, made: mine.filter((r) => r.status === "made").length, items };
   });
-  return { characters, makeVideos: s.makeVideos };
+  return { characters, makeVideos: s.makeVideos, autopilot: s.autopilot };
 }

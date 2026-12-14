@@ -3,8 +3,9 @@
 // Unmade plans roll back to the front of the queue. Videos are only made when Settings.makeVideos is on.
 import { db, getSettings } from "./db";
 import { log } from "./log";
-import { cleanPlanner } from "./planner";
+import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
 import { generationDue, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
+import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
 
@@ -47,7 +48,7 @@ export type GroupPlan = { groupId: string; name: string; note?: string; slots: n
  * Fill one week's free Planner slots for every character with a mix. `offset` 0 = this week, 1 = next.
  * Idempotent: slots already planned or holding a post stay; only free ones are filled.
  */
-export async function planWeek(offset = 1, now = new Date()) {
+export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: number; m: number; d: number }; leadH?: number } = {}) {
   await syncQueues();
   await rollOver(now);
   const s = await getSettings();
@@ -56,9 +57,12 @@ export async function planWeek(offset = 1, now = new Date()) {
   const [groups, folders, mixes] = await Promise.all([
     db.group.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true } }),
     db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true } }),
-    db.groupMix.findMany({ where: { weight: { gt: 0 } } }),
+    db.groupMix.findMany({ where: { weight: { gt: 0 } }, orderBy: { referenceGroup: "asc" } }), // a 50/50 tie goes to the first name
   ]);
   const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
+  const dayStart = opts.day && localToUtc(opts.day.y, opts.day.m, opts.day.d, 0, tz), dayEnd = opts.day && localToUtc(opts.day.y, opts.day.m, opts.day.d + 1, 0, tz);
+  const lead = (opts.leadH ?? MIN_LEAD_H) * 3600_000;
+  const used = new Set<string>(); // reels given out in this run: two characters get two different reels when the queue allows
   const w = weekStart(now, tz, offset), w0 = weekStart(now, tz, offset - (WINDOW_WEEKS - 1));
   const start = localToUtc(w.y, w.m, w.d, 0, tz), end = localToUtc(w.y, w.m, w.d + 7, 0, tz), windowStart = localToUtc(w0.y, w0.m, w0.d, 0, tz);
   const out: GroupPlan[] = [];
@@ -76,7 +80,7 @@ export async function planWeek(offset = 1, now = new Date()) {
       db.post.findMany({ where: { groupId: g.id, scheduledAt: { gte: start, lt: end } }, select: { scheduledAt: true } }),
     ]);
     const taken = new Set([...mine.filter((a) => a.slotAt! >= start).map((a) => a.slotAt!.getTime()), ...posts.map((p) => p.scheduledAt!.getTime())]);
-    const free = all.filter((t) => !taken.has(t.getTime()) && t.getTime() >= now.getTime() + MIN_LEAD_H * 3600_000);
+    const free = all.filter((t) => !taken.has(t.getTime()) && t.getTime() >= now.getTime() + lead && (!dayStart || (t >= dayStart && t < dayEnd!)));
     const got = (rg: string) => mine.filter((a) => a.referenceGroup === rg).length;
     const q = quotas(free.length, mix.map((m) => ({ rg: m.referenceGroup, weight: m.weight, got: got(m.referenceGroup) })), mine.length);
 
@@ -89,7 +93,9 @@ export async function planWeek(offset = 1, now = new Date()) {
       const views = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true } })).map((r) => [r.id, r.views ?? 0]));
       // Rolled over first, then the most viewed, then the oldest pick.
       queue.sort((a, b) => b.rolled - a.rolled || (views.get(b.referenceId) ?? 0) - (views.get(a.referenceId) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime());
-      byRg[m.referenceGroup] = queue.slice(0, want);
+      const pick = [...queue.filter((a) => !used.has(a.referenceId)), ...queue.filter((a) => used.has(a.referenceId))].slice(0, want);
+      for (const a of pick) used.add(a.referenceId);
+      byRg[m.referenceGroup] = pick;
       if (queue.length < want) short[m.referenceGroup] = want - queue.length;
     }
     const order = interleave(byRg);
@@ -120,9 +126,71 @@ export async function releaseJobs() {
   return todo.length;
 }
 
-/** Sunday from 21:00 (Italy): plan next week, after the day's picks. Called hourly; planWeek is idempotent. */
+/** Sunday from 21:00 (Italy): plan next week, after the day's picks. Called hourly; planWeek is idempotent. Off on autopilot. */
 export async function ensureWeeklyPlan(now = new Date()) {
-  const l = localDate(now, (await getSettings()).timezone);
+  const s = await getSettings();
+  if (s.autopilot) return;
+  const l = localDate(now, s.timezone);
   if (l.weekday !== 6 || l.minute < 21 * 60) return;
   await planWeek(1, now);
+}
+
+const DONE = ["done", "failed", "cancelled"];
+export const dayKey = (l: { y: number; m: number; d: number }) => `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
+
+/**
+ * Autopilot (Settings.autopilot), every day from 00:30 Italy time (05:00 in India): research the reference
+ * groups that today's Planner slots draw from, then pick their most viewed new reels, plan only today's
+ * slots (a different reel per character where the queue allows) and queue the videos. Finished videos are
+ * scheduled at their slot without waiting for approval (finishGenerate). Called every 10 minutes; each step
+ * runs once a day.
+ */
+export async function runDaily(now = new Date()) {
+  const s = await getSettings();
+  if (!s.autopilot) return;
+  const tz = s.timezone;
+  const l = localDate(now, tz);
+  if (l.minute < 30) return;
+  const day = dayKey(l);
+  const dayStart = localToUtc(l.y, l.m, l.d, 0, tz);
+  if (await db.log.findFirst({ where: { area: "autopilot", message: { startsWith: `${day} planned` } } })) return;
+
+  const planner = cleanPlanner(s.planner);
+  const [groups, folders, mixes, rgs] = await Promise.all([
+    db.group.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true } }),
+    db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true } }),
+    db.groupMix.findMany({ where: { weight: { gt: 0 } } }),
+    db.referenceGroup.findMany(),
+  ]);
+  const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
+  const todays = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.day === l.weekday);
+  // How many of today's posts can come from each reference group (a character with two groups counts for both).
+  const need: Record<string, number> = {};
+  for (const p of todays) for (const m of mixes.filter((x) => x.groupId === p.key)) need[m.referenceGroup] = (need[m.referenceGroup] ?? 0) + 1;
+  const wanted = rgs.filter((r) => need[r.name] && r.handles.length);
+
+  // 1. Research, once a day.
+  const jobs = (await db.job.findMany({ where: { kind: "research", createdAt: { gte: new Date(dayStart.getTime() - 3600_000) } } }))
+    .filter((j) => (j.payload as { daily?: string } | null)?.daily === day);
+  if (!jobs.length) {
+    for (const rg of wanted) {
+      const job = await queueResearch(rg.id, MAX_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${rg.name}" not queued: ${(e as Error).message}`); return null; });
+      if (job) await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), daily: day } } });
+    }
+    await log("info", "autopilot", `${day} research queued for ${wanted.map((r) => r.name).join(", ") || "nothing"} (${todays.length} posts today)`);
+    if (wanted.length) return;
+  }
+  if (jobs.some((j) => !DONE.includes(j.status))) return; // research still running
+
+  // 2. Pick: the most viewed reels research brought in (still pending), a few more than today needs.
+  let picked = 0;
+  for (const rg of wanted) {
+    const top = await db.reference.findMany({ where: { niche: rg.name, status: "pending" }, orderBy: [{ views: "desc" }, { createdAt: "desc" }], take: need[rg.name] + 2 });
+    if (top.length) await db.reference.updateMany({ where: { id: { in: top.map((r) => r.id) } }, data: { status: "selected" } });
+    picked += top.length;
+  }
+  // 3. Plan today's slots only (lead time 2 h: a late video posts a little late) and queue the videos.
+  const res = await planWeek(0, now, { day: l, leadH: 2 });
+  const filled = res.groups.reduce((a, g) => a + Object.values(g.planned).reduce((x, y) => x + y, 0), 0);
+  await log("info", "autopilot", `${day} planned: ${picked} reels picked, ${filled} of ${todays.length} posts planned, ${res.jobs} videos queued`);
 }

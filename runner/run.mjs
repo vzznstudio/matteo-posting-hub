@@ -23,9 +23,9 @@ const TOKEN = process.env.AGENT_TOKEN || "";
 const CLAUDE = process.env.CLAUDE_BIN || "claude";
 const WORK = process.env.WORK_DIR || path.join(DIR, "work");
 const LOCK = path.join(DIR, ".lock");
-const TIMEOUT_MIN = { research: 150, brief: 40, generate: 80 };
+const TIMEOUT_MIN = { research: 150, brief: 40, generate: 120 };
 // Claude model per job kind; CLAUDE_MODEL in .env covers the rest.
-const MODEL = { generate: "claude-sonnet-5-5" };
+const MODEL = { research: "claude-sonnet-5-5", generate: "claude-opus-5-5" }; // finding: Sonnet; watching and prompt writing: Opus
 // Pre-allowed tools: a headless run can't answer permission prompts, and root may not skip them.
 const ALLOWED = (process.env.RUNNER_ALLOWED_TOOLS || "Bash Read Write Edit Glob Grep Skill Agent WebFetch TodoWrite mcp__claude_ai_Higgsfield").split(/\s+/).filter(Boolean);
 

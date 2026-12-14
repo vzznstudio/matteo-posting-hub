@@ -5,6 +5,7 @@ import { planWeek, releaseJobs } from "@/lib/plan";
 
 // Body: { action: "plan", week: 0 | 1 } fills that week's free slots from the queues (0 = this week, 1 = next).
 //       { action: "videos", on: boolean } switches making videos from the plan on or off.
+//       { action: "autopilot", on: boolean } daily research, pick, plan, make and schedule with no approval (turns videos on).
 export async function POST(req: Request) {
   const b = await req.json();
   if (b.action === "plan") {
@@ -13,6 +14,12 @@ export async function POST(req: Request) {
     } catch (e) {
       return NextResponse.json({ error: (e as Error).message }, { status: 400 });
     }
+  }
+  if (b.action === "autopilot") {
+    await getSettings();
+    await db.settings.update({ where: { id: 1 }, data: { autopilot: !!b.on, ...(b.on ? { makeVideos: true } : {}) } });
+    await log("info", "pipeline", `Autopilot turned ${b.on ? "on: every day from 00:30 research, pick, plan today and make videos, scheduled without approval" : "off"}`);
+    return NextResponse.json({ ok: true });
   }
   if (b.action === "videos") {
     await getSettings();

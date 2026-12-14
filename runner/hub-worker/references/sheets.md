@@ -21,7 +21,7 @@ Skip near-duplicates, images in a different art style, and images with other peo
 
 ## 3. New outfit from Pinterest (`group.outfits` set)
 
-`group.outfits` is a Pinterest link (a pin or a board) of outfits for this character, so the clothes change from video to video. When it is set and the video's scene suits that kind of clothing (gym wear in a workout, but not a ball gown in a gym), dress the character in one of them. It replaces step 2's clothing choice.
+`group.outfits` is a Pinterest link (a pin, a board or a search) of outfits for this character, so the clothes change from video to video. When it is set, dress the character in one of them for every video; it replaces step 2's clothing choice. `group.character` may say how this character dresses (always gym wear, classy, modern gym clothing): that note wins over the scene, so pick the Pinterest image that fits it.
 
 1. `node <skill_dir>/scripts/pins.mjs "<group.outfits>" --max=40 > pins.json`: the outfit images on that page (736px URLs; the first is the pin itself). Exit 2 or an empty list: skip this section and say so in a `note`.
 2. Pick one at random (`shuf -n1`) from those not yet in `/root/hub-runner/outfits-used/<group.id>.txt` (one URL per line; all used: start over). Look at it: one person, the whole outfit visible. A collage, a flat lay, no clear outfit: pick again (at most 3 tries). Download it to `outfit.jpg`.
@@ -38,7 +38,7 @@ Only when it matters for the video and neither a reference nor a description in 
 - `generate_image` with `model: "seedream_5_5"`, `resolution: "2k"`, `aspect_ratio: "9:16"` (full body) or `"3:4"` (half body), `medias`: the 1-3 best references as `image_references` (front face first).
 - Prompt: `Same character exactly: same face, proportions, hair, skin tone and art style as the reference. Change only: <the outfit / the angle / the pose>. Full body, plain light grey background, even soft light, no text.`
 - 1.5 credits each; at most 3 per video, the Pinterest outfit included. Quote with `estimate_image_cost` first, as with every spend.
-- Check it against the face image before using it: same face shape, eyes, hair and colouring, same art style. Drifted: one retry with the drift named in the prompt, then drop it and use the closest reference.
+- Check it against the face image before using it: same face shape, eyes, hair and colouring, same art style. Drifted: no retry, drop it and use the closest reference.
 - A good variant goes into the picked set in place of the image it improves on (still at most 10).
 
 List each variant in `generation.json` `variants`: `{ "for": "<what it adds>", "prompt", "jobId", "url", "used": true|false }`, and the picked references in `sheetsUsed` (their URLs, in reference order).

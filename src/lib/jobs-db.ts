@@ -118,6 +118,12 @@ export async function finishGenerate(jobId: string, b: Output) {
     where: { id: jobId },
     data: { status: "review", leaseUntil: null, error: null, note: "Ready: waiting for approval on Research > Output approval", payload: { ...p, output: { mediaId: b.mediaId, caption: b.caption ?? "", title: b.title ?? "" } } as never },
   });
+  // Autopilot: no approval step, the video goes straight to its slot (a person can still delete the post).
+  if ((await getSettings()).autopilot) {
+    await approveOutput(jobId);
+    await log("info", "pipeline", `Video of job ${jobId} is ready and scheduled (autopilot)`);
+    return { waiting: false };
+  }
   await log("info", "pipeline", `Video of job ${jobId} is ready and waiting for approval`);
   return { waiting: true };
 }
@@ -205,6 +211,7 @@ export async function recordResult(jobId: string, result: unknown) {
  */
 export async function ensureWeeklyResearch() {
   const s = await getSettings();
+  if (s.autopilot) return; // the daily run researches instead
   const due = researchDue(new Date(), s.timezone);
   if (due > new Date()) return;
   // Any research since Sunday 00:30 (weekly or by hand) counts as this week's.

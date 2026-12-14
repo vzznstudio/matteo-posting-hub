@@ -13,7 +13,7 @@ import type { OutputDTO, WeekDTO, WeekPlanDTO } from "@/lib/week";
 import { Outputs, WeekGrid, WeekPicker } from "./ResearchWeek";
 
 type Tab = "review" | "output" | "plan" | "pipeline" | "references" | "mix" | "characters";
-type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean };
+type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean; autopilot: boolean };
 type Props = {
   tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO; folders: FolderDTO[];
   weeks: WeekDTO[]; weekPlan: WeekPlanDTO; outputs: OutputDTO[];
@@ -1064,8 +1064,33 @@ function Plan({ plan, groups }: { plan: PlanDTO; groups: GroupDTO[] }) {
       setBusy(null);
     }
   }
+  async function autopilot(on: boolean) {
+    if (on && !window.confirm("Turn on autopilot? Every day from 00:30 Italy time Claude researches, picks the most viewed reels, plans that day's posts, makes the videos and schedules them without asking. It spends Higgsfield credits.")) return;
+    setBusy("auto");
+    try {
+      await api("/api/plan", { method: "POST", json: { action: "autopilot", on } });
+      toast(on ? "Autopilot is on" : "Autopilot is off: finished videos wait in Output approval again");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <div className="min-w-0 flex-1 space-y-1 text-[13.5px]">
+          <p className="font-semibold">Autopilot: <span className={plan.autopilot ? "text-ok" : "text-muted"}>{plan.autopilot ? "on" : "off"}</span></p>
+          <p className="max-w-[75ch] text-muted">
+            Every day from 00:30 Italy time (05:00 in India) Claude researches the reference groups that day&apos;s posts need, picks the most viewed reels,
+            plans that day, makes the videos and schedules them at their slots with no approval step. Every Monday each character posts once.
+          </p>
+        </div>
+        <Button variant={plan.autopilot ? "danger" : "primary"} loading={busy === "auto"} disabled={!!busy} onClick={() => autopilot(!plan.autopilot)}>
+          {plan.autopilot ? "Turn autopilot off" : "Turn autopilot on"}
+        </Button>
+      </div>
       <div className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <div className="min-w-0 flex-1 space-y-1.5 text-[13.5px] text-muted">
           <p className="max-w-[75ch]">
