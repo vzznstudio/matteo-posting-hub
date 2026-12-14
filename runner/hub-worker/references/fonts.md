@@ -11,8 +11,10 @@ Installed on the VPS in `/usr/share/fonts/truetype/zt/` (use these family names 
 | `Superbusy Activity` | playful, always in caps (needs about 1.3x the size of the others) |
 | `ZT Formom` | elegant serif: only when the source's titles are an elegant serif |
 
-Approved choices (set by the person; until set, use ZT Nature Bold for titles and ZT Nature Medium for subtitles):
-- Subtitles: (pending approval)
-- Titles / on-screen text: (pending approval)
+Approved (14 Dec 2026):
+- `Dx Monstral`: big headings and all workout text (exercise names, reps, big numbers).
+- `Franie Black`: single bold words (labels like PHONE, BILLS, IN-LAWS over a cartoon).
+- `ZT Nature` Bold: subtitles and any longer text (`--font "ZT Nature" --bold 1`; in overlays `"font": "ZT Nature Bold"`).
+- `Superbusy Activity` (caps) and `Monigue` are allowed when the source's style calls for them; `ZT Formom` only for an elegant serif source.
 
 Borders: none on heavy fonts or workout text; 2-3 px (max 5) only when the source's text has one.

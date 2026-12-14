@@ -18,7 +18,7 @@ plus, for workout videos, pictures and form lines (x, y, w as a share of the fra
 Text placed like the source's (any text event with x and y): {"text", "start", "end", "x", "y" (its centre, shares of the
 frame), "size" (font height / frame height), "font", "color", "spacing" (letter spacing px), "caps", "stroke" (px, 0-5),
 "strokeColor", "shadow", "an" (5 = centred on x,y; 4 = left edge at x)}.
-Subtitle look: --sub-size 0.03 (share of height) --sub-bottom 0.70 (where the line's bottom sits) --stroke 0 (px, max 5).
+Subtitle look: --sub-size 0.03 (share of height) --sub-bottom 0.70 (where the line's bottom sits) --stroke 0 (px, max 5) --bold 1.
 Exit 3: nothing to burn (no speech and no overlays): post the render as it is.
 """
 import difflib
@@ -119,7 +119,7 @@ def esc(t):
     return t.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", "\\N")
 
 
-def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, stroke=0):
+def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, stroke=0, bold=False):
     size = round(h * sub_size)
     stroke = max(0, min(5, float(stroke)))  # a light border at most
     lines = [
@@ -127,7 +127,7 @@ def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, str
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bottom centre, a third up from the bottom: clear of the Reels / Shorts / TikTok buttons and caption.
-        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,{stroke:g},0,2,{round(w * 0.08)},{round(w * 0.08)},{round(h * (1 - sub_bottom))},1",
+        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,{-1 if bold else 0},0,0,0,100,100,0,0,1,{stroke:g},{1 if stroke else 0},2,{round(w * 0.08)},{round(w * 0.08)},{round(h * (1 - sub_bottom))},1",
         # On-screen text: bold sans titles, ZT Nature text; plain white like the subtitles.
         f"Style: Title,{TITLE_FONT},{round(h * 0.046)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
         f"Style: Text,ZT Nature,{round(h * 0.034)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
@@ -176,7 +176,7 @@ def hear(video, lang=None, model="small"):
     return heard, info.language
 
 
-def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_path=None, sub_size=0.03, sub_bottom=0.70, stroke=0):
+def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_path=None, sub_size=0.03, sub_bottom=0.70, stroke=0, bold=False):
     overlays = json.load(open(overlays_path, encoding="utf-8-sig")) if overlays_path else []
     probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", video]))
     w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
@@ -193,7 +193,7 @@ def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_p
         print(json.dumps({"subtitles": False, "overlays": 0, "reason": "no speech in the render and no overlays"}))
         sys.exit(3)
     ass_path = os.path.splitext(out)[0] + ".ass"
-    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays, sub_size, sub_bottom, stroke))
+    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays, sub_size, sub_bottom, stroke, bold))
     flt = "ass=" + ass_path.replace("\\", "/").replace(":", "\\:") + ":fontsdir=" + FONT_DIR
     # Pictures (muscle maps) first, faded in and out at their times, then the text and lines on top.
     imgs = [o for o in overlays if o.get("kind") == "image"]
@@ -231,7 +231,7 @@ def selftest():
     assert "\\1c&HD0E035&" in out and "\\p1}m " in out and out.count("Dialogue:") == 1, out
     out = ass([("hi", 0, 0.3)], 1080, 1920, overlays=[{"text": "3x10", "start": 1, "end": 2, "x": 0.5, "y": 0.21, "size": 0.03, "font": "Franie Black", "color": "#A78BFA", "stroke": 9},
                                                     {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 1, "end": 2}], stroke=2)
-    assert "\\pos(540,403)\\fs58" in out and "\\fnFranie Black" in out and "\\bord5" in out and ",2,0,2," in out, out
+    assert "\\pos(540,403)\\fs58" in out and "\\fnFranie Black" in out and "\\bord5" in out and ",2,1,2," in out, out
     print("selftest ok")
 
 
@@ -246,7 +246,7 @@ if __name__ == "__main__":
     elif len(a) >= 3:
         opt = dict(zip(a[3::2], a[4::2]))
         run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT), opt.get("--overlays"),
-            float(opt.get("--sub-size", 0.03)), float(opt.get("--sub-bottom", 0.70)), float(opt.get("--stroke", 0)))
+            float(opt.get("--sub-size", 0.03)), float(opt.get("--sub-bottom", 0.70)), float(opt.get("--stroke", 0)), opt.get("--bold", "0") == "1")
     else:
         print(__doc__)
         sys.exit(2)
