@@ -228,7 +228,8 @@ function Row({ post: p, draggable, onOpen, onToggle, selected }: { post: PostDTO
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`group flex items-center gap-3 rounded-2xl border bg-surface p-2.5 pr-4 transition-[border-color,box-shadow,opacity] md:gap-4 ${
+      title={p.research ? "Made by research" : undefined}
+      className={`group flex items-center gap-3 rounded-2xl border ${p.research ? "bg-[rgba(40,78,190,0.14)]" : "bg-surface"} p-2.5 pr-4 transition-[border-color,box-shadow,opacity] md:gap-4 ${
         isDragging ? "relative z-10 border-line-strong shadow-[0_24px_48px_-12px_rgba(0,0,0,0.9)]" : "border-line hover:border-line-strong"
       } ${!p.enabled && onToggle ? "opacity-55" : ""} ${selected ? "border-accent! bg-accent/10" : ""}`}
     >
@@ -265,6 +266,7 @@ function Row({ post: p, draggable, onOpen, onToggle, selected }: { post: PostDTO
             <span className="tabular" suppressHydrationWarning>{formatWhen(p.scheduledAt)}</span>
             {" · "}{p.format === "reel" ? "Reel" : "Carousel"}
             {p.groupName ? ` · ${p.groupName}` : ""}
+            {p.research && <span className="text-[#8fa8ff]"> · Research</span>}
           </span>
           <span className="mt-1.5 flex items-center gap-2">
             <span className="flex">

@@ -64,6 +64,7 @@ export async function getPosts(): Promise<PostDTO[]> {
     id: p.id,
     groupId: p.groupId,
     groupName: p.group?.name ?? null,
+    research: !!p.referenceId,
     format: p.format as PostDTO["format"],
     caption: p.caption,
     title: p.title,

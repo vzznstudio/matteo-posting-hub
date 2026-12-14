@@ -75,6 +75,7 @@ export type PostDTO = {
   status: string;
   media: MediaDTO[];
   targets: TargetDTO[];
+  research: boolean; // made by the research pipeline (it remakes a reference reel), not posted by hand
 };
 
 export const mediaUrl = (id: string, fileName: string) => {
