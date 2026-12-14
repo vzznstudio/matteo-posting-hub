@@ -8,6 +8,13 @@ import { generationDue, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_
 import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
+const REUSE_GAP_DAYS = 3; // a reel another account posted in the last 3 days is only reused when nothing fresh is left
+
+/** Reels any account has planned or posted between `from` and `to`. */
+async function recentlyUsed(from: Date, to: Date) {
+  const rows = await db.assignment.findMany({ where: { status: { in: ["planned", "made"] }, slotAt: { gte: from, lt: to } }, select: { referenceId: true } });
+  return new Set(rows.map((r) => r.referenceId));
+}
 
 /** Every picked reel is in the queue of every character of its reference group; unpicked ones leave the queues. */
 export async function syncQueues() {
@@ -62,9 +69,10 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
   const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
   const dayStart = opts.day && localToUtc(opts.day.y, opts.day.m, opts.day.d, 0, tz), dayEnd = opts.day && localToUtc(opts.day.y, opts.day.m, opts.day.d + 1, 0, tz);
   const lead = (opts.leadH ?? MIN_LEAD_H) * 3600_000;
-  const used = new Set<string>(); // reels given out in this run: two characters get two different reels when the queue allows
   const w = weekStart(now, tz, offset), w0 = weekStart(now, tz, offset - (WINDOW_WEEKS - 1));
   const start = localToUtc(w.y, w.m, w.d, 0, tz), end = localToUtc(w.y, w.m, w.d + 7, 0, tz), windowStart = localToUtc(w0.y, w0.m, w0.d, 0, tz);
+  // Reels other accounts have around these days (or got earlier in this run): two accounts get two different reels when the queue allows.
+  const used = await recentlyUsed(new Date((dayStart ?? start).getTime() - REUSE_GAP_DAYS * 86400_000), dayEnd ?? end);
   const out: GroupPlan[] = [];
 
   for (const g of groups) {
@@ -212,7 +220,9 @@ export async function swapFailedReel(jobId: string) {
   if (!queue.length) return null;
   const views = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true } })).map((r) => [r.id, r.views ?? 0]));
   queue.sort((a, b) => b.rolled - a.rolled || (views.get(b.referenceId) ?? 0) - (views.get(a.referenceId) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime());
-  const next = queue[0];
+  // Prefer a reel no other account has around this slot.
+  const taken = await recentlyUsed(new Date(job.slotAt.getTime() - REUSE_GAP_DAYS * 86400_000), new Date(job.slotAt.getTime() + 86400_000));
+  const next = queue.find((a) => !taken.has(a.referenceId)) ?? queue[0];
   const fresh = await db.job.create({ data: { kind: "generate", referenceId: next.referenceId, groupId: job.groupId, slotAt: job.slotAt, dueAt: new Date(), payload: { swappedFrom: jobId } } });
   await db.assignment.update({ where: { id: next.id }, data: { status: "planned", slotAt: job.slotAt, jobId: fresh.id } });
   if (failed) await db.assignment.update({ where: { id: failed.id }, data: { status: "skipped", slotAt: null } });
