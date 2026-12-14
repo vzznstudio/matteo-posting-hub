@@ -3,6 +3,7 @@ import { agentDenied } from "@/lib/agent";
 import { db } from "@/lib/db";
 import { log } from "@/lib/log";
 import { jobContext } from "@/lib/jobs-db";
+import { swapFailedReel } from "@/lib/plan";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,5 +41,7 @@ export async function POST(req: Request, { params }: Ctx) {
     await log(b.status === "failed" ? "error" : "info", "pipeline", `${job.kind} job ${id}: ${b.status}${b.error ? ` (${String(b.error).slice(0, 200)})` : ""}`);
   }
   await db.job.update({ where: { id }, data });
+  // A failed video still gets its slot filled: the next reel in that character's queue takes it (once).
+  if (b.status === "failed" && job.kind === "generate") await swapFailedReel(id).catch(() => null);
   return NextResponse.json({ ok: true });
 }
