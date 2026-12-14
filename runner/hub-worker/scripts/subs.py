@@ -11,6 +11,9 @@ spelling are right. If the render says something else (match under 50%), the sub
 Script "-": no subtitles (nobody speaks), only the overlays.
 overlays.json: our rewrite of the source's on-screen text, burned in plain white with the ZT fonts:
   [{"text": "Pull to your upper chest", "start": 1.2, "end": 3.4, "at": "top"|"center"|"lower", "kind": "title"|"text"}]
+plus, for workout videos, pictures and form lines (x, y, w as a share of the frame width/height, centre point):
+  {"kind": "image", "file": "glutes.png", "start": 0.5, "end": 6, "x": 0.5, "y": 0.16, "w": 0.55}   a transparent PNG (muscle map)
+  {"kind": "dots", "points": [[0.42, 0.55], [0.47, 0.68], [0.45, 0.82]], "start": 2, "end": 5, "color": "#35E0D0"}   dotted guide line
 Exit 3: nothing to burn (no speech and no overlays): post the render as it is.
 """
 import difflib
@@ -77,6 +80,35 @@ def ts(t):
 AT = {"top": ("8", 0.13), "center": ("5", 0.5), "lower": ("2", 0.62)}
 
 
+def rgb(hexcol):
+    """'#35E0D0' -> ASS '&HD0E035&' (blue, green, red)."""
+    c = hexcol.lstrip("#")
+    return f"&H{c[4:6]}{c[2:4]}{c[0:2]}&".upper()
+
+
+def dots(points, w, h, dash=None, gap=None, thick=None):
+    """ASS drawing for a dotted guide line through points (shares of the frame), with a round dot at each joint."""
+    dash, gap, thick = dash or w * 0.018, gap or w * 0.012, thick or max(4, round(w * 0.006))
+    pts = [(x * w, y * h) for x, y in points]
+    shapes = []
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        L = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 or 1
+        ux, uy = (x2 - x1) / L, (y2 - y1) / L
+        nx, ny = -uy * thick / 2, ux * thick / 2
+        t = 0.0
+        while t < L:
+            a, b = t, min(t + dash, L)
+            ax, ay, bx, by = x1 + ux * a, y1 + uy * a, x1 + ux * b, y1 + uy * b
+            shapes.append(f"m {ax + nx:.0f} {ay + ny:.0f} l {bx + nx:.0f} {by + ny:.0f} {bx - nx:.0f} {by - ny:.0f} {ax - nx:.0f} {ay - ny:.0f}")
+            t += dash + gap
+    r = thick * 1.6
+    for x, y in pts:  # joints: a round dot (four bezier quarters)
+        k = r * 0.5523
+        shapes.append(f"m {x:.0f} {y - r:.0f} b {x + k:.0f} {y - r:.0f} {x + r:.0f} {y - k:.0f} {x + r:.0f} {y:.0f} b {x + r:.0f} {y + k:.0f} {x + k:.0f} {y + r:.0f} {x:.0f} {y + r:.0f} "
+                      f"b {x - k:.0f} {y + r:.0f} {x - r:.0f} {y + k:.0f} {x - r:.0f} {y:.0f} b {x - r:.0f} {y - k:.0f} {x - k:.0f} {y - r:.0f} {x:.0f} {y - r:.0f}")
+    return " ".join(shapes)
+
+
 def esc(t):
     return t.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", "\\N")
 
@@ -100,6 +132,11 @@ def ass(words, w, h, font=FONT, overlays=()):
         end = min(g[-1][2] + 0.35, nxt_start)
         lines.append(f"Dialogue: 0,{ts(g[0][1])},{ts(end)},Sub,,0,0,0,,{{\\fad(80,80)}}" + " ".join(x[0] for x in g))
     for o in overlays:
+        if o.get("kind") == "image":
+            continue  # composited by ffmpeg before the subtitles
+        if o.get("kind") == "dots":
+            lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c{rgb(o.get('color', '#35E0D0'))}\\fad(150,150)\\p1}}{dots(o['points'], w, h)}{{\\p0}}")
+            continue
         an, y = AT.get(o.get("at", "top"), AT["top"])
         style = "Title" if o.get("kind") == "title" else "Text"
         lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},{style},,0,0,0,,{{\\an{an}\\pos({w // 2},{round(h * y)})\\fad(150,150)}}{esc(str(o['text']))}")
@@ -139,7 +176,20 @@ def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_p
     ass_path = os.path.splitext(out)[0] + ".ass"
     open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays))
     flt = "ass=" + ass_path.replace("\\", "/").replace(":", "\\:") + ":fontsdir=" + FONT_DIR
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", flt, "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out], check=True)
+    # Pictures (muscle maps) first, faded in and out at their times, then the text and lines on top.
+    imgs = [o for o in overlays if o.get("kind") == "image"]
+    inputs, graph, last = ["-i", video], [], "0:v"
+    base = os.path.dirname(os.path.abspath(overlays_path)) if overlays_path else "."
+    for i, o in enumerate(imgs, 1):
+        f = o["file"] if os.path.isabs(o["file"]) else os.path.join(base, o["file"])
+        s0, s1 = float(o["start"]), float(o["end"])
+        pw = round(w * float(o.get("w", 0.5)) / 2) * 2
+        inputs += ["-loop", "1", "-t", f"{s1 + 0.5:.2f}", "-i", f]
+        graph.append(f"[{i}:v]scale={pw}:-1,format=rgba,fade=t=in:st={s0:.2f}:d=0.2:alpha=1,fade=t=out:st={max(s0, s1 - 0.2):.2f}:d=0.2:alpha=1[p{i}]")
+        graph.append(f"[{last}][p{i}]overlay=x={round(w * float(o.get('x', 0.5)))}-w/2:y={round(h * float(o.get('y', 0.2)))}-h/2:enable='between(t,{s0:.2f},{s1:.2f})':eof_action=pass[v{i}]")
+        last = f"v{i}"
+    graph.append(f"[{last}]{flt}[out]")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[out]", "-map", "0:a?", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out], check=True)
     print(json.dumps({"subtitles": bool(words), "overlays": len(overlays), "out": out, "ass": ass_path, "language": language, "match": round(ratio, 2), "text": source, "heard": " ".join(x[0] for x in heard)}))
 
 
@@ -158,6 +208,8 @@ def selftest():
     out = ass([], 1080, 1920, overlays=[{"text": "Lat pull-down {form}", "start": 1, "end": 3, "at": "top", "kind": "title"}, {"text": "Chest up", "start": 2, "end": 4, "at": "lower"}])
     assert "Title,,0,0,0,,{\\an8\\pos(540,250)\\fad(150,150)}Lat pull-down (form)" in out, out
     assert "Text,,0,0,0,,{\\an2\\pos(540,1190)" in out and "Style: Title,ZT Formom,88," in out, out
+    out = ass([], 1080, 1920, overlays=[{"kind": "dots", "points": [[0.4, 0.5], [0.5, 0.6]], "start": 1, "end": 2, "color": "#35E0D0"}, {"kind": "image", "file": "x.png", "start": 0, "end": 1}])
+    assert "\\1c&HD0E035&" in out and "\\p1}m " in out and out.count("Dialogue:") == 1, out
     print("selftest ok")
 
 
