@@ -84,8 +84,8 @@ async function main() {
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
       break;
     }
-    // credits <jobId> <credits> <model> [--seconds 18] [--kind image] [--hf <higgsfield job id>] [--what "clip 1 of 2"]
-    case "credits": out = await call("POST", "/api/agent/credits", { jobId: a[0], credits: Number(a[1]), model: a[2], seconds: flag(a, "--seconds"), kind: flag(a, "--kind"), hfJobId: flag(a, "--hf"), what: flag(a, "--what") }); break;
+    // credits <jobId> <credits> <model> [--seconds 18] [--kind image] [--hf <higgsfield job id>] [--what "clip 1 of 2"] [--url <result url>]
+    case "credits": out = await call("POST", "/api/agent/credits", { jobId: a[0], credits: Number(a[1]), model: a[2], seconds: flag(a, "--seconds"), kind: flag(a, "--kind"), hfJobId: flag(a, "--hf"), what: flag(a, "--what"), url: flag(a, "--url") }); break;
     // render <jobId> <higgsfieldJobId> [what it is]  |  render <jobId> clear
     case "render": out = await call("POST", `/api/agent/jobs/${a[0]}`, { render: a[1] === "clear" ? null : { id: a[1], what: a.slice(2).join(" "), at: new Date().toISOString() } }); break;
     case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;

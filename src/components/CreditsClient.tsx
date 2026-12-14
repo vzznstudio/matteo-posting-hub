@@ -51,22 +51,37 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
                       <span className="flex items-center gap-2">
                         <ChevronDown className={`size-4 text-muted transition-transform ${isOpen ? "rotate-180" : ""} ${d.rows.length ? "" : "opacity-0"}`} />
                         <span className="font-medium">{d.label}</span>
-                        <span className="text-muted">{d.rows.length ? `${d.rows.length} generation${d.rows.length > 1 ? "s" : ""}` : "nothing spent"}</span>
+                        <span className="text-muted">{d.rows.length ? [d.videos && `${d.videos} video clip${d.videos > 1 ? "s" : ""}`, d.images && `${d.images} image${d.images > 1 ? "s" : ""}`].filter(Boolean).join(", ") : "nothing spent"}</span>
                       </span>
                       <Versus actual={d.actual} planned={d.planned} />
                     </button>
                     {isOpen && (
                       <div className="overflow-x-auto px-3 pb-3">
+                        {d.rows.some((r) => r.url) && (
+                          <div className="mb-3 flex flex-wrap gap-2.5">
+                            {d.rows.filter((r) => r.url).map((r) => (
+                              <a key={r.id} href={r.url!} target="_blank" rel="noreferrer" title={`${r.group} · ${r.what || r.kind} · ${fmt(r.credits)} credits`}
+                                className="group block w-[96px] overflow-hidden rounded-lg border border-line bg-elev">
+                                {r.kind === "image"
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  ? <img src={r.url!} alt={`${r.group}: ${r.what || "generated image"}`} loading="lazy" className="aspect-[9/16] w-full object-cover" />
+                                  : <video src={r.url!} muted playsInline preload="metadata" className="aspect-[9/16] w-full object-cover" />}
+                                <span className="block truncate px-1.5 py-1 text-[11px] text-muted">{r.group}</span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
                         <table className="w-full min-w-[620px] text-[13px]">
                           <thead className="text-left text-muted">
-                            <tr><th className="py-1.5 font-medium">Time</th><th className="font-medium">Account</th><th className="font-medium">What</th><th className="font-medium">Model</th><th className="text-right font-medium">Seconds</th><th className="text-right font-medium">Credits</th></tr>
+                            <tr><th className="py-1.5 font-medium">Time</th><th className="font-medium">Account</th><th className="font-medium">What</th><th className="font-medium">Type</th><th className="font-medium">Model</th><th className="text-right font-medium">Seconds</th><th className="text-right font-medium">Credits</th></tr>
                           </thead>
                           <tbody className="divide-y divide-line">
                             {d.rows.map((r) => (
                               <tr key={r.id}>
                                 <td className="tabular py-1.5">{r.time}</td>
                                 <td>{r.group}</td>
-                                <td className="text-muted">{r.what || r.kind}</td>
+                                <td className="text-muted">{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:text-ink">{r.what || r.kind}</a> : r.what || r.kind}</td>
+                                <td>{r.kind === "image" ? "Image" : "Video"}</td>
                                 <td>{r.model}</td>
                                 <td className="tabular text-right">{r.seconds ?? "-"}</td>
                                 <td className="tabular text-right font-medium">{fmt(r.credits)}</td>

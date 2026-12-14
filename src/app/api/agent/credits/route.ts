@@ -3,7 +3,7 @@ import { agentDenied } from "@/lib/agent";
 import { db } from "@/lib/db";
 
 // Credits Claude spent on Higgsfield, one call per generation. Body: { jobId?, credits, model, kind?: "video"|"image",
-// seconds?, what?, hfJobId? }. The Higgsfield job id makes a repeated report count once.
+// seconds?, what?, hfJobId?, url? (the generated file) }. The Higgsfield job id makes a repeated report count once.
 export async function POST(req: Request) {
   const denied = await agentDenied(req);
   if (denied) return denied;
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     kind: b.kind === "image" ? "image" : "video", model: String(b.model).slice(0, 60),
     seconds: Number.isFinite(Number(b.seconds)) && b.seconds !== undefined ? Number(b.seconds) : null,
     credits, what: String(b.what ?? "").slice(0, 200), hfJobId: b.hfJobId ? String(b.hfJobId).slice(0, 80) : null,
+    url: typeof b.url === "string" && /^https:\/\//.test(b.url) ? b.url.slice(0, 1000) : null,
   };
   const row = data.hfJobId
     ? await db.creditUse.upsert({ where: { hfJobId: data.hfJobId }, create: data, update: data })
