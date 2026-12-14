@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, MotionConfig } from "motion/react";
-import { CalendarClock, CalendarRange, Contact, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarRange, Coins, Contact, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
 import { ToastProvider } from "./ui";
 
 const NAV: { href: string; label: string; short?: string; icon: typeof Images }[] = [
@@ -12,6 +12,7 @@ const NAV: { href: string; label: string; short?: string; icon: typeof Images }[
   { href: "/gallery", label: "Gallery", icon: Images },
   { href: "/research", label: "Research", icon: Sparkles },
   { href: "/planner", label: "Planner", icon: CalendarRange },
+  { href: "/credits", label: "Credits", icon: Coins },
   { href: "/setup", label: "Setup", icon: UsersRound },
   { href: "/characters", label: "Character references", short: "Characters", icon: Contact },
   { href: "/settings", label: "Settings", icon: Settings2 },

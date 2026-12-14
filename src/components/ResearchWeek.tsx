@@ -58,8 +58,10 @@ function Dot({ color, state, title, size = 12 }: { color: string; state: SlotSta
 /** The Planner's dots for the characters research feeds: ring green = scheduled, yellow = in progress, red = missing. */
 export function WeekGrid({ plan }: { plan: WeekPlanDTO }) {
   const [only, setOnly] = useState<string | null>(null);
+  const [day, setDay] = useState<number | null>(null); // one day of the week, or all
   const color = new Map(plan.groups.map((g) => [g.id, g.color]));
-  const cells = plan.cells.filter((c) => !only || c.groupId === only);
+  const cells = plan.cells.filter((c) => (!only || c.groupId === only) && (day === null || c.day === day));
+  const days = plan.days.map((d, i) => ({ d, i })).filter((x) => day === null || x.i === day);
   const at = (d: number, m: number) => cells.filter((c) => c.day === d && c.minute === m);
   const total = { green: 0, yellow: 0, red: 0, queued: 0 };
   for (const g of plan.groups.filter((g) => !only || g.id === only)) { total.green += g.green; total.yellow += g.yellow; total.red += g.red; total.queued += g.queued; }
@@ -83,6 +85,15 @@ export function WeekGrid({ plan }: { plan: WeekPlanDTO }) {
 
       {plan.groups.length > 0 ? (
         <>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Day">
+            {["M", "T", "W", "T", "F", "S", "S"].map((l, i) => (
+              <button key={i} onClick={() => setDay(day === i ? null : i)} aria-pressed={day === i} title={plan.days[i]}
+                className={`grid size-9 place-items-center rounded-lg border text-[13px] font-semibold transition-colors ${day === i ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`}>
+                {l}
+              </button>
+            ))}
+            {day !== null && <button onClick={() => setDay(null)} className="ml-1 text-[12.5px] text-muted hover:text-ink">Whole week</button>}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => setOnly(null)} className={chip(!only)}>All</button>
             {plan.groups.map((g) => (
@@ -95,19 +106,35 @@ export function WeekGrid({ plan }: { plan: WeekPlanDTO }) {
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-            <div className="grid min-w-[700px] grid-cols-[48px_repeat(7,minmax(0,1fr))]">
+            <div className={`grid ${day === null ? "min-w-[700px] grid-cols-[48px_repeat(7,minmax(0,1fr))]" : "grid-cols-[48px_minmax(0,1fr)]"}`}>
               <div className="sticky left-0 bg-surface" />
-              {plan.days.map((d, i) => (
+              {days.map(({ d, i }) => (
                 <div key={d} className={`border-l border-line px-2 py-2.5 text-center ${WEEKEND(i) ? "bg-accent/[0.06]" : ""}`}>
                   <div className="text-[13px] font-semibold">{d.split(" ")[0]}</div>
                   <div className="tabular text-[11.5px] text-muted">{d.split(" ").slice(1).join(" ")}</div>
                 </div>
               ))}
               {ROWS.map((m) => (
-                <Row key={m} m={m} at={at} color={color} />
+                <Row key={m} m={m} at={at} color={color} days={days.map((x) => x.i)} />
               ))}
             </div>
           </div>
+
+          {day !== null && (
+            <div className="rounded-2xl border border-line bg-surface p-4">
+              <h3 className="mb-2 text-[14px] font-semibold">{plan.days[day]}: {cells.length} post{cells.length === 1 ? "" : "s"}</h3>
+              {cells.length ? (
+                <ul className="space-y-1.5 text-[13px]">
+                  {[...cells].sort((a, b) => a.minute - b.minute).map((c) => (
+                    <li key={`${c.groupId}-${c.minute}`} className="flex items-center gap-2.5">
+                      <Dot color={color.get(c.groupId) ?? "#8a8a8a"} state={c.state} size={10} />
+                      <span>{c.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-[13px] text-muted">Nothing planned on this day.</p>}
+            </div>
+          )}
 
           <ul className="grid gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-2">
             {plan.groups.filter((g) => !only || g.id === only).map((g) => (
@@ -134,11 +161,11 @@ export function WeekGrid({ plan }: { plan: WeekPlanDTO }) {
   );
 }
 
-function Row({ m, at, color }: { m: number; at: (d: number, m: number) => WeekPlanDTO["cells"]; color: Map<string, string> }) {
+function Row({ m, at, color, days }: { m: number; at: (d: number, m: number) => WeekPlanDTO["cells"]; color: Map<string, string>; days: number[] }) {
   return (
     <>
       <div className="sticky left-0 border-t border-line/60 bg-surface pt-1 pr-2 text-right text-[11px] text-faint tabular">{m % 60 === 0 ? fmtMinute(m) : ""}</div>
-      {Array.from({ length: 7 }, (_, d) => (
+      {days.map((d) => (
         <div key={d} className={`flex min-h-[32px] flex-wrap content-start gap-[12px] border-t border-l border-line/60 px-2.5 py-[10px] ${WEEKEND(d) ? "bg-accent/[0.06]" : ""}`}>
           {at(d, m).map((c) => <Dot key={c.groupId} color={color.get(c.groupId) ?? "#8a8a8a"} state={c.state} title={c.title} />)}
         </div>

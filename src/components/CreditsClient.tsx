@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import type { CreditWeekDTO } from "@/lib/credits";
+import { PageHeader } from "./ui";
+
+const fmt = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+
+function Versus({ actual, planned }: { actual: number; planned: number }) {
+  const over = planned > 0 && actual > planned;
+  return (
+    <span className="tabular whitespace-nowrap">
+      <span className={`font-semibold ${over ? "text-warn" : "text-ink"}`}>{fmt(actual)}</span>
+      <span className="text-muted"> / {fmt(planned)} planned</span>
+    </span>
+  );
+}
+
+/** Credits actually spent on Higgsfield per week and day, against the Planner; open a day to see every generation. */
+export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
+      <PageHeader
+        title="Credits"
+        sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. Videos often run a few seconds over the planned length, so they cost a little more. Open a day to see every generation."
+      />
+      {!weeks.some((w) => w.actual) && <p className="mb-6 text-[13.5px] text-muted">Nothing spent yet: rows appear here as soon as Claude reports its first generation.</p>}
+      <div className="space-y-6">
+        {weeks.map((w) => (
+          <section key={w.key} className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-[16px] font-semibold">{w.label}{w.current && <span className="ml-2 text-[12.5px] font-normal text-accent">This week</span>}</h2>
+              <Versus actual={w.actual} planned={w.planned} />
+            </div>
+
+            <div className="divide-y divide-line rounded-xl border border-line">
+              {w.days.map((d) => {
+                const id = `${w.key}:${d.key}`;
+                const isOpen = open === id;
+                return (
+                  <div key={d.key}>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(isOpen ? null : id)}
+                      disabled={!d.rows.length}
+                      aria-expanded={isOpen}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[13.5px] transition-colors hover:bg-elev disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ChevronDown className={`size-4 text-muted transition-transform ${isOpen ? "rotate-180" : ""} ${d.rows.length ? "" : "opacity-0"}`} />
+                        <span className="font-medium">{d.label}</span>
+                        <span className="text-muted">{d.rows.length ? `${d.rows.length} generation${d.rows.length > 1 ? "s" : ""}` : "nothing spent"}</span>
+                      </span>
+                      <Versus actual={d.actual} planned={d.planned} />
+                    </button>
+                    {isOpen && (
+                      <div className="overflow-x-auto px-3 pb-3">
+                        <table className="w-full min-w-[620px] text-[13px]">
+                          <thead className="text-left text-muted">
+                            <tr><th className="py-1.5 font-medium">Time</th><th className="font-medium">Account</th><th className="font-medium">What</th><th className="font-medium">Model</th><th className="text-right font-medium">Seconds</th><th className="text-right font-medium">Credits</th></tr>
+                          </thead>
+                          <tbody className="divide-y divide-line">
+                            {d.rows.map((r) => (
+                              <tr key={r.id}>
+                                <td className="tabular py-1.5">{r.time}</td>
+                                <td>{r.group}</td>
+                                <td className="text-muted">{r.what || r.kind}</td>
+                                <td>{r.model}</td>
+                                <td className="tabular text-right">{r.seconds ?? "-"}</td>
+                                <td className="tabular text-right font-medium">{fmt(r.credits)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {w.accounts.length > 0 && (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[560px] text-[13px]">
+                  <thead className="text-left text-muted">
+                    <tr><th className="py-1.5 font-medium">Account</th><th className="text-right font-medium">Videos made</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">Planned this week</th><th className="text-right font-medium">Planned per video</th><th className="text-right font-medium">Spent per video</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {w.accounts.map((a) => (
+                      <tr key={a.group}>
+                        <td className="py-1.5">{a.group}</td>
+                        <td className="tabular text-right">{a.videos}</td>
+                        <td className={`tabular text-right font-medium ${a.videos && a.actual / a.videos > a.perVideoPlanned ? "text-warn" : ""}`}>{fmt(a.actual)}</td>
+                        <td className="tabular text-right text-muted">{fmt(a.planned)}</td>
+                        <td className="tabular text-right text-muted">{fmt(a.perVideoPlanned)}</td>
+                        <td className="tabular text-right">{a.videos ? fmt(a.actual / a.videos) : "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
