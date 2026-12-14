@@ -14,6 +14,11 @@ overlays.json: our rewrite of the source's on-screen text, burned in plain white
 plus, for workout videos, pictures and form lines (x, y, w as a share of the frame width/height, centre point):
   {"kind": "image", "file": "glutes.png", "start": 0.5, "end": 6, "x": 0.5, "y": 0.16, "w": 0.55}   a transparent PNG (muscle map)
   {"kind": "dots", "points": [[0.42, 0.55], [0.47, 0.68], [0.45, 0.82]], "start": 2, "end": 5, "color": "#35E0D0"}   dotted guide line
+  {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 3, "end": 5, "color": "#8B5CF6", "thick": 0.003}   solid accent line
+Text placed like the source's (any text event with x and y): {"text", "start", "end", "x", "y" (its centre, shares of the
+frame), "size" (font height / frame height), "font", "color", "spacing" (letter spacing px), "caps", "stroke" (px, 0-5),
+"strokeColor", "shadow", "an" (5 = centred on x,y; 4 = left edge at x)}.
+Subtitle look: --sub-size 0.03 (share of height) --sub-bottom 0.70 (where the line's bottom sits) --stroke 0 (px, max 5).
 Exit 3: nothing to burn (no speech and no overlays): post the render as it is.
 """
 import difflib
@@ -25,7 +30,8 @@ import sys
 import tempfile
 
 FONT_DIR = "/usr/share/fonts/truetype/zt"
-FONT = "ZT Nature"  # ZT Nature Medium; --font "ZT Formom" for the other one
+FONT = "ZT Nature"  # ZT Nature Medium for subtitles
+TITLE_FONT = "ZT Nature"  # bold sans for titles (never the ZT Formom serif unless the source's titles are an elegant serif)
 MAX_WORDS, MAX_CHARS, GAP = 5, 30, 0.6
 
 
@@ -113,16 +119,17 @@ def esc(t):
     return t.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", "\\N")
 
 
-def ass(words, w, h, font=FONT, overlays=()):
-    size = round(h * 0.03)
+def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, stroke=0):
+    size = round(h * sub_size)
+    stroke = max(0, min(5, float(stroke)))  # a light border at most
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bottom centre, a third up from the bottom: clear of the Reels / Shorts / TikTok buttons and caption.
-        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,2,{round(w * 0.08)},{round(w * 0.08)},{round(h * 0.30)},1",
-        # On-screen text: titles in ZT Formom, other text in ZT Nature; plain white like the subtitles.
-        f"Style: Title,ZT Formom,{round(h * 0.046)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
+        f"Style: Sub,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,{stroke:g},0,2,{round(w * 0.08)},{round(w * 0.08)},{round(h * (1 - sub_bottom))},1",
+        # On-screen text: bold sans titles, ZT Nature text; plain white like the subtitles.
+        f"Style: Title,{TITLE_FONT},{round(h * 0.046)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
         f"Style: Text,ZT Nature,{round(h * 0.034)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,0,0,8,{round(w * 0.08)},{round(w * 0.08)},0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -136,6 +143,18 @@ def ass(words, w, h, font=FONT, overlays=()):
             continue  # composited by ffmpeg before the subtitles
         if o.get("kind") == "dots":
             lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c{rgb(o.get('color', '#35E0D0'))}\\fad(150,150)\\p1}}{dots(o['points'], w, h)}{{\\p0}}")
+            continue
+        if o.get("kind") == "line":
+            (x1, y1), (x2, y2) = o["points"][0], o["points"][-1]
+            t = float(o.get("thick", 0.003)) * h
+            lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c{rgb(o.get('color', '#FFFFFF'))}\\fad(150,150)\\p1}}m {x1*w:.0f} {y1*h - t/2:.0f} l {x2*w:.0f} {y2*h - t/2:.0f} {x2*w:.0f} {y2*h + t/2:.0f} {x1*w:.0f} {y1*h + t/2:.0f}{{\\p0}}")
+            continue
+        if "x" in o and "y" in o:  # placed like the source: own position, size, font, colour, border
+            text = str(o["text"]).upper() if o.get("caps") else str(o["text"])
+            tags = f"\\an{int(o.get('an', 5))}\\pos({float(o['x'])*w:.0f},{float(o['y'])*h:.0f})\\fs{float(o.get('size', 0.034))*h:.0f}\\fsp{float(o.get('spacing', 0)):g}"
+            tags += f"\\fn{o.get('font', TITLE_FONT if o.get('kind') == 'title' else 'ZT Nature')}\\1c{rgb(o.get('color', '#FFFFFF'))}"
+            tags += f"\\bord{max(0, min(5, float(o.get('stroke', 0)))):g}\\3c{rgb(o.get('strokeColor', '#111111'))}\\shad{float(o.get('shadow', 0)):g}\\fad(150,150)"
+            lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{{tags}}}{esc(text)}")
             continue
         an, y = AT.get(o.get("at", "top"), AT["top"])
         style = "Title" if o.get("kind") == "title" else "Text"
@@ -157,7 +176,7 @@ def hear(video, lang=None, model="small"):
     return heard, info.language
 
 
-def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_path=None):
+def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_path=None, sub_size=0.03, sub_bottom=0.70, stroke=0):
     overlays = json.load(open(overlays_path, encoding="utf-8-sig")) if overlays_path else []
     probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", video]))
     w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
@@ -174,7 +193,7 @@ def run(video, script_path, out, lang=None, model="small", font=FONT, overlays_p
         print(json.dumps({"subtitles": False, "overlays": 0, "reason": "no speech in the render and no overlays"}))
         sys.exit(3)
     ass_path = os.path.splitext(out)[0] + ".ass"
-    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays))
+    open(ass_path, "w", encoding="utf-8").write(ass(words, w, h, font, overlays, sub_size, sub_bottom, stroke))
     flt = "ass=" + ass_path.replace("\\", "/").replace(":", "\\:") + ":fontsdir=" + FONT_DIR
     # Pictures (muscle maps) first, faded in and out at their times, then the text and lines on top.
     imgs = [o for o in overlays if o.get("kind") == "image"]
@@ -207,9 +226,12 @@ def selftest():
     assert "Style: Sub,ZT Nature,58," in out and out.count("Dialogue:") == 1 and "\\c&" not in out, out
     out = ass([], 1080, 1920, overlays=[{"text": "Lat pull-down {form}", "start": 1, "end": 3, "at": "top", "kind": "title"}, {"text": "Chest up", "start": 2, "end": 4, "at": "lower"}])
     assert "Title,,0,0,0,,{\\an8\\pos(540,250)\\fad(150,150)}Lat pull-down (form)" in out, out
-    assert "Text,,0,0,0,,{\\an2\\pos(540,1190)" in out and "Style: Title,ZT Formom,88," in out, out
+    assert "Text,,0,0,0,,{\\an2\\pos(540,1190)" in out and "Style: Title,ZT Nature,88," in out, out
     out = ass([], 1080, 1920, overlays=[{"kind": "dots", "points": [[0.4, 0.5], [0.5, 0.6]], "start": 1, "end": 2, "color": "#35E0D0"}, {"kind": "image", "file": "x.png", "start": 0, "end": 1}])
     assert "\\1c&HD0E035&" in out and "\\p1}m " in out and out.count("Dialogue:") == 1, out
+    out = ass([("hi", 0, 0.3)], 1080, 1920, overlays=[{"text": "3x10", "start": 1, "end": 2, "x": 0.5, "y": 0.21, "size": 0.03, "font": "Franie Black", "color": "#A78BFA", "stroke": 9},
+                                                    {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 1, "end": 2}], stroke=2)
+    assert "\\pos(540,403)\\fs58" in out and "\\fnFranie Black" in out and "\\bord5" in out and ",2,0,2," in out, out
     print("selftest ok")
 
 
@@ -223,7 +245,8 @@ if __name__ == "__main__":
         print(json.dumps({"language": language, "text": " ".join(x[0] for x in heard), "words": [[x[0], round(x[1], 2), round(x[2], 2)] for x in heard]}, ensure_ascii=False))
     elif len(a) >= 3:
         opt = dict(zip(a[3::2], a[4::2]))
-        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT), opt.get("--overlays"))
+        run(a[0], a[1], a[2], opt.get("--lang"), opt.get("--model", "small"), opt.get("--font", FONT), opt.get("--overlays"),
+            float(opt.get("--sub-size", 0.03)), float(opt.get("--sub-bottom", 0.70)), float(opt.get("--stroke", 0)))
     else:
         print(__doc__)
         sys.exit(2)

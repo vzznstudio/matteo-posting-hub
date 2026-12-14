@@ -19,7 +19,11 @@ Read the shot list (`beats.md`, `continuity.md`) and what the person in the sour
 
 Skip near-duplicates, images in a different art style, and images with other people in them. With several characters: the main character's images first, then one per other character. Write the picked files, and where the clothing comes from (a reference or the source), in `sheets.md`, and `note` it.
 
-## 3. New outfit from Pinterest (`group.outfits` set)
+## Workout sources: the source's look
+
+These reels perform on the look of the person in them: their outfit, skin tone, lighting and figure. For a workout source, dress our character like the source's person instead of from Pinterest: the same kind, cut and colour of clothes (e.g. a black sports bra and black high-cut briefs), a similar sun-kissed skin tone, the same lighting and a fit, toned figure. Write those as words in the Seedream outfit image (step 4, with our character's face and body references) and in the MAGI cast line. Never feed a frame of the source's person into Seedream or MAGI, and never swap our face onto their body: describe the look, build it on our character.
+
+## 3. New outfit from Pinterest (`group.outfits` set, non-workout sources)
 
 `group.outfits` is a Pinterest link (a pin, a board or a search) of outfits for this character, so the clothes change from video to video. When it is set, dress the character in one of them for every video; it replaces step 2's clothing choice. `group.character` may say how this character dresses (always gym wear, classy, modern gym clothing): that note wins over the scene, so pick the Pinterest image that fits it.
 
