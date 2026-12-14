@@ -78,7 +78,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
       const g = await api<{ id: string; name: string }>("/api/groups", { method: "POST", json: { name: newName } });
       setNewName("");
       router.refresh();
-      setEditing({ id: g.id, name: g.name, folderId: null, hidden: false, tiktokDraft: false, blendSound: true, niche: null, persona: null, character: "", mix: [], accounts: [], sheets: [], sheetOn: false });
+      setEditing({ id: g.id, name: g.name, folderId: null, hidden: false, tiktokDraft: false, blendSound: true, niche: null, persona: null, character: "", mix: [], accounts: [], sheets: [], sheetOn: false, outfitsUrl: null });
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {

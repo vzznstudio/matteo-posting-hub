@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // Body: { name?, accountIds? } — accountIds is the full ordered membership.
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character, sheets, sheetOn } = await req.json();
+  const { name, accountIds, folderId, tiktokDraft, blendSound, niche, persona, character, sheets, sheetOn, outfitsUrl } = await req.json();
   const before = await db.group.findUnique({ where: { id }, select: { tiktokDraft: true, sheets: true } });
   // Character references: the full ordered list of reference images (uploaded with source "sheet").
   let sheetIds: string[] | undefined;
@@ -16,6 +16,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     sheetIds = [...new Set(sheets.filter((s): s is string => typeof s === "string"))].slice(0, 20);
     const found = await db.media.count({ where: { id: { in: sheetIds }, source: "sheet", trashedAt: null } });
     if (found !== sheetIds.length) return NextResponse.json({ error: "A character reference image is missing. Upload it again." }, { status: 400 });
+  }
+  // Outfit ideas: a Pinterest link, or "" to clear it.
+  if (typeof outfitsUrl === "string" && outfitsUrl.trim() && !/^https:\/\/([a-z]{2,3}\.)?pinterest\.[a-z.]+\/\S+$/i.test(outfitsUrl.trim()) && !/^https:\/\/pin\.it\/\S+$/i.test(outfitsUrl.trim())) {
+    return NextResponse.json({ error: "Paste a Pinterest link (a pin or a board)" }, { status: 400 });
   }
   if (folderId && !(await db.folder.findUnique({ where: { id: folderId } }))) {
     return NextResponse.json({ error: "That folder no longer exists" }, { status: 400 });
@@ -42,6 +46,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (tag(persona) !== undefined) await tx.group.update({ where: { id }, data: { persona: tag(persona) } });
     if (sheetIds) await tx.group.update({ where: { id }, data: { sheets: sheetIds, ...(sheetIds.length ? {} : { sheetOn: false }) } });
     if (typeof sheetOn === "boolean") await tx.group.update({ where: { id }, data: { sheetOn } });
+    if (typeof outfitsUrl === "string") await tx.group.update({ where: { id }, data: { outfitsUrl: outfitsUrl.trim().slice(0, 500) || null } });
     if (typeof character === "string") await tx.group.update({ where: { id }, data: { character: character.trim().slice(0, 2000) } });
     if (typeof name === "string" && name.trim()) {
       await tx.group.update({ where: { id }, data: { name: name.trim().slice(0, 60) } });

@@ -47,6 +47,7 @@ model Group {
   character   String         @default("") // how Claude draws this group's character: Higgsfield Soul ID / element / description
   sheets      String[]       @default([]) // character sheet images (Media ids, source "sheet"), in order
   sheetOn     Boolean        @default(false) // every generation for this group uses its sheets
+  outfitsUrl  String? // Pinterest pin or board: Claude dresses the character in a random outfit from it (Seedream 5.5)
   createdAt   DateTime       @default(now())
   accounts    GroupAccount[]
   posts       Post[]

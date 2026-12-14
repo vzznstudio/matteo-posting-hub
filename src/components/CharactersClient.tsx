@@ -39,8 +39,20 @@ function SheetCard({ g }: { g: GroupDTO }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pct, setPct] = useState(0);
+  const [outfits, setOutfits] = useState(g.outfitsUrl ?? "");
+  async function saveOutfits() {
+    if (outfits.trim() === (g.outfitsUrl ?? "")) return;
+    setBusy("outfits");
+    try {
+      await save({ outfitsUrl: outfits.trim() }, outfits.trim() ? `${g.name}: outfit ideas saved` : `${g.name}: outfit ideas removed`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
 
-  async function save(json: { sheets?: string[]; sheetOn?: boolean }, done: string) {
+  async function save(json: { sheets?: string[]; sheetOn?: boolean; outfitsUrl?: string }, done: string) {
     await api(`/api/groups/${g.id}`, { method: "PATCH", json });
     toast(done);
     router.refresh();
@@ -139,6 +151,21 @@ function SheetCard({ g }: { g: GroupDTO }) {
       <p className="mt-3 text-[12.5px] text-muted">
         {!g.sheets.length ? "No reference images yet: videos use the character description on Research > Characters, or a new cast." : on ? "Every new video for this group picks from these images." : "Off: new videos are made without these images."}
       </p>
+      <label className="mt-4 block">
+        <span className="text-[12.5px] font-medium">Outfit ideas (Pinterest link)</span>
+        <input
+          type="url"
+          inputMode="url"
+          className="field mt-1.5 w-full"
+          placeholder="https://pinterest.com/pin/…"
+          value={outfits}
+          onChange={(e) => setOutfits(e.target.value)}
+          onBlur={saveOutfits}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          disabled={busy === "outfits"}
+        />
+        <span className="mt-1 block text-[12px] text-muted">For each video Claude picks a random outfit from this page and dresses {g.name} in it with Seedream 5.5, so the clothes change from video to video. Needs reference images turned on.</span>
+      </label>
     </div>
   );
 }

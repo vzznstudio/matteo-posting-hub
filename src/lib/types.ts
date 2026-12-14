@@ -15,6 +15,7 @@ export type GroupDTO = {
   niche: string | null; persona: string | null; character: string; accounts: AccountDTO[];
   mix: { rg: string; weight: number }[]; // share of the group's posts from each reference group (viral pipeline)
   sheets: { id: string; url: string }[]; sheetOn: boolean; // character reference images generations pick from while on
+  outfitsUrl: string | null; // Pinterest link: outfits Claude dresses the character in
 };
 export type FolderDTO = { id: string; name: string; research?: boolean };
 

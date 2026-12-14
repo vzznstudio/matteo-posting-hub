@@ -96,7 +96,7 @@ export async function jobContext(jobId: string) {
   return {
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     reference: job.reference && { ...job.reference, clipUrl: clip ? publicMediaUrl(clip.id, clip.fileName) : null },
-    group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, sheets: sheetUrls, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
+    group: group && { id: group.id, name: group.name, mix: groups.find((g) => g.id === group.id)?.mix ?? [], persona: group.persona, character: group.character, sheets: sheetUrls, outfits: sheetUrls.length ? group.outfitsUrl : null, platforms: group.accounts.map((a) => a.account.platform), plan: allot },
     niches: [...new Set(mixes.map((m) => m.referenceGroup))],
     // The accounts research watches, per reference group (= niche).
     referenceGroups: (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).map((r) => ({ name: r.name, rankBy: r.rankBy, handles: r.handles, groups: groups.filter((g) => g.mix.some((m) => m.referenceGroup === r.name)).map((g) => g.name) })),
