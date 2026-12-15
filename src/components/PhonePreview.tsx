@@ -134,7 +134,7 @@ function MediaView({ m, cover = true, muted = true, volume = 1 }: { m?: MediaDTO
   }
   const cls = `size-full ${cover ? "object-cover" : "object-contain"}`;
   return m.mime.startsWith("video/") ? (
-    <video key={m.id} ref={(v) => { if (v) v.volume = volume; }} src={m.url} className={cls} autoPlay muted={muted} loop playsInline />
+    <video key={m.id} ref={(v) => { if (v) v.volume = volume; }} src={m.previewUrl ?? m.url} className={cls} autoPlay muted={muted} loop playsInline />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={m.url} alt="" className={cls} />

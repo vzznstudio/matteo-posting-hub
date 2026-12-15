@@ -1,7 +1,7 @@
 import "server-only";
 import { db, getSettings } from "./db";
 import { cleanPlanner } from "./planner";
-import { mediaUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
+import { mediaUrl, previewUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 import { refId } from "./ids";
 
 type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
@@ -17,7 +17,7 @@ type MediaRow = {
   duration: number | null; createdAt: Date; trashedAt: Date | null;
 };
 export const toMedia = (m: MediaRow): MediaDTO => ({
-  id: m.id, url: mediaUrl(m.id, m.fileName), mime: m.mime, originalName: m.originalName, size: Number(m.size),
+  id: m.id, url: mediaUrl(m.id, m.fileName), previewUrl: previewUrl(m.id, m.fileName, m.mime), mime: m.mime, originalName: m.originalName, size: Number(m.size),
   width: m.width, height: m.height, duration: m.duration, createdAt: m.createdAt.toISOString(),
   trashedAt: m.trashedAt?.toISOString() ?? null,
 });

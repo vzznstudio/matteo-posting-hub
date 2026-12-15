@@ -231,7 +231,7 @@ export function GalleryClient({ library: serverLibrary, bin, autoTrashDays, purg
             </div>
             <motion.div className="flex min-h-0 flex-1 items-center justify-center p-4" initial={{ scale: 0.96 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
               {viewing.mime.startsWith("video/") ? (
-                <video src={viewing.url} className="max-h-full max-w-full rounded-lg" controls autoPlay playsInline />
+                <video src={viewing.previewUrl} className="max-h-full max-w-full rounded-lg" controls autoPlay playsInline />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={viewing.url} alt="" className="max-h-full max-w-full rounded-lg object-contain" />

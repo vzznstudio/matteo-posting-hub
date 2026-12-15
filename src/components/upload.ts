@@ -80,7 +80,7 @@ export async function uploadFile(file: File, onProgress?: (pct: number) => void,
     const data = res.data as Record<string, never>;
     const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase() : "";
     return {
-      id: data.id, url: `/media/${data.id}${ext}`, mime: data.mime, originalName: data.originalName, size: Number(data.size),
+      id: data.id, url: `/media/${data.id}${ext}`, previewUrl: String(data.mime ?? "").startsWith("video/") ? `/media/${data.id}.preview.mp4` : `/media/${data.id}${ext}`, mime: data.mime, originalName: data.originalName, size: Number(data.size),
       width: data.width, height: data.height, duration: data.duration, createdAt: data.createdAt, trashedAt: null,
     };
   }

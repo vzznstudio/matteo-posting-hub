@@ -40,6 +40,7 @@ export function profileLink(a: Pick<AccountDTO, "platform" | "handle" | "name" |
 export type MediaDTO = {
   id: string;
   url: string;
+  previewUrl: string; // light copy for watching in the panel (videos); the original is what gets posted
   mime: string;
   originalName: string;
   size: number;
@@ -77,6 +78,9 @@ export type PostDTO = {
   targets: TargetDTO[];
   research: boolean; // made by the research pipeline (it remakes a reference reel), not posted by hand
 };
+
+/** A video's light preview copy (720p, made once on first request), for playing in the panel. */
+export const previewUrl = (id: string, fileName: string, mime: string) => (mime.startsWith("video/") ? `/media/${id}.preview.mp4` : mediaUrl(id, fileName));
 
 export const mediaUrl = (id: string, fileName: string) => {
   const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")) : "";

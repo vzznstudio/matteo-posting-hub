@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { ensureUploadDir, filePath } from "@/lib/storage";
-import { probe } from "@/lib/video";
+import { makePreview, probe } from "@/lib/video";
 
 const ALLOWED = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/;
 
@@ -75,5 +75,7 @@ export async function PUT(req: Request) {
       width: w ? Math.round(w) : null, height: h ? Math.round(h) : null, duration: d,
     },
   });
+  // The panel's light preview copy, made in the background so the first play is already fast.
+  if (mime.startsWith("video/")) void makePreview(dest, filePath(`${media.id}.preview.mp4`)).catch(() => {});
   return NextResponse.json({ ...media, size });
 }

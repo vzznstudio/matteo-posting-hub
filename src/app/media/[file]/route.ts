@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { db } from "@/lib/db";
 import { filePath } from "@/lib/storage";
+import { makePreview } from "@/lib/video";
 
 type Ctx = { params: Promise<{ file: string }> };
 
@@ -33,7 +34,20 @@ export async function GET(req: Request, { params }: Ctx) {
   const baked = id.startsWith("baked-") ? await db.post.findFirst({ where: { bakedFile: file }, select: { bakedFile: true } }) : null;
   // TikTok's H.264 MP4 copy of a gallery video (<id>.h264.mp4), made by tiktokMediaUrl.
   const h264 = id.endsWith(".h264") ? await db.media.findUnique({ where: { id: id.slice(0, -5) }, select: { id: true } }) : null;
-  const m = baked
+  // The panel's light preview copy (<id>.preview.mp4), made on first request and kept.
+  const prev = id.endsWith(".preview") ? await db.media.findUnique({ where: { id: id.slice(0, -8) }, select: { id: true, fileName: true, mime: true } }) : null;
+  if (prev) {
+    if (!prev.mime.startsWith("video/")) return new Response("Not a video", { status: 404 });
+    try {
+      await makePreview(filePath(prev.fileName), filePath(`${prev.id}.preview.mp4`));
+    } catch (e) {
+      console.error("preview failed", prev.id, (e as Error).message.slice(0, 200));
+      return Response.redirect(new URL(`/media/${prev.id}${prev.fileName.slice(prev.fileName.lastIndexOf("."))}`, req.url), 302); // the original still plays
+    }
+  }
+  const m = prev
+    ? { fileName: `${prev.id}.preview.mp4`, mime: "video/mp4" }
+    : baked
     ? { fileName: baked.bakedFile!, mime: "video/mp4" }
     : h264
       ? { fileName: `${h264.id}.h264.mp4`, mime: "video/mp4" }

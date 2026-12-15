@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -138,4 +139,23 @@ export async function filmstrip(input: string, output: string, duration: number,
 export async function posterFrame(input: string, output: string) {
   const grab = (at: string) => run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", input, "-frames:v", "1", "-vf", "scale=-2:640", "-q:v", "4", output], { timeout: 60_000 });
   await grab("0.5").catch(() => grab("0"));
+}
+
+/**
+ * Light copy of a video for watching in the panel: 720 px wide, about 1.5 Mbit/s, moov atom first so playback
+ * starts at once. The original is what gets posted. Made once per video; concurrent requests share one run.
+ */
+const previewRuns = new Map<string, Promise<void>>();
+export function makePreview(input: string, output: string) {
+  if (fs.existsSync(output)) return Promise.resolve();
+  let p = previewRuns.get(output);
+  if (!p) {
+    const tmp = `${output}.part.mp4`;
+    p = run("ffmpeg", ["-y", "-v", "error", "-i", input, "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale='min(720,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
+      "-maxrate", "1500k", "-bufsize", "3000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", tmp], { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+      .then(() => fs.renameSync(tmp, output))
+      .finally(() => { previewRuns.delete(output); fs.rmSync(tmp, { force: true }); });
+    previewRuns.set(output, p);
+  }
+  return p;
 }

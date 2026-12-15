@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { agentDenied } from "@/lib/agent";
 import { db } from "@/lib/db";
 import { ensureUploadDir, filePath, publicMediaUrl } from "@/lib/storage";
-import { probe } from "@/lib/video";
+import { makePreview, probe } from "@/lib/video";
 
 const ALLOWED = /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/;
 
@@ -40,5 +40,6 @@ export async function PUT(req: Request) {
       width: p?.width ?? null, height: p?.height ?? null, duration: p?.duration ?? null,
     },
   });
+  if (mime.startsWith("video/")) void makePreview(filePath(fileName), filePath(`${media.id}.preview.mp4`)).catch(() => {});
   return NextResponse.json({ id: media.id, url: publicMediaUrl(media.id, fileName), duration: media.duration });
 }

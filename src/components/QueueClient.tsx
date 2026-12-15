@@ -12,6 +12,7 @@ import { PLATFORM_LABEL } from "@/lib/types";
 import { reassignSlots } from "@/lib/rules";
 import { api, Avatar, Button, formatWhen, Modal, PageHeader, STATUS_STYLE, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
+import { MediaTile } from "./MediaTile";
 
 export function QueueClient({ posts: initial, groups, folders }: { posts: PostDTO[]; groups: GroupDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
@@ -252,7 +253,7 @@ function Row({ post: p, draggable, onOpen, onToggle, selected }: { post: PostDTO
       <button onClick={onOpen} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-3 text-left md:gap-4">
         <span className="relative h-[72px] w-[56px] shrink-0 overflow-hidden rounded-lg bg-elev">
           {cover && (cover.mime.startsWith("video/") ? (
-            <video src={`${cover.url}#t=0.1`} className="size-full object-cover" muted preload="metadata" />
+            <MediaTile m={cover} badges={false} />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={cover.url} alt="" className="size-full object-cover" loading="lazy" />
