@@ -62,7 +62,7 @@ function prompt(ctx, jobDir) {
 }
 
 // Claude's own messages when the plan's 5-hour or weekly limit is hit.
-const LIMIT = /usage limit|limit reached|rate limit|reached your .* limit|resets at/i;
+const LIMIT = /usage limit|limit reached|rate limit|reached your .* limit|hit your .* limit|out of usage|resets at|resets \d/i;
 
 async function runJob(ctx) {
   const id = ctx.job.id;
