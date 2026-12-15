@@ -26,7 +26,7 @@ A cute couple moment gets watched and forgotten. A story that hurts, or makes pe
   - **80-100**: high stakes and one clear feeling: loss, regret, betrayal, sacrifice, a parent or grandparent ageing, a child hurt, injustice, being taken for granted. People answer with their own lives ("this is why I have an ex-husband"), take sides, or argue about who is right.
   - **60-79**: a strong feeling or a real moral question, but the comments are mostly hearts and tears.
   - **30-59**: sweet or funny, nothing at stake: couple goals, "love is climbing together", teasing, gags, flirting. Many views do not lift it out of this band.
-  - **0-29**: an advert or promotion ("this video cost me", "I make these for your business"), a discount or prompt giveaway, no story, or a story that only works with that creator's own brand or words.
-- Comments that are only emoji say little either way: then judge the caption. Comments asking how it was made, or answering a giveaway, don't count as reactions.
+  - **0-29**: an advert or promotion ("this video cost me", "I make these for your business"), a discount, no story, or a story that only works with that creator's own brand or words.
+- Comments that are only emoji say little either way: then judge the caption. Comments that answer a giveaway ("MAGIC", "PTS") or ask for the prompt or the next part don't count as reactions: mostly those means below 40. A caption that only mentions a prompt is fine when the comments are about the story.
 - At most 2 reels with the same plot in one batch (two proposals, two cold-feet scenes).
 - The done line also names the top 3 with their score and the feeling in three words.
