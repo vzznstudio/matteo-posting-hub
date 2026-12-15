@@ -71,20 +71,19 @@ export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const GROUP_COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078"];
 /** How much of the week's posting lands on each day: Fri-Sun heaviest, Monday lightest. */
 export const DAY_WEIGHT = [0.55, 0.8, 0.9, 1, 1.5, 1.65, 1.6];
-export const FIRST_MIN = 13 * 60; // 13:00
-export const LAST_MIN = 23 * 60; // 23:00
-export const STEP_MIN = 30;
-const SLOTS = (LAST_MIN - FIRST_MIN) / STEP_MIN + 1; // 21 slots, 13:00..23:00
-const PRIME = (s: number) => { const m = FIRST_MIN + s * STEP_MIN; return m >= 16 * 60 && m <= 21 * 60 + 30; }; // 16:00-21:30 cost nothing extra
+export const FIRST_MIN = 16 * 60; // 16:00
+export const LAST_MIN = 18 * 60; // 18:00
+export const STEP_MIN = 10;
+const SLOTS = (LAST_MIN - FIRST_MIN) / STEP_MIN + 1; // 13 slots, 16:00..18:00
 const MAX_PER_DAY = 2;
-const MIN_APART = 6; // two posts on one day sit at least 3 h apart
+const MIN_APART = 6; // slots: two posts of one account on one day sit at least 1 h apart (must stay <= (SLOTS - 1) / 2, or the second has no place)
 
 export type PlanPost = { key: string; day: number; minute: number };
 
 /**
  * Deterministic week plan: every key gets its posts a week (7 by default), at most 2 per day (so at
  * 7 a week never more than 3 empty days in a row), spread so the whole set follows DAY_WEIGHT, at
- * 13:00-23:00 with the fewest posts sharing a time slot. Monday is the test day: every key posts
+ * 16:00-18:00 with the fewest posts sharing a time slot. Monday is the test day: every key posts
  * exactly once on Monday, and the rest of its posts go Tuesday to Sunday.
  */
 export function schedule(keys: string[], perWeek: number | ((key: string) => number) = POSTS_PER_WEEK): PlanPost[] {
@@ -127,7 +126,7 @@ export function schedule(keys: string[], perWeek: number | ((key: string) => num
         for (let k = 0; k < SLOTS; k++) {
           const s = (k + i * 5) % SLOTS;
           if (taken.some((t) => Math.abs(t - s) < MIN_APART)) continue;
-          const score = slotLoad[d][s] + (PRIME(s) ? 0 : 0.6);
+          const score = slotLoad[d][s];
           if (score < bestScore - 1e-9) { bestScore = score; best = s; }
         }
         taken.push(best);

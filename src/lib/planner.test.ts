@@ -20,7 +20,7 @@ test("cleanPlanner drops bad values and reads the old rate fields", () => {
   assert.equal(cleanPlanner({ allot: { k: { model: "s20_1080" } } }).allot.k.model, "s20_1080");
 });
 
-test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 13:00-23:00, weekend heavy", () => {
+test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 16:00-18:00, weekend heavy", () => {
   const keys = Array.from({ length: 36 }, (_, i) => `a${i}`);
   const plan = schedule(keys);
   assert.equal(plan.length, 36 * 7);
@@ -34,7 +34,7 @@ test("schedule: 7 posts each, max 2 a day, gaps of 3 days at most, 13:00-23:00, 
     let run = 0, worst = 0; // circular run of empty days
     for (let d = 0; d < 14; d++) { run = days[d % 7] ? 0 : run + 1; worst = Math.max(worst, run); }
     assert.ok(worst <= 3, `${k} has a ${worst}-day gap`);
-    for (const p of mine) for (const q of mine) if (p !== q && p.day === q.day) assert.ok(Math.abs(p.minute - q.minute) >= 180);
+    for (const p of mine) for (const q of mine) if (p !== q && p.day === q.day) assert.ok(Math.abs(p.minute - q.minute) >= 60);
   }
   plan.forEach((p) => { perDay[p.day]++; assert.ok(p.minute >= FIRST_MIN && p.minute <= LAST_MIN); });
   assert.equal(perDay[0], keys.length, "Monday: exactly one post per key");

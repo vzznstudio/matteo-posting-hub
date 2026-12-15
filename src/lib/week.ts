@@ -2,8 +2,8 @@ import "server-only";
 // Research by week (Monday to Sunday, the hub's time zone): the week list, each week's planner with the
 // state of every slot, and the finished videos waiting for approval.
 import { db, getSettings } from "./db";
-import { cleanPlanner, DAYS, DEFAULT_ALLOT, GROUP_COLORS, schedule } from "./planner";
-import { localToUtc, plannedGroupIds, weekStart } from "./pipeline";
+import { cleanPlanner, DAYS, DEFAULT_ALLOT, FIRST_MIN, GROUP_COLORS, LAST_MIN, schedule, STEP_MIN } from "./planner";
+import { localDate, localToUtc, plannedGroupIds, weekStart } from "./pipeline";
 import { mediaUrl } from "./types";
 import { refId } from "./ids";
 
@@ -73,7 +73,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
 
   const [assigns, posts, queued] = await Promise.all([
     db.assignment.findMany({ where: { groupId: { in: shown }, slotAt: { gte: start, lt: end }, status: { in: ["planned", "made"] } } }),
-    db.post.findMany({ where: { groupId: { in: shown }, scheduledAt: { gte: start, lt: end } }, select: { id: true, groupId: true, scheduledAt: true, status: true } }),
+    db.post.findMany({ where: { groupId: { in: shown }, scheduledAt: { gte: start, lt: end } }, select: { id: true, groupId: true, scheduledAt: true, status: true, referenceId: true } }),
     db.assignment.groupBy({ by: ["groupId"], where: { groupId: { in: shown }, status: "queued" }, _count: true }),
   ]);
   const jobs = new Map((await db.job.findMany({ where: { id: { in: assigns.map((a) => a.jobId).filter((x): x is string => !!x) } }, select: { id: true, status: true } })).map((j) => [j.id, j.status]));
@@ -82,11 +82,23 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
   const plan = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek);
   const name = new Map(groups.map((g) => [g.id, g.name]));
   const cells: WeekCellDTO[] = [];
-  for (const p of plan) {
-    if (!shown.includes(p.key)) continue;
-    const at = localToUtc(y, m, d + p.day, p.minute, tz);
-    const a = assigns.find((x) => x.groupId === p.key && x.slotAt!.getTime() === at.getTime());
-    const post = a?.postId ? postById.get(a.postId) : posts.find((x) => x.groupId === p.key && x.scheduledAt!.getTime() === at.getTime());
+  // What belongs to each slot: first what sits exactly on it, then the account's other work of that day (a post moved
+  // by hand, one that went out late, or a day planned before the posting hours changed).
+  const slots = plan.filter((p) => shown.includes(p.key)).map((p) => ({ p, at: localToUtc(y, m, d + p.day, p.minute, tz) }));
+  const onSlot = (key: string, t: Date) => slots.some((s) => s.p.key === key && s.at.getTime() === t.getTime());
+  const spareA = assigns.filter((a) => !onSlot(a.groupId, a.slotAt!));
+  const linked = new Set(assigns.map((a) => a.postId).filter(Boolean));
+  const spareP = posts.filter((x) => x.referenceId && !linked.has(x.id) && !onSlot(x.groupId!, x.scheduledAt!));
+  const take = <T,>(list: T[], hit: (x: T) => boolean) => { const i = list.findIndex(hit); return i < 0 ? undefined : list.splice(i, 1)[0]; };
+  for (const { p, at } of slots) {
+    let a = assigns.find((x) => x.groupId === p.key && x.slotAt!.getTime() === at.getTime());
+    let post = a?.postId ? postById.get(a.postId) : posts.find((x) => x.groupId === p.key && !linked.has(x.id) && x.scheduledAt!.getTime() === at.getTime());
+    if (!a && !post) {
+      a = take(spareA, (x) => x.groupId === p.key && localDate(x.slotAt!, tz).weekday === p.day);
+      post = a?.postId ? postById.get(a.postId) : a ? undefined : take(spareP, (x) => x.groupId === p.key && localDate(x.scheduledAt!, tz).weekday === p.day);
+    }
+    const real = post?.scheduledAt ? localDate(post.scheduledAt, tz).minute : p.minute; // the time it really posts
+    const row = Math.min(LAST_MIN, Math.max(FIRST_MIN, Math.round(real / STEP_MIN) * STEP_MIN)); // the grid row nearest to it
     const job = a?.jobId ? jobs.get(a.jobId) : undefined;
     let state: SlotState;
     if (post) state = post.status === "published" ? "posted" : post.status === "failed" ? "failed" : "scheduled";
@@ -97,7 +109,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
       waiting: s.makeVideos ? "planned, video not made yet" : "planned; making videos is off", failed: post ? "sending failed (retry it in the Queue)" : "making it failed (see Pipeline)",
       missing: at < now ? "nothing was posted" : "no approved reel for this slot",
     };
-    cells.push({ groupId: p.key, day: p.day, minute: p.minute, state, title: `${name.get(p.key)} · ${DAYS[p.day]} ${String(Math.floor(p.minute / 60)).padStart(2, "0")}:${String(p.minute % 60).padStart(2, "0")} · ${what[state]}` });
+    cells.push({ groupId: p.key, day: p.day, minute: row, state, title: `${name.get(p.key)} · ${DAYS[p.day]} ${String(Math.floor(real / 60)).padStart(2, "0")}:${String(real % 60).padStart(2, "0")} · ${what[state]}` });
   }
   const tone = (st: SlotState) => (st === "posted" || st === "scheduled" ? "green" : st === "missing" || st === "failed" ? "red" : "yellow");
   const out: WeekGroupDTO[] = shown.map((g) => {
