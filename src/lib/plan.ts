@@ -4,7 +4,7 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
 import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
-import { generationDue, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
+import { bestFirst, generationDue, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
 import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
@@ -98,9 +98,9 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
       const want = q[m.referenceGroup] ?? 0;
       if (!want) continue;
       const queue = await db.assignment.findMany({ where: { groupId: g.id, referenceGroup: m.referenceGroup, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } });
-      const views = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true } })).map((r) => [r.id, r.views ?? 0]));
-      // Rolled over first, then the most viewed, then the oldest pick.
-      queue.sort((a, b) => b.rolled - a.rolled || (views.get(b.referenceId) ?? 0) - (views.get(a.referenceId) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime());
+      const refs = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true, score: true } })).map((r) => [r.id, r]));
+      // Rolled over first, then the best reel, then the oldest pick.
+      queue.sort((a, b) => b.rolled - a.rolled || bestFirst(refs.get(a.referenceId), refs.get(b.referenceId)) || a.createdAt.getTime() - b.createdAt.getTime());
       const pick = [...queue.filter((a) => !used.has(a.referenceId)), ...queue.filter((a) => used.has(a.referenceId))].slice(0, want);
       for (const a of pick) used.add(a.referenceId);
       byRg[m.referenceGroup] = pick;
@@ -148,7 +148,7 @@ export const dayKey = (l: { y: number; m: number; d: number }) => `${l.y}-${Stri
 
 /**
  * Autopilot (Settings.autopilot), every day from 00:30 Italy time (05:00 in India): research the reference
- * groups that today's Planner slots draw from, then pick their most viewed new reels, plan only today's
+ * groups that today's Planner slots draw from, then pick their best new reels (bestFirst), plan only today's
  * slots (a different reel per character where the queue allows) and queue the videos. Finished videos are
  * scheduled at their slot without waiting for approval (finishGenerate). Called every 10 minutes; each step
  * runs once a day.
@@ -192,10 +192,11 @@ export async function runDaily(now = new Date()) {
   // running or waiting on Instagram's limits only adds reels for the next days).
   if (jobs.some((j) => !DONE.includes(j.status)) && l.minute < 120) return;
 
-  // 2. Pick: the most viewed reels research brought in (still pending), a few more than today needs.
+  // 2. Pick: the best reels research brought in (still pending), a few more than today needs.
   let picked = 0;
   for (const rg of wanted) {
-    const top = await db.reference.findMany({ where: { niche: rg.name, status: "pending" }, orderBy: [{ views: "desc" }, { createdAt: "desc" }], take: need[rg.name] + 2 });
+    const pending = await db.reference.findMany({ where: { niche: rg.name, status: "pending" }, orderBy: { createdAt: "desc" }, select: { id: true, views: true, score: true } });
+    const top = pending.sort(bestFirst).slice(0, need[rg.name] + 2);
     if (top.length) await db.reference.updateMany({ where: { id: { in: top.map((r) => r.id) } }, data: { status: "selected" } });
     picked += top.length;
   }
@@ -220,8 +221,8 @@ export async function swapFailedReel(jobId: string) {
   const failed = await db.assignment.findFirst({ where: { jobId } });
   const queue = await db.assignment.findMany({ where: { groupId: job.groupId, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } });
   if (!queue.length) return null;
-  const views = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true } })).map((r) => [r.id, r.views ?? 0]));
-  queue.sort((a, b) => b.rolled - a.rolled || (views.get(b.referenceId) ?? 0) - (views.get(a.referenceId) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime());
+  const refs = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true, score: true } })).map((r) => [r.id, r]));
+  queue.sort((a, b) => b.rolled - a.rolled || bestFirst(refs.get(a.referenceId), refs.get(b.referenceId)) || a.createdAt.getTime() - b.createdAt.getTime());
   // Prefer a reel no other account has around this slot.
   const taken = await recentlyUsed(new Date(job.slotAt.getTime() - REUSE_GAP_DAYS * 86400_000), new Date(job.slotAt.getTime() + 86400_000));
   const next = queue.find((a) => !taken.has(a.referenceId)) ?? queue[0];

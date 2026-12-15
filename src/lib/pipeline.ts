@@ -146,3 +146,10 @@ export function interleave<T>(byGroup: Record<string, T[]>) {
   }
   return out;
 }
+
+type Ranked = { score?: number | null; views?: number | null } | undefined;
+/**
+ * Best reel first: the story score research gives drama and cartoon reels (how strongly people react to the
+ * story, 0-100), then the most viewed. No score (workouts, reels added by link) counts as 50.
+ */
+export const bestFirst = (a: Ranked, b: Ranked) => (b?.score ?? 50) - (a?.score ?? 50) || (b?.views ?? 0) - (a?.views ?? 0);

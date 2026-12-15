@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generationDue, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
+import { bestFirst, generationDue, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
 import { cleanPlanner, schedule } from "./planner.ts";
 
 const TZ = "Europe/Rome";
@@ -99,4 +99,9 @@ test("interleave spreads groups through the week", async () => {
   assert.equal(out.length, 6);
   assert.ok(!/AAA|BB/.test(out), out);
   assert.equal(out.split("").filter((c) => c === "A").length, 3);
+});
+
+test("bestFirst: story score, then views; no score sits in the middle", () => {
+  const order = [{ id: "gag", score: 30, views: 9e7 }, { id: "big", views: 5e6 }, { id: "small", score: null, views: 1e6 }, { id: "cry", score: 90, views: 2e6 }].sort(bestFirst).map((r) => r.id);
+  assert.deepEqual(order, ["cry", "big", "small", "gag"]);
 });
