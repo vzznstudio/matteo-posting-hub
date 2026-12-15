@@ -267,7 +267,7 @@ function Row({ post: p, draggable, onOpen, onToggle, selected }: { post: PostDTO
             <span className="tabular" suppressHydrationWarning>{formatWhen(p.scheduledAt)}</span>
             {" · "}{p.format === "reel" ? "Reel" : "Carousel"}
             {p.groupName ? ` · ${p.groupName}` : ""}
-            {p.research && <span className="text-[#8fa8ff]"> · Research</span>}
+            {p.research && <span className="text-[#8fa8ff]"> · Research{p.researchLabel ? ` · ${p.researchLabel}` : ""}</span>}
           </span>
           <span className="mt-1.5 flex items-center gap-2">
             <span className="flex">

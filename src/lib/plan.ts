@@ -188,7 +188,9 @@ export async function runDaily(now = new Date()) {
     await log("info", "autopilot", `${day} research queued for ${wanted.map((r) => r.name).join(", ") || "nothing"} (${todays.length} posts today)`);
     if (wanted.length) return;
   }
-  if (jobs.some((j) => !DONE.includes(j.status))) return; // research still running
+  // Plan once research is done, or from 02:00 with the reels already found (today's research that is still
+  // running or waiting on Instagram's limits only adds reels for the next days).
+  if (jobs.some((j) => !DONE.includes(j.status)) && l.minute < 120) return;
 
   // 2. Pick: the most viewed reels research brought in (still pending), a few more than today needs.
   let picked = 0;

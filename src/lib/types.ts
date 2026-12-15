@@ -77,6 +77,7 @@ export type PostDTO = {
   media: MediaDTO[];
   targets: TargetDTO[];
   research: boolean; // made by the research pipeline (it remakes a reference reel), not posted by hand
+  researchLabel: string | null; // "Week 1 · Day 1 · 14 Dec 2026": the autopilot week (from Mon 14 Dec 2026) and day it posts
 };
 
 /** A video's light preview copy (720p, made once on first request), for playing in the panel. */

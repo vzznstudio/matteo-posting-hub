@@ -3,6 +3,18 @@ import { db, getSettings } from "./db";
 import { cleanPlanner } from "./planner";
 import { mediaUrl, previewUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 import { refId } from "./ids";
+import { localDate, localToUtc } from "./pipeline";
+
+const WEEK_ONE = { y: 2026, m: 12, d: 14 }; // Monday of the first autopilot week
+
+/** "Week 1 · Day 1 · 14 Dec 2026" for a research post, counted in the hub's time zone. */
+function postDayLabel(at: Date | null, tz: string) {
+  if (!at) return null;
+  const l = localDate(at, tz);
+  const days = Math.floor((Date.UTC(l.y, l.m - 1, l.d) - Date.UTC(WEEK_ONE.y, WEEK_ONE.m - 1, WEEK_ONE.d)) / 86400_000);
+  const date = localToUtc(l.y, l.m, l.d, 12 * 60, tz).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric" });
+  return days < 0 ? date : `Week ${Math.floor(days / 7) + 1} · Day ${(days % 7) + 1} · ${date}`;
+}
 
 type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
 const toAccount = (a: AccountRow): AccountDTO => ({
@@ -60,11 +72,13 @@ export async function getPosts(): Promise<PostDTO[]> {
       targets: { include: { account: true } },
     },
   });
+  const tz = (await getSettings()).timezone;
   return posts.map((p) => ({
     id: p.id,
     groupId: p.groupId,
     groupName: p.group?.name ?? null,
     research: !!p.referenceId,
+    researchLabel: p.referenceId ? postDayLabel(p.scheduledAt, tz) : null,
     format: p.format as PostDTO["format"],
     caption: p.caption,
     title: p.title,
