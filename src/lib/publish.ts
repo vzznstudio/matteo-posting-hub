@@ -348,11 +348,6 @@ export async function syncStatuses() {
         const { data } = await postforme.results(t.remoteId!);
         if (!data.length) continue;
         const r = data[0];
-        // TikTok accounts connected without posting permission: the video only lands in the app's inbox as a draft.
-        if (r.success && r.platform_data?.id?.startsWith("v_inbox")) {
-          r.success = false;
-          r.error = "Not posted: TikTok only saved it as a draft in the app's inbox. Post it from the TikTok app, or reconnect this account in Postforme with permission to post.";
-        }
         const pid = r.success
           ? await markPublished(t, r.platform_data?.url ?? null)
           : (await db.postTarget.update({ where: { id: t.id }, data: { status: "failed", error: JSON.stringify(r.error).slice(0, 500) } }), null);

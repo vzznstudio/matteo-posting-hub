@@ -92,11 +92,13 @@ async function main() {
     case "caption": out = await call("POST", `/api/agent/jobs/${a[0]}/caption`, { caption: fs.readFileSync(a[1], "utf8"), title: flag(a, "--title") ?? "" }); break;
     // replace-media <postId> <mediaId>: swap the video of a scheduled post and schedule it again
     case "replace-media": out = await call("POST", `/api/agent/posts/${a[0]}/media`, { mediaId: a[1] }); break;
+    // retry <postId> <accountId>: send one failed channel of a post again (the Queue's Retry button)
+    case "retry": out = await call("POST", `/api/agent/posts/${a[0]}/retry`, { accountId: a[1] }); break;
     case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;
     case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
     case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
     default:
-      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|done|fail|defer ...");
+      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|retry|done|fail|defer ...");
       process.exit(1);
   }
   console.log(JSON.stringify(out));

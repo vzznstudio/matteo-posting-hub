@@ -27,7 +27,7 @@ export const postforme = {
   deletePost: (id: string) => call(`/social-posts/${id}`, { method: "DELETE" }),
   getPost: (id: string) => call<{ id: string; status: string }>(`/social-posts/${id}`),
   results: (postId: string) =>
-    call<{ data: { success: boolean; error: unknown; platform_data?: { id?: string; url?: string } }[] }>(
+    call<{ data: { success: boolean; error: unknown; platform_data?: { url?: string } }[] }>(
       `/social-post-results?post_id=${encodeURIComponent(postId)}`,
     ),
 };
