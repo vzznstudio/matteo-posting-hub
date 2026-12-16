@@ -331,7 +331,8 @@ export async function syncStatuses() {
     try {
       if (t.account.provider === "postiz") {
         const at = t.post.scheduledAt ?? new Date();
-        const { posts } = await postiz.listPosts(new Date(at.getTime() - 864e5), new Date(at.getTime() + 864e5));
+        // Up to now: a retry days later goes out at the retry's time, not the post's.
+        const { posts } = await postiz.listPosts(new Date(at.getTime() - 864e5), new Date(Date.now() + 864e5));
         const p = posts.find((x) => x.id === t.remoteId);
         if (!p) continue;
         if (p.state === "PUBLISHED") {
