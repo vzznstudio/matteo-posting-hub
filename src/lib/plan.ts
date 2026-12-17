@@ -8,6 +8,7 @@ import { bestFirst, generationDue, groupSlots, interleave, localDate, localToUtc
 import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
+const MAX_SWAPS = 3; // a slot whose video fails gets up to 3 other reels
 const REUSE_GAP_DAYS = 3; // a reel another account posted in the last 3 days is only reused when nothing fresh is left
 
 /** Reels any account has planned or posted between `from` and `to`. */
@@ -216,15 +217,17 @@ export async function runDaily(now = new Date()) {
 
 /**
  * A video job failed (a content filter, a reel that can't be remade): its slot goes to the character's next reel
- * so the account still posts that day. Once per slot: the new job carries `swappedFrom`, and its own failure stays
- * a failure. Only while the slot is at least 90 minutes away and Making videos is on. The failed reel's queue entry
+ * so the account still posts that day, up to MAX_SWAPS times per slot (the new job carries `swappedFrom` and the count).
+ * Only while the slot is at least 90 minutes away and Making videos is on. The failed reel's queue entry
  * is marked "skipped" so it isn't planned again.
  */
 export async function swapFailedReel(jobId: string) {
   const s = await getSettings();
   const job = await db.job.findUnique({ where: { id: jobId } });
   if (!s.makeVideos || !job || job.kind !== "generate" || job.status !== "failed" || !job.groupId || !job.slotAt) return null;
-  if ((job.payload as { swappedFrom?: string } | null)?.swappedFrom) return null;
+  const p = job.payload as { swappedFrom?: string; swaps?: number } | null;
+  const swaps = p?.swaps ?? (p?.swappedFrom ? 1 : 0);
+  if (swaps >= MAX_SWAPS) return null;
   if (job.slotAt.getTime() < Date.now() + 90 * 60_000) return null;
   const failed = await db.assignment.findFirst({ where: { jobId } });
   const bad = await unusable(); // this job is already marked failed, so its own reel is in here too
@@ -235,7 +238,7 @@ export async function swapFailedReel(jobId: string) {
   // Prefer a reel no other account has around this slot.
   const taken = await recentlyUsed(new Date(job.slotAt.getTime() - REUSE_GAP_DAYS * 86400_000), new Date(job.slotAt.getTime() + 86400_000));
   const next = queue.find((a) => !taken.has(a.referenceId)) ?? queue[0];
-  const fresh = await db.job.create({ data: { kind: "generate", referenceId: next.referenceId, groupId: job.groupId, slotAt: job.slotAt, dueAt: new Date(), payload: { swappedFrom: jobId } } });
+  const fresh = await db.job.create({ data: { kind: "generate", referenceId: next.referenceId, groupId: job.groupId, slotAt: job.slotAt, dueAt: new Date(), payload: { swappedFrom: jobId, swaps: swaps + 1 } } });
   await db.assignment.update({ where: { id: next.id }, data: { status: "planned", slotAt: job.slotAt, jobId: fresh.id } });
   if (failed) await db.assignment.update({ where: { id: failed.id }, data: { status: "skipped", slotAt: null } });
   await log("info", "pipeline", `Video job ${jobId} failed; its slot goes to the next reel in the queue (job ${fresh.id})`);
