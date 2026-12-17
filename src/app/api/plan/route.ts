@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (b.action === "autopilot") {
     await getSettings();
     await db.settings.update({ where: { id: 1 }, data: { autopilot: !!b.on, ...(b.on ? { makeVideos: true } : {}) } });
-    await log("info", "pipeline", `Autopilot turned ${b.on ? "on: every day from 00:30 research, pick, plan today and make videos, scheduled without approval" : "off"}`);
+    await log("info", "pipeline", `Autopilot turned ${b.on ? "on: research from 12 am IST the evening before, then pick, plan the day and make videos, scheduled without approval" : "off"}`);
     return NextResponse.json({ ok: true });
   }
   if (b.action === "videos") {

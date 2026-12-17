@@ -1065,7 +1065,7 @@ function Plan({ plan, groups }: { plan: PlanDTO; groups: GroupDTO[] }) {
     }
   }
   async function autopilot(on: boolean) {
-    if (on && !window.confirm("Turn on autopilot? Every day from 00:30 Italy time Claude researches, picks the most viewed reels, plans that day's posts, makes the videos and schedules them without asking. It spends Higgsfield credits.")) return;
+    if (on && !window.confirm("Turn on autopilot? Every evening from 19:30 Italy time (12 am IST) Claude researches, picks the best reels, plans that day's posts, makes the videos and schedules them without asking. It spends Higgsfield credits.")) return;
     setBusy("auto");
     try {
       await api("/api/plan", { method: "POST", json: { action: "autopilot", on } });
@@ -1083,7 +1083,7 @@ function Plan({ plan, groups }: { plan: PlanDTO; groups: GroupDTO[] }) {
         <div className="min-w-0 flex-1 space-y-1 text-[13.5px]">
           <p className="font-semibold">Autopilot: <span className={plan.autopilot ? "text-ok" : "text-muted"}>{plan.autopilot ? "on" : "off"}</span></p>
           <p className="max-w-[75ch] text-muted">
-            Every day from 00:30 Italy time (05:00 in India) Claude researches the reference groups that day&apos;s posts need, picks the most viewed reels,
+            Every evening from 19:30 Italy time (12 am IST) Claude researches the reference groups the next day&apos;s posts need, picks the best reels,
             plans that day, makes the videos and schedules them at their slots with no approval step. Every Monday each character posts once.
           </p>
         </div>

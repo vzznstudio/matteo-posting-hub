@@ -153,11 +153,13 @@ export async function ensureWeeklyPlan(now = new Date()) {
 }
 
 const DONE = ["done", "failed", "cancelled"];
+const RESEARCH_BREAK_MIN = 15; // between two reference groups
 export const dayKey = (l: { y: number; m: number; d: number }) => `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
 
 /**
- * Autopilot (Settings.autopilot), every day from 00:30 Italy time (05:00 in India): research the reference
- * groups that today's Planner slots draw from, then pick their best new reels (bestFirst), plan only today's
+ * Autopilot (Settings.autopilot): from midnight in India the evening before (19:30 in Italy, 20:30 in summer,
+ * after the day's last post) research the reference groups that the next day's Planner slots draw from, one at a
+ * time with a break between them. Once the day starts in Italy, pick their best new reels (bestFirst), plan only that day's
  * slots (a different reel per character where the queue allows) and queue the videos. Finished videos are
  * scheduled at their slot without waiting for approval (finishGenerate). Called every 10 minutes; each step
  * runs once a day.
@@ -167,9 +169,9 @@ export async function runDaily(now = new Date()) {
   if (!s.autopilot) return;
   const tz = s.timezone;
   const l = localDate(now, tz);
-  if (l.minute < 30) return;
-  const day = dayKey(l);
-  const dayStart = localToUtc(l.y, l.m, l.d, 0, tz);
+  const evening = l.minute >= localDate(new Date(Date.UTC(l.y, l.m - 1, l.d, 18, 30)), tz).minute; // 18:30 UTC = midnight in India
+  const t = evening ? localDate(localToUtc(l.y, l.m, l.d + 1, 12 * 60, tz), tz) : l; // the day being prepared
+  const day = dayKey(t);
   if (await db.log.findFirst({ where: { area: "autopilot", message: { startsWith: `${day} planned` } } })) return;
 
   const planner = cleanPlanner(s.planner);
@@ -177,29 +179,30 @@ export async function runDaily(now = new Date()) {
     db.group.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true } }),
     db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true } }),
     db.groupMix.findMany({ where: { weight: { gt: 0 } } }),
-    db.referenceGroup.findMany(),
+    db.referenceGroup.findMany({ orderBy: { position: "asc" } }),
   ]);
   const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
-  const todays = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.day === l.weekday);
+  const todays = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.day === t.weekday);
   // How many of today's posts can come from each reference group (a character with two groups counts for both).
   const need: Record<string, number> = {};
   for (const p of todays) for (const m of mixes.filter((x) => x.groupId === p.key)) need[m.referenceGroup] = (need[m.referenceGroup] ?? 0) + 1;
   const wanted = rgs.filter((r) => need[r.name] && r.handles.length);
 
-  // 1. Research, once a day.
-  const jobs = (await db.job.findMany({ where: { kind: "research", createdAt: { gte: new Date(dayStart.getTime() - 3600_000) } } }))
+  // 1. Research, once a day: the next group starts when the one before is done and Instagram had a rest.
+  const jobs = (await db.job.findMany({ where: { kind: "research", createdAt: { gte: new Date(localToUtc(t.y, t.m, t.d, 0, tz).getTime() - 12 * 3600_000) } } }))
     .filter((j) => (j.payload as { daily?: string } | null)?.daily === day);
-  if (!jobs.length) {
-    for (const rg of wanted) {
-      const job = await queueResearch(rg.id, MAX_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${rg.name}" not queued: ${(e as Error).message}`); return null; });
-      if (job) await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), daily: day } } });
-    }
-    await log("info", "autopilot", `${day} research queued for ${wanted.map((r) => r.name).join(", ") || "nothing"} (${todays.length} posts today)`);
-    if (wanted.length) return;
+  const open = jobs.some((j) => !DONE.includes(j.status));
+  const late = !evening && l.minute >= 300; // 05:00: plan with the reels already found; research still running only adds reels for the next days
+  const next = wanted.find((r) => !jobs.some((j) => (j.payload as { referenceGroup?: string }).referenceGroup === r.name));
+  if (next && !late) {
+    if (open || jobs.some((j) => now.getTime() - j.updatedAt.getTime() < RESEARCH_BREAK_MIN * 60_000)) return;
+    const job = await queueResearch(next.id, MAX_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${next.name}" not queued: ${(e as Error).message}`); return null; });
+    if (!job) return;
+    await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), daily: day } } });
+    await log("info", "autopilot", `${day} research queued for ${next.name}, ${jobs.length + 1} of ${wanted.length} (${todays.length} posts that day)`);
+    return;
   }
-  // Plan once research is done, or from 05:00 with the reels already found (today's research that is still
-  // running or waiting on Instagram's limits only adds reels for the next days).
-  if (jobs.some((j) => !DONE.includes(j.status)) && l.minute < 300) return;
+  if (evening || (open && !late)) return;
 
   // 2. Pick: the best reels research brought in (still pending), a few more than today needs.
   let picked = 0;
