@@ -16,6 +16,13 @@ async function recentlyUsed(from: Date, to: Date) {
   return new Set(rows.map((r) => r.referenceId));
 }
 
+/** Reels whose video failed and never worked for anyone (not downloadable, blocked by the video model): no account gets them again. */
+async function unusable() {
+  const jobs = await db.job.findMany({ where: { kind: "generate", status: { in: ["failed", "done"] }, referenceId: { not: null } }, select: { referenceId: true, status: true } });
+  const worked = new Set(jobs.filter((j) => j.status === "done").map((j) => j.referenceId));
+  return new Set(jobs.filter((j) => j.status === "failed" && !worked.has(j.referenceId)).map((j) => j.referenceId));
+}
+
 /** Every picked reel is in the queue of every character of its reference group; unpicked ones leave the queues. */
 export async function syncQueues() {
   const [refs, mixes, existing] = await Promise.all([
@@ -73,6 +80,7 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
   const start = localToUtc(w.y, w.m, w.d, 0, tz), end = localToUtc(w.y, w.m, w.d + 7, 0, tz), windowStart = localToUtc(w0.y, w0.m, w0.d, 0, tz);
   // Reels other accounts have around these days (or got earlier in this run): two accounts get two different reels when the queue allows.
   const used = await recentlyUsed(new Date((dayStart ?? start).getTime() - REUSE_GAP_DAYS * 86400_000), dayEnd ?? end);
+  const bad = await unusable();
   const out: GroupPlan[] = [];
 
   for (const g of groups) {
@@ -97,7 +105,7 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
     for (const m of mix) {
       const want = q[m.referenceGroup] ?? 0;
       if (!want) continue;
-      const queue = await db.assignment.findMany({ where: { groupId: g.id, referenceGroup: m.referenceGroup, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } });
+      const queue = (await db.assignment.findMany({ where: { groupId: g.id, referenceGroup: m.referenceGroup, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } })).filter((a) => !bad.has(a.referenceId));
       const refs = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true, score: true } })).map((r) => [r.id, r]));
       // Rolled over first, then the best reel, then the oldest pick.
       queue.sort((a, b) => b.rolled - a.rolled || bestFirst(refs.get(a.referenceId), refs.get(b.referenceId)) || a.createdAt.getTime() - b.createdAt.getTime());
@@ -219,7 +227,8 @@ export async function swapFailedReel(jobId: string) {
   if ((job.payload as { swappedFrom?: string } | null)?.swappedFrom) return null;
   if (job.slotAt.getTime() < Date.now() + 90 * 60_000) return null;
   const failed = await db.assignment.findFirst({ where: { jobId } });
-  const queue = await db.assignment.findMany({ where: { groupId: job.groupId, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } });
+  const bad = await unusable(); // this job is already marked failed, so its own reel is in here too
+  const queue = (await db.assignment.findMany({ where: { groupId: job.groupId, status: "queued" }, select: { id: true, referenceId: true, rolled: true, createdAt: true } })).filter((a) => !bad.has(a.referenceId));
   if (!queue.length) return null;
   const refs = new Map((await db.reference.findMany({ where: { id: { in: queue.map((a) => a.referenceId) } }, select: { id: true, views: true, score: true } })).map((r) => [r.id, r]));
   queue.sort((a, b) => b.rolled - a.rolled || bestFirst(refs.get(a.referenceId), refs.get(b.referenceId)) || a.createdAt.getTime() - b.createdAt.getTime());
