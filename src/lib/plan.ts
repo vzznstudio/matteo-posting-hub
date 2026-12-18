@@ -220,7 +220,7 @@ export async function runDaily(now = new Date()) {
     const job = await queueResearch(next.id, MAX_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${next.name}" not queued: ${(e as Error).message}`); return null; });
     if (!job) return;
     await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), daily: day } } });
-    await log("info", "autopilot", `${day} research queued for ${next.name}, ${jobs.length + 1} of ${wanted.length} (${todays.length} posts that day)`);
+    await log("info", "autopilot", `${day} research queued for ${next.name} (${todays.length} posts that day; pools full enough to skip: ${drawn.filter((r) => !wanted.includes(r)).map((r) => r.name).join(", ") || "none"})`);
     return;
   }
   if (evening || (open && !late)) return;
