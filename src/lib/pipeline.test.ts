@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestFirst, generationDue, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
+import { bestFirst, generationDue, poolDays, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
 import { cleanPlanner, schedule } from "./planner.ts";
 
 const TZ = "Europe/Rome";
@@ -104,4 +104,9 @@ test("interleave spreads groups through the week", async () => {
 test("bestFirst: story score, then views; no score sits in the middle", () => {
   const order = [{ id: "gag", score: 30, views: 9e7 }, { id: "big", views: 5e6 }, { id: "small", score: null, views: 1e6 }, { id: "cry", score: 90, views: 2e6 }].sort(bestFirst).map((r) => r.id);
   assert.deepEqual(order, ["cry", "big", "small", "gag"]);
+});
+
+test("poolDays: the page that runs out first decides", () => {
+  assert.equal(poolDays([{ unused: 20, perWeek: 10 }, { unused: 5, perWeek: 5 }]), 7);
+  assert.equal(poolDays([{ unused: 3, perWeek: 0 }]), Infinity);
 });

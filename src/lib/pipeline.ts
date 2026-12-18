@@ -105,6 +105,15 @@ export function pickHandles(handles: string[], researchedAt: Record<string, stri
     .map((x) => x.h);
 }
 
+/**
+ * Days of posts a reference group's pool still covers for its neediest page: the pool reels that page hasn't used,
+ * over its posts a day. Pages that don't post from the group are left out.
+ */
+export function poolDays(pages: { unused: number; perWeek: number }[]) {
+  const days = pages.filter((p) => p.perWeek > 0).map((p) => (p.unused / p.perWeek) * 7);
+  return days.length ? Math.min(...days) : Infinity;
+}
+
 /** The shortcode of an Instagram reel or post link, or null. */
 export function shortcodeOf(url: string) {
   return String(url ?? "").match(/instagram\.com\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/([\w-]+)/i)?.[1] ?? null;

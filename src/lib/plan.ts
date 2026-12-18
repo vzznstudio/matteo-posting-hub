@@ -4,7 +4,7 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
 import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
-import { bestFirst, generationDue, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
+import { bestFirst, generationDue, poolDays, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
 import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
@@ -15,6 +15,22 @@ const REUSE_GAP_DAYS = 3; // a reel another account posted in the last 3 days is
 async function recentlyUsed(from: Date, to: Date) {
   const rows = await db.assignment.findMany({ where: { status: { in: ["planned", "made"] }, slotAt: { gte: from, lt: to } }, select: { referenceId: true } });
   return new Set(rows.map((r) => r.referenceId));
+}
+
+/** Per reference group: how many days of posts its pool (picked or found reels scoring POOL_SCORE+) still covers. */
+async function poolStatus(mixes: { groupId: string; referenceGroup: string; weight: number }[], planner: ReturnType<typeof cleanPlanner>) {
+  const refs = await db.reference.findMany({ where: { status: { in: ["pending", "selected"] }, score: { gte: POOL_SCORE } }, select: { id: true, niche: true } });
+  const used = await db.assignment.findMany({ where: { status: { in: ["planned", "made", "skipped"] } }, select: { groupId: true, referenceId: true } });
+  const usedBy = new Set(used.map((a) => `${a.groupId}:${a.referenceId}`));
+  const out: Record<string, number> = {};
+  for (const rg of new Set(mixes.map((m) => m.referenceGroup))) {
+    const pages = mixes.filter((m) => m.referenceGroup === rg).map((m) => {
+      const total = mixes.filter((x) => x.groupId === m.groupId).reduce((a, x) => a + x.weight, 0) || 1;
+      return { unused: refs.filter((r) => r.niche === rg && !usedBy.has(`${m.groupId}:${r.id}`)).length, perWeek: ((planner.allot[m.groupId] ?? DEFAULT_ALLOT).perWeek * m.weight) / total };
+    });
+    out[rg] = poolDays(pages);
+  }
+  return out;
 }
 
 /** Reels whose video failed and never worked for anyone (not downloadable, blocked by the video model): no account gets them again. */
@@ -154,6 +170,8 @@ export async function ensureWeeklyPlan(now = new Date()) {
 
 const DONE = ["done", "failed", "cancelled"];
 const RESEARCH_BREAK_MIN = 15; // between two reference groups
+const POOL_SCORE = 55; // a reel at least this good counts as part of a group's pool
+const POOL_DAYS = 10; // research a group only when its pool covers fewer days than this for some page
 export const dayKey = (l: { y: number; m: number; d: number }) => `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
 
 /**
@@ -186,7 +204,10 @@ export async function runDaily(now = new Date()) {
   // How many of today's posts can come from each reference group (a character with two groups counts for both).
   const need: Record<string, number> = {};
   for (const p of todays) for (const m of mixes.filter((x) => x.groupId === p.key)) need[m.referenceGroup] = (need[m.referenceGroup] ?? 0) + 1;
-  const wanted = rgs.filter((r) => need[r.name] && r.handles.length);
+  // Only groups whose pool runs low: research fills a pool, and the pages draw from it for days.
+  const pool = await poolStatus(mixes, planner);
+  const wanted = rgs.filter((r) => need[r.name] && r.handles.length && (pool[r.name] ?? 0) < POOL_DAYS);
+  const drawn = rgs.filter((r) => need[r.name]);
 
   // 1. Research, once a day: the next group starts when the one before is done and Instagram had a rest.
   const jobs = (await db.job.findMany({ where: { kind: "research", createdAt: { gte: new Date(localToUtc(t.y, t.m, t.d, 0, tz).getTime() - 12 * 3600_000) } } }))
@@ -204,11 +225,11 @@ export async function runDaily(now = new Date()) {
   }
   if (evening || (open && !late)) return;
 
-  // 2. Pick: the best reels research brought in (still pending), a few more than today needs.
+  // 2. Pick: every good reel research brought in joins the pool (each page's queue, best first), plus enough others for the day.
   let picked = 0;
-  for (const rg of wanted) {
+  for (const rg of drawn) {
     const pending = await db.reference.findMany({ where: { niche: rg.name, status: "pending" }, orderBy: { createdAt: "desc" }, select: { id: true, views: true, score: true } });
-    const top = pending.sort(bestFirst).slice(0, need[rg.name] + 2);
+    const top = pending.sort(bestFirst).filter((r, i) => (r.score ?? 0) >= POOL_SCORE || i < need[rg.name] + 2);
     if (top.length) await db.reference.updateMany({ where: { id: { in: top.map((r) => r.id) } }, data: { status: "selected" } });
     picked += top.length;
   }
