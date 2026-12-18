@@ -27,6 +27,7 @@ export function QueueClient({ posts: initial, groups, folders }: { posts: PostDT
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => setPosts(initial), [initial]);
   const pick = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
@@ -51,6 +52,24 @@ export function QueueClient({ posts: initial, groups, folders }: { posts: PostDT
       return false;
     } finally {
       setRemoving(false);
+    }
+  }
+
+  // Same rule as the server: posts of the last 14 days that are switched on and have a failed channel.
+  const failedPosts = posts.filter((p) => p.enabled && p.scheduledAt && Date.now() - new Date(p.scheduledAt).getTime() < 14 * 864e5 && p.targets.some((t) => t.enabled && t.status === "failed"));
+
+  async function retryAll() {
+    const n = failedPosts.length;
+    if (!confirm(`Send the failed channels of ${n} post${n > 1 ? "s" : ""} again? One post every 2.5 minutes${n > 1 ? `, about ${Math.ceil((n - 1) * 2.5)} minutes in all` : ""}. Channels that already went out are not posted twice.`)) return;
+    setRetrying(true);
+    try {
+      const r = await api<{ posts: number; channels: number; minutes: number }>("/api/posts/retry-failed", { method: "POST" });
+      toast(r.posts ? `Retrying ${r.channels} channel${r.channels > 1 ? "s" : ""} on ${r.posts} post${r.posts > 1 ? "s" : ""}${r.minutes ? `, done in about ${r.minutes} min` : ""}` : "Nothing has failed");
+      setTimeout(() => sync(true), 60_000);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -132,6 +151,9 @@ export function QueueClient({ posts: initial, groups, folders }: { posts: PostDT
             <Button size="sm" onClick={() => { setSelecting((s) => !s); setPicked(new Set()); }}>
               {selecting ? <X className="size-3.5" /> : <CheckCircle2 className="size-3.5" />} {selecting ? "Cancel" : "Select"}
             </Button>
+            {failedPosts.length > 0 && (
+              <Button size="sm" onClick={retryAll} loading={retrying}>{!retrying && <RotateCw className="size-3.5" />} Retry all failed ({failedPosts.length})</Button>
+            )}
             <Button size="sm" onClick={() => sync()} loading={syncing}>{!syncing && <RefreshCw className="size-3.5" />} Check status</Button>
             <Button size="sm" variant="primary" onClick={() => router.push("/")}><Plus className="size-3.5" /> New post</Button>
           </>
