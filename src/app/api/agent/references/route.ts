@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { agentDenied } from "@/lib/agent";
-import { db } from "@/lib/db";
+import { db, getSettings } from "@/lib/db";
 import { approveReference } from "@/lib/jobs-db";
+import { autoPlace } from "@/lib/pipeline";
+import { syncQueues } from "@/lib/plan";
 
 const num = (v: unknown) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
@@ -35,7 +37,13 @@ export async function POST(req: Request) {
     return NextResponse.json(updated);
   }
   if (!clean.url || !clean.niche) return NextResponse.json({ error: "url and niche are required" }, { status: 400 });
-  return NextResponse.json(await db.reference.create({ data: { ...(clean as { url: string; niche: string }), status: (clean.status as string) ?? "pending" } }));
+  const found = clean as { url: string; niche: string; views?: number; score?: number };
+  let status = (clean.status as string) ?? "pending";
+  // On autopilot nothing waits for a person: a find goes into the pending queue, or is kept for later.
+  if (status === "pending" && (await getSettings()).autopilot) status = autoPlace(found);
+  const created = await db.reference.create({ data: { ...found, status } });
+  if (status === "selected") await syncQueues();
+  return NextResponse.json(created);
 }
 
 // Every reel the hub has ever had, so research skips them before watching. { shortcodes: string[] }

@@ -11,7 +11,7 @@ export type ReelProfileDTO = {
 };
 export type ReelCardDTO = {
   id: string; num: number; url: string; handle: string | null; views: number | null; summary: string; thumbUrl: string | null; status: string;
-  section: "week" | "waiting" | "done"; seq: number | null; weekAt: string | null; profiles: ReelProfileDTO[];
+  section: "week" | "waiting" | "done"; seq: number | null; weekAt: string | null; postedAt: string | null; profiles: ReelProfileDTO[]; // postedAt: its latest post
 };
 /** One profile's week for one reference group. `open`: slots left this week with no reel chosen; `shared`: it also posts from other groups, so `open` is an estimate. */
 export type QueueWeekDTO = { groupId: string; name: string; posted: number; coming: number; open: number; shared: boolean };
@@ -82,10 +82,11 @@ export function buildQueue(inp: QueueInput, niches: string[]): NicheQueueDTO[] {
       const profiles = mine.map((g) => profileState(g, r.id, byKey.get(`${g.id}:${r.id}`), places.get(`${g.id}:${r.id}`) ?? null, inp));
       const weekAt = profiles.filter((p) => inWeek(p.at) && p.state !== "off").map((p) => p.at!).sort()[0] ?? null;
       const coming = profiles.some((p) => isComing(p.state));
-      if (r.status !== "selected" && !weekAt && !coming) return [];
+      const postedAt = profiles.filter((p) => p.state === "posted").map((p) => p.at ?? "").sort().at(-1) ?? null;
+      if (r.status !== "selected" && !weekAt && !coming && postedAt === null) return [];
       return [{
         id: r.id, num: r.num, url: r.url, handle: r.handle, views: r.views, summary: r.summary, thumbUrl: r.thumbUrl, status: r.status, score: r.score,
-        section: weekAt ? "week" : coming ? "waiting" : "done", seq: null, weekAt, profiles,
+        section: weekAt ? "week" : coming ? "waiting" : "done", seq: null, weekAt, postedAt, profiles,
       }];
     });
     const first = (c: ReelCardDTO) => Math.min(...c.profiles.map((p) => (p.state === "queued" ? p.place ?? Infinity : isComing(p.state) ? 0 : Infinity)));

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestFirst, generationDue, poolDays, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart } from "./pipeline.ts";
+import { bestFirst, generationDue, poolDays, groupSlots, localDate, localToUtc, plannedGroupIds, researchDue, tzOffset, weekStart, autoPlace } from "./pipeline.ts";
 import { cleanPlanner, schedule } from "./planner.ts";
 
 const TZ = "Europe/Rome";
@@ -109,4 +109,13 @@ test("bestFirst: story score, then views; no score sits in the middle", () => {
 test("poolDays: the page that runs out first decides", () => {
   assert.equal(poolDays([{ unused: 20, perWeek: 10 }, { unused: 5, perWeek: 5 }]), 7);
   assert.equal(poolDays([{ unused: 3, perWeek: 0 }]), Infinity);
+});
+
+test("autopilot queues finds with enough views and keeps the rest for later", () => {
+  assert.equal(autoPlace({ niche: "drama", views: 1_000_000, score: 45 }), "selected");
+  assert.equal(autoPlace({ niche: "drama", views: 999_999, score: 90 }), "later");
+  assert.equal(autoPlace({ niche: "cartoons", views: 100_000, score: 40 }), "selected");
+  assert.equal(autoPlace({ niche: "male workout", views: 50_000, score: null }), "selected");
+  assert.equal(autoPlace({ niche: "drama", views: 10_000_000, score: 10 }), "later"); // an advert
+  assert.equal(autoPlace({ niche: "drama", views: null }), "later");
 });

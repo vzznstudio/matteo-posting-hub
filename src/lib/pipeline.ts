@@ -162,3 +162,12 @@ type Ranked = { score?: number | null; views?: number | null } | undefined;
  * story, 0-100), then the most viewed. No score (workouts, reels added by link) counts as 50.
  */
 export const bestFirst = (a: Ranked, b: Ranked) => (b?.score ?? 50) - (a?.score ?? 50) || (b?.views ?? 0) - (a?.views ?? 0);
+
+/** Fewest views a find needs, per reference group: the same floors research ranks with (hub-worker/references/research.md). */
+const MIN_VIEWS: Record<string, number> = { drama: 1_000_000, cartoons: 100_000 };
+const MIN_VIEWS_OTHER = 50_000;
+const NO_STORY = 20; // scored below this: an advert, or nothing to remake
+
+/** On autopilot nobody reviews finds: one with enough views goes into the pending queue, the rest are kept for later. */
+export const autoPlace = (r: { niche: string; views?: number | null; score?: number | null }): "selected" | "later" =>
+  (r.views ?? 0) >= (MIN_VIEWS[r.niche] ?? MIN_VIEWS_OTHER) && (r.score ?? 50) >= NO_STORY ? "selected" : "later";

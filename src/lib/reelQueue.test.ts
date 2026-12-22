@@ -58,3 +58,12 @@ test("profile tags are two letters and never the same", () => {
   const t = Object.values(profileTags(["Stella Bennett", "Sophie Benette", "Kevin Blake", "Nonna Pina", "UncleMickey", "Dreamtree.stories", "Dreamtree Tales"].map((name, i) => ({ id: String(i), name }))));
   assert.deepEqual(t, ["ST", "SO", "KB", "NP", "UM", "DS", "DT"]);
 });
+
+test("postedAt is the latest post, and a posted reel stays listed after its week even when made by hand", () => {
+  const q = run({
+    refs: [ref(1), ref(2, { status: "approved" }), ref(3)],
+    assignments: [asg("n", 1, "made", { postId: "a" }), asg("d", 1, "made", { postId: "b" }), asg("n", 2, "made", { postId: "a" }), asg("n", 3, "queued"), asg("d", 3, "queued")],
+    posts: new Map([post("a", "15T16:30", "published", "published"), post("b", "17T16:30", "published", "published")]),
+  });
+  assert.deepEqual(q.cards.map((c) => [c.num, c.postedAt]), [[3, null], [1, d("17T16:30").toISOString()], [2, d("15T16:30").toISOString()]]);
+});

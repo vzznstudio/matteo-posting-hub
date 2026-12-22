@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
-import { ChevronDown, ExternalLink, Play } from "lucide-react";
+import { ExternalLink, Play } from "lucide-react";
 import { refId } from "@/lib/ids";
 import { isComing, profileTags, type NicheQueueDTO, type ReelCardDTO, type ReelProfileDTO, type ReelState } from "@/lib/reelQueue";
 import { PLATFORM_LABEL } from "@/lib/types";
@@ -50,22 +51,36 @@ function Dot({ tag, state, onPeek }: { tag: string; state: ReelState; onPeek?: (
   );
 }
 
-/** The picked reels of one reference group: this week's, then the ones waiting, then the ones with nothing left to post. */
+/** The picked reels of one reference group: this week's, then the ones waiting; and, apart, the posted ones and those that can't be posted. */
 export function ReelQueue({ queue, weekLabel, currentWeek, autopilot }: { queue: NicheQueueDTO; weekLabel: string; currentWeek: boolean; autopilot: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const profiles = [...new Map(queue.cards.flatMap((c) => c.profiles).map((p) => [p.groupId, { id: p.groupId, name: p.name }])).values()];
   const tags = profileTags(profiles);
   const of = (s: ReelCardDTO["section"]) => queue.cards.filter((c) => c.section === s);
-  const week = of("week"), waiting = of("waiting"), done = of("done");
+  const week = of("week"), waiting = of("waiting");
+  const posted = queue.cards.filter((c) => c.postedAt !== null).sort((a, b) => b.postedAt!.localeCompare(a.postedAt!));
+  const stuck = of("done").filter((c) => c.postedAt === null);
+  const [view, setView] = useState<View>("pending");
+  const views: { id: View; label: string; n: number }[] = [
+    { id: "pending", label: "Pending queue", n: queue.pending }, { id: "posted", label: "Posted", n: posted.length },
+    ...(stuck.length ? [{ id: "stuck" as const, label: "Can't be posted", n: stuck.length }] : []),
+  ];
   const open = queue.cards.find((c) => c.id === openId);
   const sum = (k: "posted" | "coming" | "open") => queue.week.reduce((a, w) => a + w[k], 0);
   const about = queue.week.some((w) => w.shared && w.open > 0) ? "about " : "";
-  const grid = (cards: ReelCardDTO[]) => <CardGrid cards={cards} tags={tags} onOpen={setOpenId} />;
+  const grid = (cards: ReelCardDTO[]) => <CardGrid cards={cards} tags={tags} onOpen={setOpenId} posted={view === "posted"} />;
 
   return (
     <div className="space-y-5">
       <div className="space-y-2">
-        <h3 className="text-[16px] font-semibold">Pending queue <span className="font-normal text-muted tabular">{queue.pending}</span></h3>
+        <div role="tablist" aria-label="Reels" className="no-scrollbar flex w-fit max-w-full overflow-x-auto rounded-full bg-elev p-[3px]">
+          {views.map((v) => (
+            <button key={v.id} role="tab" aria-selected={view === v.id} onClick={() => setView(v.id)}
+              className={`min-h-9 shrink-0 rounded-full px-3.5 text-[14px] font-medium transition-colors ${view === v.id ? "bg-[#636366]/60 text-ink" : "text-muted hover:text-ink"}`}>
+              {v.label} <span className="font-normal text-muted tabular">{v.n}</span>
+            </button>
+          ))}
+        </div>
         <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-muted" aria-label="Profiles">
           {profiles.map((p) => (
             <li key={p.id} className="inline-flex items-center gap-1.5"><span className="font-bold text-ink">{tags[p.id]}</span> {p.name}</li>
@@ -78,7 +93,7 @@ export function ReelQueue({ queue, weekLabel, currentWeek, autopilot }: { queue:
         </ul>
       </div>
 
-      <section className="space-y-3">
+      {view === "pending" && <section className="space-y-3">
         <div>
           <h4 className="text-[14.5px] font-semibold">{currentWeek ? "Selected for this week" : `Selected for ${weekLabel}`} <span className="font-normal text-muted tabular">{week.length}</span></h4>
           {queue.week.length > 0 && (
@@ -94,9 +109,9 @@ export function ReelQueue({ queue, weekLabel, currentWeek, autopilot }: { queue:
           )}
         </div>
         {week.length ? grid(week) : <p className="rounded-xl border border-line p-4 text-[13.5px] text-muted">No reel has a slot in this week yet.</p>}
-      </section>
+      </section>}
 
-      {waiting.length > 0 && (
+      {view === "pending" && waiting.length > 0 && (
         <section className="space-y-3">
           <div>
             <h4 className="text-[14.5px] font-semibold">Waiting, not selected yet <span className="font-normal text-muted tabular">{waiting.length}</span></h4>
@@ -106,14 +121,18 @@ export function ReelQueue({ queue, weekLabel, currentWeek, autopilot }: { queue:
         </section>
       )}
 
-      {done.length > 0 && (
-        <details className="group/done">
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-[14.5px] font-semibold">
-            <ChevronDown className="size-4 -rotate-90 text-muted transition-transform group-open/done:rotate-0" />
-            Nothing left to post <span className="font-normal text-muted tabular">{done.length}</span>
-          </summary>
-          <div className="mt-3">{grid(done)}</div>
-        </details>
+      {view === "posted" && (
+        <section className="space-y-3">
+          <p className="text-[13px] text-muted">Every reel posted on at least one profile, newest first. Open a card for the links. All posts, by date, are on the <Link href="/queue" className="text-accent">Queue</Link> page.</p>
+          {posted.length ? grid(posted) : <p className="rounded-xl border border-line p-4 text-[13.5px] text-muted">Nothing posted yet.</p>}
+        </section>
+      )}
+
+      {view === "stuck" && (
+        <section className="space-y-3">
+          <p className="text-[13px] text-muted">The video failed, or every profile is switched off. Open a card to see why.</p>
+          {grid(stuck)}
+        </section>
       )}
 
       <AnimatePresence>{open && <ReelDetail key={open.id} c={open} tags={tags} onClose={() => setOpenId(null)} />}</AnimatePresence>
@@ -121,20 +140,22 @@ export function ReelQueue({ queue, weekLabel, currentWeek, autopilot }: { queue:
   );
 }
 
+type View = "pending" | "posted" | "stuck";
+
 const FIRST = 21; // three rows on a desktop, seven on a phone
 
-function CardGrid({ cards, tags, onOpen }: { cards: ReelCardDTO[]; tags: Record<string, string>; onOpen: (id: string) => void }) {
+function CardGrid({ cards, tags, onOpen, posted }: { posted: boolean; cards: ReelCardDTO[]; tags: Record<string, string>; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? cards : cards.slice(0, FIRST);
   return (
     <div className="space-y-3">
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))]">{shown.map((c) => <ReelCard key={c.id} c={c} tags={tags} onOpen={() => onOpen(c.id)} />)}</ul>
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))]">{shown.map((c) => <ReelCard key={c.id} c={c} tags={tags} onOpen={() => onOpen(c.id)} posted={posted} />)}</ul>
       {cards.length > FIRST && <Button size="sm" onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${cards.length}`}</Button>}
     </div>
   );
 }
 
-function ReelCard({ c, tags, onOpen }: { c: ReelCardDTO; tags: Record<string, string>; onOpen: () => void }) {
+function ReelCard({ c, tags, onOpen, posted }: { posted: boolean; c: ReelCardDTO; tags: Record<string, string>; onOpen: () => void }) {
   const [peek, setPeek] = useState<ReelProfileDTO | null>(null);
   return (
     <li>
@@ -148,8 +169,9 @@ function ReelCard({ c, tags, onOpen }: { c: ReelCardDTO; tags: Record<string, st
           <img src={c.thumbUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-25" />
         )}
         <span className="relative flex w-full items-baseline gap-1.5">
-          {c.seq != null && <span className="text-[12px] font-semibold text-muted tabular">{c.seq}</span>}
-          {c.weekAt && <span className="truncate text-[11.5px] text-muted" suppressHydrationWarning><span className="hidden sm:inline">{dayPart(c.weekAt, { weekday: "short" })} </span>{dayPart(c.weekAt, { day: "numeric" })}</span>}
+          {!posted && c.seq != null && <span className="text-[12px] font-semibold text-muted tabular">{c.seq}</span>}
+          {posted && c.postedAt && <span className="truncate text-[11.5px] text-muted" suppressHydrationWarning>{dayPart(c.postedAt, { day: "numeric", month: "short" })}</span>}
+          {!posted && c.weekAt && <span className="truncate text-[11.5px] text-muted" suppressHydrationWarning><span className="hidden sm:inline">{dayPart(c.weekAt, { weekday: "short" })} </span>{dayPart(c.weekAt, { day: "numeric" })}</span>}
           <span className="ml-auto text-[13.5px] leading-none font-semibold tabular">{compact(c.views)}</span>
         </span>
         <span className="relative mt-1.5 self-start rounded-md bg-elev2 px-1.5 py-0.5 text-[11px] leading-tight text-muted tabular">{refId(c.num)}</span>
@@ -177,11 +199,11 @@ function ReelDetail({ c, tags, onClose }: { c: ReelCardDTO; tags: Record<string,
   ].filter((x) => x.list.length);
   const dated = c.profiles.some((p) => p.state === "scheduled" || p.state === "making");
 
-  async function act(action: "reopen" | "reject") {
+  async function act(action: "later" | "reject") {
     setBusy(action);
     try {
       await api(`/api/references/${c.id}`, { method: "POST", json: { action } });
-      toast(action === "reopen" ? `${refId(c.num)} is back in To review, in the week it was found` : `${refId(c.num)} discarded`);
+      toast(action === "later" ? `${refId(c.num)} is in Saved for later` : `${refId(c.num)} discarded`);
       onClose();
       router.refresh();
     } catch (e) {
@@ -197,7 +219,7 @@ function ReelDetail({ c, tags, onClose }: { c: ReelCardDTO; tags: Record<string,
       footer={c.status === "selected" && c.profiles.some((p) => isComing(p.state)) ? (
         <>
           <Button size="sm" variant="ghost" loading={busy === "reject"} disabled={!!busy} onClick={() => act("reject")}>Discard</Button>
-          <Button size="sm" loading={busy === "reopen"} disabled={!!busy} onClick={() => act("reopen")}>Move back to review</Button>
+          <Button size="sm" loading={busy === "later"} disabled={!!busy} onClick={() => act("later")}>Save for later</Button>
         </>
       ) : undefined}
     >

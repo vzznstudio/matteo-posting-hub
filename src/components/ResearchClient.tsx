@@ -237,8 +237,8 @@ function GroupResearch({ rg, groups, references, runs, queue, week, autopilot }:
 
       {!collapsed && (canRun || toReview.length || later.length || queue?.cards.length) ? (
         <div className="space-y-6 border-t border-line bg-bg/40 p-4 sm:p-5">
-          <Pile title="To review" hint="New from research, not picked yet. Put each one in the queue, keep it for later, or discard it." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
-          {later.length > 0 && <Pile title="Saved for later" hint="Shown again with every research until you pick them." refs={later} groups={groups} />}
+          <Pile title="To review" hint={autopilot ? "Nothing here needs you: on autopilot, new finds go straight into the pending queue." : "New from research, not picked yet. Put each one in the queue, keep it for later, or discard it."} refs={toReview} groups={groups} empty={canRun && !autopilot ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
+          {later.length > 0 && <Pile title="Saved for later" hint="Not in the queue. Put one in to use it, or discard it." refs={later} groups={groups} />}
           {queue && queue.cards.length > 0 && <ReelQueue queue={queue} weekLabel={week.label} currentWeek={week.tag === "Current week"} autopilot={autopilot} />}
         </div>
       ) : null}
