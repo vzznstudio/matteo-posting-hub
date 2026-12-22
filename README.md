@@ -24,6 +24,8 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 
 Research finds reels that beat their account's normal views; Matteo approves them on `/research`; each approval takes the group's next free Planner slot and queues a generate job. Claude Code on the VPS does the work: see [runner/README.md](runner/README.md). Agent API: `/api/agent/*`, bearer token.
 
+Posts on top of the weekly plan (a one-off, a series) are generate jobs, with their queue entry, at a time that isn't one of the group's Planner slots, so the planner still fills those. Put `"extra": true` in the job's payload to keep it counted as extra when the plan changes later, and `"credits": 90` when it won't cost what the Planner says a video costs. The Planner and Credits pages show them with their credits (`src/lib/extras.ts`).
+
 `/statistics` shows how those posts do on Instagram and YouTube and where to focus. `src/lib/statsData.ts` reads views and likes through Postiz every morning (`PostStat`, one row per post and day); `src/lib/stats.ts` compares topics and pages by their median post.
 
 ## Deploy on Easypanel

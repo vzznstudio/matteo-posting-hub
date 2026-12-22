@@ -1,9 +1,11 @@
 import "server-only";
 import { db, getSettings } from "./db";
-import { cleanPlanner } from "./planner";
+import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
+import { getExtras } from "./extrasData";
+import { isoDay } from "./extras";
 import { mediaUrl, previewUrl, byPlatform, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 import { refId } from "./ids";
-import { localDate, localToUtc } from "./pipeline";
+import { localDate, localToUtc, plannedGroupIds, weekStart } from "./pipeline";
 
 const WEEK_ONE = { y: 2026, m: 12, d: 14 }; // Monday of the first autopilot week
 
@@ -99,7 +101,15 @@ export async function getPlannerData() {
   const [groups, folders, s] = await Promise.all([getGroups(), getFolders(), getSettings()]);
   const planner = cleanPlanner(s.planner);
   if (s.planner === null) planner.folderIds = folders.filter((f) => /character/i.test(f.name)).map((f) => f.id);
-  return { groups, folders, planner };
+  // Posts booked on top of the plan, and what this week has cost so far.
+  const tz = s.timezone, now = new Date();
+  const plan = schedule(plannedGroupIds(groups, folders.map((f) => f.id), planner), (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek);
+  const w = weekStart(now, tz), today = localDate(now, tz);
+  const [extras, spent] = await Promise.all([
+    getExtras(localToUtc(2026, 11, 30, 0, tz), plan, planner, tz, now), // the day posting started
+    db.creditUse.aggregate({ _sum: { credits: true }, where: { at: { gte: localToUtc(w.y, w.m, w.d, 0, tz) } } }),
+  ]);
+  return { groups, folders, planner, extras, spent: Math.round((spent._sum.credits ?? 0) * 10) / 10, today: isoDay(today.y, today.m, today.d) };
 }
 
 /* ---------- viral pipeline ---------- */

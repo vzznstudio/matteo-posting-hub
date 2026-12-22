@@ -7,12 +7,13 @@ import { PageHeader } from "./ui";
 
 const fmt = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 
-function Versus({ actual, planned }: { actual: number; planned: number }) {
+function Versus({ actual, planned, extra }: { actual: number; planned: number; extra: number }) {
   const over = planned > 0 && actual > planned;
   return (
     <span className="tabular whitespace-nowrap">
       <span className={`font-semibold ${over ? "text-warn" : "text-ink"}`}>{fmt(actual)}</span>
       <span className="text-muted"> / {fmt(planned)} planned</span>
+      {extra > 0 && <span className="text-faint"> ({fmt(extra)} extra)</span>}
     </span>
   );
 }
@@ -24,7 +25,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
         title="Credits"
-        sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. Videos often run a few seconds over the planned length, so they cost a little more. Open a day to see every generation."
+        sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. Videos often run a few seconds over the planned length, so they cost a little more. Posts added on top of the weekly plan are counted in the plan and shown as extra. The page updates by itself every minute; open a day to see every generation."
       />
       {!weeks.some((w) => w.actual) && <p className="mb-6 text-[13.5px] text-muted">Nothing spent yet: rows appear here as soon as Claude reports its first generation.</p>}
       <div className="space-y-6">
@@ -32,7 +33,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
           <section key={w.key} className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-[16px] font-semibold">{w.label}{w.current && <span className="ml-2 text-[12.5px] font-normal text-accent">This week</span>}</h2>
-              <Versus actual={w.actual} planned={w.planned} />
+              <Versus actual={w.actual} planned={w.planned} extra={w.extra} />
             </div>
 
             <div className="divide-y divide-line rounded-xl border border-line">
@@ -51,9 +52,9 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
                       <span className="flex items-center gap-2">
                         <ChevronDown className={`size-4 text-muted transition-transform ${isOpen ? "rotate-180" : ""} ${d.rows.length ? "" : "opacity-0"}`} />
                         <span className="font-medium">{d.label}</span>
-                        <span className="text-muted">{d.rows.length ? [d.videos && `${d.videos} video clip${d.videos > 1 ? "s" : ""}`, d.images && `${d.images} image${d.images > 1 ? "s" : ""}`].filter(Boolean).join(", ") : "nothing spent"}</span>
+                        <span className="text-muted">{d.rows.length ? [d.videos && `${d.videos} video clip${d.videos > 1 ? "s" : ""}`, d.images && `${d.images} image${d.images > 1 ? "s" : ""}`].filter(Boolean).join(", ") : "nothing spent"}{d.extraPosts.length > 0 && <span title={d.extraPosts.join(", ")}> · {d.extraPosts.length} extra {d.extraPosts.length === 1 ? "post" : "posts"}</span>}</span>
                       </span>
-                      <Versus actual={d.actual} planned={d.planned} />
+                      <Versus actual={d.actual} planned={d.planned} extra={d.extra} />
                     </button>
                     {isOpen && (
                       <div className="overflow-x-auto px-3 pb-3">
@@ -108,7 +109,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
                         <td className="py-1.5">{a.group}</td>
                         <td className="tabular text-right">{a.videos}</td>
                         <td className={`tabular text-right font-medium ${a.videos && a.actual / a.videos > a.perVideoPlanned ? "text-warn" : ""}`}>{fmt(a.actual)}</td>
-                        <td className="tabular text-right text-muted">{fmt(a.planned)}</td>
+                        <td className="tabular text-right text-muted">{fmt(a.planned)}{a.extraVideos > 0 && <span className="text-faint"> ({a.extraVideos} extra)</span>}</td>
                         <td className="tabular text-right text-muted">{fmt(a.perVideoPlanned)}</td>
                         <td className="tabular text-right">{a.videos ? fmt(a.actual / a.videos) : "-"}</td>
                       </tr>
