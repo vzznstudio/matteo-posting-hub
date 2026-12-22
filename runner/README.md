@@ -31,6 +31,14 @@ On Matteo's VPS it runs as root, using the Claude Code already logged in there.
 
 Each job's files and Claude's full output stay in `~/runner/work/<date>-<kind>-<id>/` (`claude.log`).
 
+## Library music
+
+`music.mjs` picks a free-to-use song for workout and wellness reels and mixes it in: normal volume when nobody speaks,
+`voiceVolume` (30%) under a voice. It needs `~/runner/music/`: `library.json` (the music sheet's JSON; only songs with a
+`path` to a downloaded file count), the audio files, and `config.json`: `{"on": true, "voiceVolume": 0.3, "niches": ["male workout", "female workout", "wellness and diet"]}`.
+No `config.json` or `"on": false`: off, everything works as before. `hub.mjs` adds the credit line to the caption and logs
+each use in `music/used.jsonl`; `node music.mjs log` shows it.
+
 After each job `chat.mjs` sends its Claude chat to the panel (Research > Pipeline > Chat), without images and with
 secrets replaced. `node chat.mjs --all` sends every chat the hub does not have yet. The full files stay in
 `~/.claude/projects/`; keep them longer than Claude's default 30 days with `"cleanupPeriodDays": 365` in `~/.claude/settings.json`.

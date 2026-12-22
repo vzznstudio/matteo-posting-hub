@@ -15,6 +15,8 @@ Formulas that worked on cartoon pages:
 
 One line for comedy (ends 😂❤️), up to three short lines for emotional ones (ends 🤍 or 🥺). Then 3-5 hashtags that fit the reel.
 
+A library song's credit line is added under the caption by `hub.mjs`: don't write it yourself, and never remove it.
+
 Never in a caption: calls to comment or DM, courses, giveaways, links, tool or model names, "made with AI" or "AI video" lines, @mentions of other accounts, the source account's name. Nutrition captions: no health promise the reel doesn't show.
 
 ## Title (`--title`)

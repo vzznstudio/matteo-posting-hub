@@ -17,6 +17,7 @@
 //   node hub.mjs defer <jobId> <minutes> "<reason>"
 import fs from "node:fs";
 import path from "node:path";
+import { logPosted, mixedSong, withCredit } from "./music.mjs";
 
 // From a plain Claude session (not a job), read HUB_URL and AGENT_TOKEN from runner/.env next to this file.
 const ENV = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1")), ".env");
@@ -58,6 +59,9 @@ async function upload(file, source = "upload") {
   return json;
 }
 
+/** The library song in this job's video: music.json in the working folder, once music.mjs has mixed it in. */
+const songOf = (jobId) => { const m = mixedSong(); return m?.jobId === jobId ? m : null; };
+
 const flag = (args, name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 
 async function main() {
@@ -71,6 +75,8 @@ async function main() {
     case "known": out = await call("GET", "/api/agent/references"); break;
     case "result": {
       const finds = JSON.parse(fs.readFileSync(a[1], "utf8"));
+      const song = Array.isArray(finds) || finds.finds ? null : songOf(a[0]);
+      if (song) finds.music = { title: song.title, artist: song.artist, set: song.set, mode: song.mode, volume: song.volume, start: song.start, credit: song.credit };
       out = await call("POST", `/api/agent/jobs/${a[0]}/result`, Array.isArray(finds) ? { finds } : finds);
       break;
     }
@@ -90,7 +96,14 @@ async function main() {
     }
     case "post": {
       const capFile = flag(a, "--caption-file");
-      out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
+      const song = songOf(a[0]);
+      const caption = capFile ? fs.readFileSync(capFile, "utf8") : "";
+      out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: song ? withCredit(caption, song.credit) : caption, title: flag(a, "--title") ?? "" });
+      if (song) {
+        // The post is out: a log that can't be written must not make Claude send it again.
+        try { logPosted(song, a[1]); } catch (e) { console.error(`song not logged: ${e.message}`); }
+        out.music = song.songId;
+      }
       break;
     }
     // credits <jobId> <credits> <model> [--seconds 18] [--kind image] [--hf <higgsfield job id>] [--what "clip 1 of 2"] [--url <result url>]
