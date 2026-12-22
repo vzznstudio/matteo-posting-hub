@@ -5,7 +5,7 @@ import { shortcodeOf } from "@/lib/pipeline";
 import { syncQueues } from "@/lib/plan";
 
 const PLACES = { review: "pending", week: "selected", later: "later" } as const;
-const WHERE: Record<string, string> = { new: "to review", pending: "to review", selected: "this week", later: "saved for later", approved: "approved", rejected: "discarded", cancelled: "cancelled" };
+const WHERE: Record<string, string> = { new: "to review", pending: "to review", selected: "in the pending queue", later: "saved for later", approved: "approved", rejected: "discarded", cancelled: "cancelled" };
 
 // Add a reel by hand. Body: { url, niche, place: "review" | "week" | "later" }.
 // No download or brief: it appears on Review like research finds, watched through Instagram's player.

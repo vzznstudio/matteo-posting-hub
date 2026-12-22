@@ -10,7 +10,7 @@ import { refId } from "./ids";
 export type WeekDTO = { id: string; label: string; tag: "Current week" | "Next week" | "Published" | ""; start: string; end: string; toReview: number };
 /** green: scheduled or posted · yellow: planned, being made or waiting for approval · red: nothing approved for it, or it failed */
 export type SlotState = "posted" | "scheduled" | "approval" | "making" | "waiting" | "failed" | "missing";
-export type WeekCellDTO = { groupId: string; day: number; minute: number; state: SlotState; title: string };
+export type WeekCellDTO = { groupId: string; day: number; minute: number; state: SlotState; title: string; open: boolean }; // open: still ahead, with no reel chosen for it
 export type WeekGroupDTO = { id: string; name: string; color: string; slots: number; green: number; yellow: number; red: number; queued: number };
 export type WeekPlanDTO = { week: WeekDTO; days: string[]; groups: WeekGroupDTO[]; cells: WeekCellDTO[]; outside: string[]; makeVideos: boolean };
 export type OutputDTO = {
@@ -109,7 +109,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
       waiting: s.makeVideos ? "planned, video not made yet" : "planned; making videos is off", failed: post ? "sending failed (retry it in the Queue)" : "making it failed (see Pipeline)",
       missing: at < now ? "nothing was posted" : "no approved reel for this slot",
     };
-    cells.push({ groupId: p.key, day: p.day, minute: row, state, title: `${name.get(p.key)} · ${DAYS[p.day]} ${String(Math.floor(real / 60)).padStart(2, "0")}:${String(real % 60).padStart(2, "0")} · ${what[state]}` });
+    cells.push({ groupId: p.key, day: p.day, minute: row, state, open: state === "missing" && at > now, title: `${name.get(p.key)} · ${DAYS[p.day]} ${String(Math.floor(real / 60)).padStart(2, "0")}:${String(real % 60).padStart(2, "0")} · ${what[state]}` });
   }
   const tone = (st: SlotState) => (st === "posted" || st === "scheduled" ? "green" : st === "missing" || st === "failed" ? "red" : "yellow");
   const out: WeekGroupDTO[] = shown.map((g) => {

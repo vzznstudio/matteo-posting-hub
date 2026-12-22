@@ -11,19 +11,21 @@ import { api, Button, formatWhen, Modal, PageHeader, useToast } from "./ui";
 import { refId } from "@/lib/ids";
 import type { OutputDTO, WeekDTO, WeekPlanDTO } from "@/lib/week";
 import { Outputs, WeekGrid, WeekPicker } from "./ResearchWeek";
+import type { NicheQueueDTO } from "@/lib/reelQueue";
+import { ReelQueue } from "./ReelQueue";
 
 type Tab = "review" | "output" | "plan" | "pipeline" | "references" | "mix" | "characters";
 type PlanDTO = { characters: CharacterPlanDTO[]; makeVideos: boolean; autopilot: boolean };
 type Props = {
   tab: Tab; references: ReferenceDTO[]; jobs: JobDTO[]; groups: GroupDTO[]; referenceGroups: ReferenceGroupDTO[]; runs: ResearchRunDTO[]; plan: PlanDTO; folders: FolderDTO[];
-  weeks: WeekDTO[]; weekPlan: WeekPlanDTO; outputs: OutputDTO[];
+  weeks: WeekDTO[]; weekPlan: WeekPlanDTO; outputs: OutputDTO[]; queues: NicheQueueDTO[];
 };
 /** Is this posting group in that reference group (share above 0)? */
 const inRg = (g: GroupDTO, rg: string) => g.mix.some((m) => m.rg === rg);
 
 const compact = (n: number | null) => (n == null ? "–" : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
-export function ResearchClient({ tab, references: all, jobs, groups, referenceGroups, runs, plan, folders, weeks, weekPlan, outputs }: Props) {
+export function ResearchClient({ tab, references: all, jobs, groups, referenceGroups, runs, plan, folders, weeks, weekPlan, outputs, queues }: Props) {
   // Reels to review are the ones research found in the chosen week; the rest show whatever week it is.
   const wk = weekPlan.week;
   const references = all.filter((r) => !["new", "pending"].includes(r.status) || (r.createdAt >= wk.start && r.createdAt < wk.end));
@@ -49,11 +51,11 @@ export function ResearchClient({ tab, references: all, jobs, groups, referenceGr
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Research"
-        sub="Claude researches each reference group's accounts and lists the reels worth remaking. Pick them for this week, keep them for later, or discard them."
+        sub="Claude researches each reference group's accounts and lists the reels worth remaking. Pick them for the pending queue, keep them for later, or discard them."
         actions={
-          <div className="flex rounded-full bg-elev p-[3px]">
+          <div className="no-scrollbar flex max-w-full overflow-x-auto rounded-full bg-elev p-[3px]">
             {tabs.map((t) => (
-              <Link key={t.id} href={`/research?tab=${t.id}`} className={`relative rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${tab === t.id ? "text-ink" : "text-muted hover:text-ink"}`}>
+              <Link key={t.id} href={`/research?tab=${t.id}`} className={`relative shrink-0 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${tab === t.id ? "text-ink" : "text-muted hover:text-ink"}`}>
                 {tab === t.id && <motion.span layoutId="research-tab" className="absolute inset-0 rounded-full bg-[#636366]/60 shadow-[0_2px_8px_rgba(0,0,0,0.4)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
                 <span className="relative">{t.label}</span>
               </Link>
@@ -62,7 +64,7 @@ export function ResearchClient({ tab, references: all, jobs, groups, referenceGr
         }
       />
       {(tab === "review" || tab === "plan") && <WeekPicker weeks={weeks} week={wk.id} tab={tab} />}
-      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} runs={runs} />}
+      {tab === "review" && <Review references={references} jobs={jobs} groups={groups} referenceGroups={referenceGroups} runs={runs} queues={queues} week={wk} autopilot={plan.autopilot} />}
       {tab === "output" && <Outputs outputs={outputs} />}
       {tab === "pipeline" && <Pipeline jobs={jobs} groups={groups} />}
       {tab === "references" && <ReferenceGroups referenceGroups={referenceGroups} groups={groups} />}
@@ -75,7 +77,7 @@ export function ResearchClient({ tab, references: all, jobs, groups, referenceGr
 
 /* ---------- review ---------- */
 
-function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props, "tab" | "plan" | "folders" | "weeks" | "weekPlan" | "outputs">) {
+function Review({ references, jobs, groups, referenceGroups, runs, queues, week, autopilot }: Omit<Props, "tab" | "plan" | "folders" | "weeks" | "weekPlan" | "outputs"> & { week: WeekDTO; autopilot: boolean }) {
   const router = useRouter();
   const niches = useMemo(() => referenceGroups.map((r) => r.name), [referenceGroups]);
   const [niche, setNiche] = useState<string | null>(null);
@@ -108,7 +110,8 @@ function Review({ references, jobs, groups, referenceGroups, runs }: Omit<Props,
 
       {referenceGroups.filter((rg) => !niche || rg.name === niche).map((rg) => (
         <GroupResearch key={rg.id} rg={rg} groups={groups.filter((g) => inRg(g, rg.name))}
-          references={references.filter((r) => r.niche === rg.name)} runs={runs.filter((r) => r.group === rg.name)} />
+          references={references.filter((r) => r.niche === rg.name)} runs={runs.filter((r) => r.group === rg.name)}
+          queue={queues.find((q) => q.niche === rg.name)} week={week} autopilot={autopilot} />
       ))}
 
       {decided.length > 0 && <History decided={decided} jobs={jobs} groups={groups} />}
@@ -122,8 +125,8 @@ const ago = (iso: string | null) => {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 };
 
-/** One reference group: its research (button, last run, finds) and its reels in three piles. */
-function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO; groups: GroupDTO[]; references: ReferenceDTO[]; runs: ResearchRunDTO[] }) {
+/** One reference group: its research (button, last run, finds) and its reels: to review, saved for later, pending queue. */
+function GroupResearch({ rg, groups, references, runs, queue, week, autopilot }: { rg: ReferenceGroupDTO; groups: GroupDTO[]; references: ReferenceDTO[]; runs: ResearchRunDTO[]; queue?: NicheQueueDTO; week: WeekDTO; autopilot: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [count, setCount] = useState(Math.min(20, rg.handles.length || 20));
@@ -137,7 +140,6 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   const sortRefs = (a: ReferenceDTO, b: ReferenceDTO) => (byViews ? (b.views ?? 0) - (a.views ?? 0) : (b.multiple ?? 0) - (a.multiple ?? 0));
   const toReview = references.filter((r) => r.status === "pending" || r.status === "new").sort(sortRefs);
   const later = references.filter((r) => r.status === "later").sort(sortRefs);
-  const week = references.filter((r) => r.status === "selected").sort(sortRefs);
   const canRun = rg.handles.length > 0 && groups.length > 0;
 
   async function run() {
@@ -162,7 +164,7 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
   }
 
   return (
-    // One box per reference group: its research on top, its reels (to review, later, this week) inside it.
+    // One box per reference group: its research on top, its reels (to review, later, pending queue) inside it.
     <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-labelledby={`rg-${rg.id}`}>
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
@@ -233,11 +235,11 @@ function GroupResearch({ rg, groups, references, runs }: { rg: ReferenceGroupDTO
         {showFinds && last?.finds && <FindsTable finds={last.finds} />}
       </div>
 
-      {!collapsed && (canRun || toReview.length || later.length || week.length) ? (
+      {!collapsed && (canRun || toReview.length || later.length || queue?.cards.length) ? (
         <div className="space-y-6 border-t border-line bg-bg/40 p-4 sm:p-5">
-          <Pile title="To review" hint="New from research. Pick each one: this week, later, or discard." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
+          <Pile title="To review" hint="New from research, not picked yet. Put each one in the queue, keep it for later, or discard it." refs={toReview} groups={groups} empty={canRun ? `Nothing new. Run research for ${rg.name}, or add a reel by link.` : undefined} />
           {later.length > 0 && <Pile title="Saved for later" hint="Shown again with every research until you pick them." refs={later} groups={groups} />}
-          {week.length > 0 && <Pile title="This week" hint="Picked for this week. The Plan tab spreads them over the characters of this group." refs={week} groups={groups} compactRows />}
+          {queue && queue.cards.length > 0 && <ReelQueue queue={queue} weekLabel={week.label} currentWeek={week.tag === "Current week"} autopilot={autopilot} />}
         </div>
       ) : null}
     </section>
@@ -269,7 +271,7 @@ function FindsTable({ finds }: { finds: FindDTO[] }) {
   );
 }
 
-function Pile({ title, hint, refs, groups, empty, compactRows }: { title: string; hint: string; refs: ReferenceDTO[]; groups: GroupDTO[]; empty?: string; compactRows?: boolean }) {
+function Pile({ title, hint, refs, groups, empty }: { title: string; hint: string; refs: ReferenceDTO[]; groups: GroupDTO[]; empty?: string }) {
   if (!refs.length && !empty) return null;
   return (
     <div className="space-y-3">
@@ -279,34 +281,10 @@ function Pile({ title, hint, refs, groups, empty, compactRows }: { title: string
       </div>
       {!refs.length ? (
         <p className="rounded-2xl border border-line bg-surface p-5 text-[14px] text-muted">{empty}</p>
-      ) : compactRows ? (
-        <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">{refs.map((r) => <PickedRow key={r.id} r={r} />)}</ul>
-      ) : (
+            ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">{refs.map((r) => <ReferenceCard key={r.id} r={r} groups={groups} />)}</div>
       )}
     </div>
-  );
-}
-
-function PickedRow({ r }: { r: ReferenceDTO }) {
-  const router = useRouter();
-  const toast = useToast();
-  async function undo() {
-    try {
-      await api(`/api/references/${r.id}`, { method: "POST", json: { action: "reopen" } });
-      router.refresh();
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
-  }
-  return (
-    <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-      <span className="w-12 shrink-0 tabular text-[13px] text-faint">{refId(r.num)}</span>
-      <span className="w-16 shrink-0 tabular text-[14px] font-semibold">{compact(r.views)}</span>
-      <span className="min-w-0 flex-1 truncate text-[14px]">{r.summary || r.url}</span>
-      {r.handle && <span className="hidden text-[13px] text-muted sm:inline">@{r.handle}</span>}
-      <Button size="sm" variant="ghost" onClick={undo}>Undo</Button>
-    </li>
   );
 }
 
@@ -324,7 +302,7 @@ type Lookup = {
   seen: { group: string | null; at: string; handle: string | null; views: number | null } | null;
 };
 const WHERE: Record<string, string> = {
-  pending: "waiting in To review", new: "waiting in To review", selected: "picked for This week", later: "Saved for later",
+  pending: "waiting in To review", new: "waiting in To review", selected: "in the Pending queue", later: "Saved for later",
   approved: "approved and being made", rejected: "discarded", cancelled: "cancelled",
 };
 
@@ -353,7 +331,7 @@ function CheckReel({ referenceGroups, initial, onDone }: { referenceGroups: Refe
     setBusy(place);
     try {
       await api("/api/references", { method: "POST", json: { url: url.trim(), niche, place } });
-      toast(place === "week" ? "Added to This week" : place === "later" ? "Saved for later" : "Added to To review");
+      toast(place === "week" ? "Added to the Pending queue" : place === "later" ? "Saved for later" : "Added to To review");
       setUrl("");
       setRes(null);
       onDone();
@@ -404,7 +382,7 @@ function CheckReel({ referenceGroups, initial, onDone }: { referenceGroups: Refe
                 {referenceGroups.map((g) => <option key={g.id} value={g.name}>{g.name}</option>)}
               </select>
             </label>
-            <Button size="sm" variant="primary" loading={busy === "week"} disabled={!!busy} onClick={() => add("week")}><Check className="size-4" /> Add to This week</Button>
+            <Button size="sm" variant="primary" loading={busy === "week"} disabled={!!busy} onClick={() => add("week")}><Check className="size-4" /> Add to Pending queue</Button>
             <Button size="sm" loading={busy === "later"} disabled={!!busy} onClick={() => add("later")}>Save for later</Button>
             <Button size="sm" variant="ghost" loading={busy === "review"} disabled={!!busy} onClick={() => add("review")}>Add to To review</Button>
           </div>
@@ -493,7 +471,7 @@ function ReferenceCard({ r, groups }: { r: ReferenceDTO; groups: GroupDTO[] }) {
         ) : (
           <div className="mt-auto space-y-1.5 pt-1">
             <div className="flex gap-1.5">
-              <Button size="sm" variant="primary" className="flex-1 px-2" loading={busy === "week"} disabled={!!busy} onClick={() => decide("week")}><Check className="size-4" /> Week</Button>
+              <Button size="sm" variant="primary" className="flex-1 px-2" loading={busy === "week"} disabled={!!busy} onClick={() => decide("week")}><Check className="size-4" /> Queue</Button>
               {r.status !== "later" && <Button size="sm" className="px-2.5" loading={busy === "later"} disabled={!!busy} onClick={() => decide("later")}>Later</Button>}
               <Button size="sm" variant="ghost" className="px-2" aria-label={`Discard reel ${refId(r.num)}`} title="Discard" loading={busy === "reject"} disabled={!!busy} onClick={() => decide("reject")}><X className="size-4" /></Button>
             </div>
@@ -1094,7 +1072,7 @@ function Plan({ plan, groups }: { plan: PlanDTO; groups: GroupDTO[] }) {
       <div className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <div className="min-w-0 flex-1 space-y-1.5 text-[13.5px] text-muted">
           <p className="max-w-[75ch]">
-            Reels picked for This week go into the queue of every character in their reference group. Each week every character&apos;s Planner slots are filled
+            Reels in the Pending queue go into the queue of every character in their reference group. Each week every character&apos;s Planner slots are filled
             from its queues by its mix, the most viewed first. A reel planned but not made goes back to the front of its queue the week after.
             A character never gets the same reel twice. Next week is planned on its own every Sunday from 21:00.
           </p>

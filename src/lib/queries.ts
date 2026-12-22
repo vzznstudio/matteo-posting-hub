@@ -128,7 +128,8 @@ export async function getResearchData() {
   const recent = new Date(Date.now() - 14 * 86400_000);
   const [refs, jobs, groups, rgs] = await Promise.all([
     db.reference.findMany({
-      where: { hiddenAt: null, OR: [{ status: { in: ["new", "pending", "later", "selected"] } }, { decidedAt: { gte: recent } }] },
+      // Picked reels are not here: they grow without limit and would push others out of the 200 (see queueData.ts).
+      where: { hiddenAt: null, status: { not: "selected" }, OR: [{ status: { in: ["new", "pending", "later"] } }, { decidedAt: { gte: recent } }] },
       orderBy: [{ score: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       take: 200,
     }),

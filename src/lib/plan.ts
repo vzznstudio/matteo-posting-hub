@@ -1,4 +1,4 @@
-// The weekly fill: reels picked "This week" go into the queue of every character (posting group) in their
+// The weekly fill: reels picked for the pending queue go into the queue of every character (posting group) in their
 // reference group; each week a character's Planner slots are filled from its queues by its mix weights.
 // Unmade plans roll back to the front of the queue. Videos are only made when Settings.makeVideos is on.
 import { db, getSettings } from "./db";
@@ -34,7 +34,7 @@ async function poolStatus(mixes: { groupId: string; referenceGroup: string; weig
 }
 
 /** Reels whose video failed and never worked for anyone (not downloadable, blocked by the video model): no account gets them again. */
-async function unusable() {
+export async function unusable() {
   const jobs = await db.job.findMany({ where: { kind: "generate", status: { in: ["failed", "done"] }, referenceId: { not: null } }, select: { referenceId: true, status: true } });
   const worked = new Set(jobs.filter((j) => j.status === "done").map((j) => j.referenceId));
   return new Set(jobs.filter((j) => j.status === "failed" && !worked.has(j.referenceId)).map((j) => j.referenceId));
