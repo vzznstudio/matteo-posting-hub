@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_ACCOUNTS_PER_RUN } from "@/lib/pipeline";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -223,7 +224,7 @@ function GroupResearch({ rg, groups, references, runs, queue, week, autopilot }:
           <dt className="text-faint">Coverage</dt>
           <dd className="text-muted">{rg.researched} of {rg.handles.length} accounts researched so far; each run takes the ones researched longest ago</dd>
           <dt className="text-faint">Automatic</dt>
-          <dd className="text-muted">every Sunday at 00:30 (Italy), up to {Math.min(40, rg.handles.length)} accounts</dd>
+          <dd className="text-muted">{autopilot ? "in the evening, on days this group has posts to make and its good reels are running low" : "every Sunday from 00:30 (Italy)"}, {Math.min(AUTO_ACCOUNTS_PER_RUN, rg.handles.length)} accounts a run</dd>
         </dl>
         {!canRun && (
           <p className="mt-3 text-[13.5px] text-warn">
@@ -785,7 +786,7 @@ function ReferenceGroups({ referenceGroups, groups }: { referenceGroups: Referen
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] text-muted">
-        One reference group per niche. Research watches its accounts every Sunday and finds the reels that beat each account's normal views.
+        One reference group per niche. Automatic research reads up to {AUTO_ACCOUNTS_PER_RUN} of its accounts a run, the ones researched longest ago first, and finds the reels people watch and react to most.
         The posting groups you tick remake them: approve a reel for all of them or for one persona.
       </p>
       {referenceGroups.map((r) => <ReferenceGroupCard key={r.id} r={r} groups={groups} />)}

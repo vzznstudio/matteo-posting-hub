@@ -1,7 +1,7 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
 import { cleanPlanner } from "./planner";
-import { generationDue, groupSlots, pickHandles, plannedGroupIds, researchDue } from "./pipeline";
+import { AUTO_ACCOUNTS_PER_RUN, generationDue, groupSlots, pickHandles, plannedGroupIds, researchDue } from "./pipeline";
 import { createPost } from "./createPost";
 import { publicMediaUrl } from "./storage";
 
@@ -229,7 +229,7 @@ export async function ensureWeeklyResearch() {
   const rgs = (await db.referenceGroup.findMany({ orderBy: { position: "asc" } })).filter((r) => r.handles.length && mixes.some((m) => m.referenceGroup === r.name));
   let i = 0;
   for (const rg of rgs) {
-    const job = await queueResearch(rg.id, MAX_ACCOUNTS_PER_RUN, new Date(due.getTime() + i * 3 * 3600_000)).catch(() => null);
+    const job = await queueResearch(rg.id, AUTO_ACCOUNTS_PER_RUN, new Date(due.getTime() + i * 3 * 3600_000)).catch(() => null);
     if (job) { await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), weekly: true } } }); i++; }
   }
   if (!rgs.length) await db.job.create({ data: { kind: "research", dueAt: due, status: "cancelled", note: "No reference group with accounts and posting groups", payload: { weekly: true } } });

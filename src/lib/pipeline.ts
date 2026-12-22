@@ -96,6 +96,12 @@ export function parseHandles(text: string) {
   return { handles, bad };
 }
 
+/**
+ * Accounts per automatic research job. A run must end within the runner's 150 minutes and sends its picks near the end:
+ * 14 accounts with the 90-day pass took 123. A longer list rotates over several runs. Runs started by hand can take more.
+ */
+export const AUTO_ACCOUNTS_PER_RUN = 14;
+
 /** The `n` accounts researched longest ago (never first), keeping the list's order among equals. */
 export function pickHandles(handles: string[], researchedAt: Record<string, string>, n: number) {
   return handles

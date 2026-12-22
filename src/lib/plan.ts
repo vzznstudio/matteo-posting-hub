@@ -4,8 +4,8 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
 import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
-import { bestFirst, generationDue, poolDays, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
-import { MAX_ACCOUNTS_PER_RUN, queueResearch } from "./jobs-db";
+import { AUTO_ACCOUNTS_PER_RUN, bestFirst, generationDue, poolDays, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
+import { queueResearch } from "./jobs-db";
 
 const WINDOW_WEEKS = 4; // fairness looks back this far
 const MAX_SWAPS = 3; // a slot whose video fails gets up to 3 other reels
@@ -217,7 +217,7 @@ export async function runDaily(now = new Date()) {
   const next = wanted.find((r) => !jobs.some((j) => (j.payload as { referenceGroup?: string }).referenceGroup === r.name));
   if (next && !late) {
     if (open || jobs.some((j) => now.getTime() - j.updatedAt.getTime() < RESEARCH_BREAK_MIN * 60_000)) return;
-    const job = await queueResearch(next.id, MAX_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${next.name}" not queued: ${(e as Error).message}`); return null; });
+    const job = await queueResearch(next.id, AUTO_ACCOUNTS_PER_RUN, now).catch((e) => { void log("warn", "autopilot", `${day}: research for "${next.name}" not queued: ${(e as Error).message}`); return null; });
     if (!job) return;
     await db.job.update({ where: { id: job.id }, data: { payload: { ...(job.payload as object), daily: day } } });
     await log("info", "autopilot", `${day} research queued for ${next.name} (${todays.length} posts that day; pools full enough to skip: ${drawn.filter((r) => !wanted.includes(r)).map((r) => r.name).join(", ") || "none"})`);
