@@ -7,7 +7,7 @@ import { filePath, publicMediaUrl } from "./storage";
 import { bakeAudio, toMp4, videoCodec } from "./video";
 import { randomUUID } from "node:crypto";
 import { log } from "./log";
-import { aggregateStatus, musicApplies, supports, type Format } from "./rules";
+import { aggregateStatus, isSwitchedOff, musicApplies, supports, SWITCHED_OFF, type Format } from "./rules";
 import type { Track } from "./types";
 import { postedId } from "./ids";
 
@@ -179,8 +179,10 @@ export async function pushPost(postId: string, mode: "schedule" | "now" = "sched
     const who = `${t.account.platform} @${t.account.handle ?? t.account.name}`;
     if (t.status === "published") continue;
     // Retry touches failed targets only, so a platform that already took the post isn't posted twice.
-    if (only && ((only.failed && t.status !== "failed") || (only.accountId && t.accountId !== only.accountId) || (only.platform && t.account.platform !== only.platform))) continue;
-    const fit = supports(t.account.platform, post.format as Format, mimes);
+    // Asked for by name, it also sends a target skipped while its account was off.
+    const retryable = t.status === "failed" || (!!only?.accountId && isSwitchedOff(t));
+    if (only && ((only.failed && !retryable) || (only.accountId && t.accountId !== only.accountId) || (only.platform && t.account.platform !== only.platform))) continue;
+    const fit = !t.account.active && t.enabled ? ({ ok: false, reason: SWITCHED_OFF } as const) : supports(t.account.platform, post.format as Format, mimes);
     if (!t.enabled || !fit.ok) {
       await removeRemote(t).catch(() => {});
       await db.postTarget.update({
@@ -253,6 +255,61 @@ export async function resendGroupTikTok(groupId: string) {
   });
   for (const p of posts) await pushPost(p.id, "schedule", { platform: "tiktok" });
   return posts.length;
+}
+
+/**
+ * The on/off switch of an account in Setup. Off: its upcoming posts are pulled from the platform, and channels that
+ * already failed count as skipped, so those posts no longer read "Partly published" and "Retry all failed" leaves them
+ * alone. The posts and videos stay. On: upcoming posts are sent to it again; past ones wait for "Send now" in the Queue.
+ */
+export async function setAccountActive(accountId: string, active: boolean) {
+  const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
+  if (account.active === active) return { upcoming: 0, skipped: 0, errors: [] as string[] };
+  // First, so a post created meanwhile already follows the switch.
+  await db.account.update({ where: { id: accountId }, data: { active } });
+  const who = `@${(account.handle ?? account.name).replace(/^@/, "")}`;
+  const soon = new Date(Date.now() + 2 * 60_000);
+  const errors: string[] = [];
+  let upcoming = 0;
+  let skipped = 0;
+
+  if (active) {
+    const waiting = await db.postTarget.findMany({
+      where: { accountId, enabled: true, status: "skipped", error: { startsWith: SWITCHED_OFF }, post: { enabled: true, scheduledAt: { gt: soon } } },
+      select: { postId: true },
+    });
+    for (const { postId } of waiting) {
+      await pushPost(postId, "schedule", { accountId });
+      const sent = await db.postTarget.findUnique({ where: { postId_accountId: { postId, accountId } }, select: { status: true, error: true } });
+      if (sent?.status === "scheduled") upcoming++;
+      else errors.push(sent?.error ?? "Couldn't send a post");
+    }
+  } else {
+    const targets = await db.postTarget.findMany({
+      where: { accountId, enabled: true, OR: [{ status: "failed" }, { status: "scheduled", post: { scheduledAt: { gt: soon } } }] },
+      include: { account: true, post: { select: { enabled: true } } },
+    });
+    for (const t of targets as (Target & { post: { enabled: boolean } })[]) {
+      const wasScheduled = t.status === "scheduled";
+      try {
+        if (wasScheduled) await removeRemote(t);
+      } catch (e) {
+        errors.push((e as Error).message); // still on the platform's schedule, so it stays "Scheduled" here
+        continue;
+      }
+      await db.postTarget.update({
+        where: { id: t.id },
+        data: { status: "skipped", remoteId: null, error: wasScheduled || !t.error ? SWITCHED_OFF : `${SWITCHED_OFF}. It had failed: ${t.error}`.slice(0, 500) },
+      });
+      if (wasScheduled) upcoming++;
+      else skipped++;
+      await refreshAggregate(t.postId);
+    }
+  }
+  await log(errors.length ? "warn" : "info", account.platform, active
+    ? `${who}: switched on in Setup; ${upcoming} upcoming post${upcoming === 1 ? "" : "s"} sent to it again${errors.length ? `, ${errors.length} failed: ${errors[0]}` : ""}`
+    : `${who}: switched off in Setup; ${upcoming} upcoming post${upcoming === 1 ? "" : "s"} pulled, ${skipped} failed channel${skipped === 1 ? "" : "s"} marked skipped${errors.length ? `, ${errors.length} couldn't be pulled: ${errors[0]}` : ""}`);
+  return { upcoming, skipped, errors };
 }
 
 /** Re-push only the failed targets (or one of them): still scheduled if the time is ahead, otherwise now. */

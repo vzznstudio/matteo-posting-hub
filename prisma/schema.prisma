@@ -18,6 +18,7 @@ model Account {
   handle       String?
   avatar       String?
   status       String         @default("connected") // connected | disconnected
+  active       Boolean        @default(true) // the switch in Setup: off = the hub sends nothing to this account
   profileUrl   String? // manual override; Postiz gives no Facebook page link
   lastSyncedAt DateTime       @default(now())
   groups       GroupAccount[]

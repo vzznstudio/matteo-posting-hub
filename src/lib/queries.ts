@@ -1,7 +1,7 @@
 import "server-only";
 import { db, getSettings } from "./db";
 import { cleanPlanner } from "./planner";
-import { mediaUrl, previewUrl, PLATFORM_ORDER, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
+import { mediaUrl, previewUrl, byPlatform, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 import { refId } from "./ids";
 import { localDate, localToUtc } from "./pipeline";
 
@@ -16,10 +16,10 @@ function postDayLabel(at: Date | null, tz: string) {
   return days < 0 ? date : `Week ${Math.floor(days / 7) + 1} · Day ${(days % 7) + 1} · ${date}`;
 }
 
-type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; profileUrl: string | null };
+type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; active: boolean; profileUrl: string | null };
 const toAccount = (a: AccountRow): AccountDTO => ({
   id: a.id, provider: a.provider, platform: a.platform, name: a.name, handle: a.handle, avatar: a.avatar, status: a.status,
-  profileUrl: a.profileUrl,
+  active: a.active, profileUrl: a.profileUrl,
 });
 
 export const getFolders = () => db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, research: true } });
@@ -38,7 +38,7 @@ export async function getAccounts() {
   const rows = await db.account.findMany({ orderBy: [{ name: "asc" }] });
   return rows
     .map(toAccount)
-    .sort((a, b) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform));
+    .sort(byPlatform);
 }
 
 export async function getGroups(): Promise<GroupDTO[]> {
@@ -50,7 +50,7 @@ export async function getGroups(): Promise<GroupDTO[]> {
   return groups.map((g) => ({
     sheets: g.sheets.filter((id) => sheetFiles.has(id)).map((id) => ({ id, url: sheetFiles.get(id)! })), sheetOn: g.sheetOn, outfitsUrl: g.outfitsUrl,
     id: g.id, name: g.name, folderId: g.folderId, hidden: g.hidden, tiktokDraft: g.tiktokDraft, blendSound: g.blendSound,
-    niche: g.niche, persona: g.persona, character: g.character, accounts: g.accounts.map((ga) => toAccount(ga.account)),
+    niche: g.niche, persona: g.persona, character: g.character, accounts: g.accounts.map((ga) => toAccount(ga.account)).sort(byPlatform),
     mix: g.mix.filter((m) => m.weight > 0).map((m) => ({ rg: m.referenceGroup, weight: m.weight })).sort((a, b) => b.weight - a.weight),
   }));
 }
@@ -89,7 +89,7 @@ export async function getPosts(): Promise<PostDTO[]> {
     media: p.media.map((pm) => toMedia(pm.media)),
     targets: p.targets
       .map((t) => ({ accountId: t.accountId, enabled: t.enabled, status: t.status, error: t.error, url: t.url, account: toAccount(t.account) }))
-      .sort((a, b) => PLATFORM_ORDER.indexOf(a.account.platform) - PLATFORM_ORDER.indexOf(b.account.platform)),
+      .sort((a, b) => byPlatform(a.account, b.account)),
   }));
 }
 

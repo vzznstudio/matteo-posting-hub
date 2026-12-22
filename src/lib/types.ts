@@ -7,6 +7,7 @@ export type AccountDTO = {
   handle: string | null;
   avatar: string | null;
   status: string;
+  active: boolean; // switched on in Setup; off = posts skip it
   profileUrl: string | null;
 };
 
@@ -95,7 +96,10 @@ export const PLATFORM_LABEL: Record<string, string> = {
   tiktok: "TikTok",
 };
 
-export const PLATFORM_ORDER = ["instagram", "youtube", "facebook", "tiktok"];
+/** Every list of accounts goes in this order. */
+export const PLATFORM_ORDER = ["instagram", "facebook", "youtube", "tiktok"];
+
+export const byPlatform = (a: { platform: string }, b: { platform: string }) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform);
 
 /** Videos uploaded before the 10MB middleware fix were cut at exactly 10 MiB. */
 export const isCutOff = (m: { mime: string; size: number }) => m.mime.startsWith("video/") && m.size === 10485760;

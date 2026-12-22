@@ -71,7 +71,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
     () => accounts.map((a) => ({ account: a, fit: format && media.length ? supports(a.platform, format, mimes) : null })),
     [groupIds.join(), groups, format, media.length, mimes.join()], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const liveTargets = targetFits.filter((t) => !excluded.has(t.account.id) && (t.fit?.ok ?? true) && t.account.status === "connected");
+  const liveTargets = targetFits.filter((t) => !excluded.has(t.account.id) && (t.fit?.ok ?? true) && t.account.status === "connected" && t.account.active);
 
   // Switching format trims media that no longer fits.
   useEffect(() => {
@@ -496,7 +496,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
             <Section title="Channels" aside={`${liveTargets.length} of ${targetFits.length} on`}>
               <div className="overflow-hidden rounded-2xl border border-line">
                 {targetFits.map(({ account: a, fit }) => {
-                  const off = a.status !== "connected";
+                  const off = a.status !== "connected" || !a.active;
                   const blocked = fit && !fit.ok;
                   return (
                     <div key={a.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
@@ -504,7 +504,7 @@ export function Composer({ groups, folders, library, defaultTime }: { groups: Gr
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold">{a.name}</div>
                         <div className={`truncate text-[12px] ${blocked || off ? "text-warn" : "text-muted"}`}>
-                          {off ? "Reconnect needed, will be skipped" : blocked ? fit.reason : PLATFORM_LABEL[a.platform]}
+                          {off ? (a.active ? "Reconnect needed, will be skipped" : "Off in Setup, will be skipped") : blocked ? fit.reason : PLATFORM_LABEL[a.platform]}
                           {!off && !blocked && showMusic && music
                             ? musicApplies(a.platform, format ?? "reel") ? " · with music" : music.previewUrl && chosen.find((g) => g.accounts.some((x) => x.id === a.id))?.blendSound ? " · sound mixed in" : ""
                             : ""}

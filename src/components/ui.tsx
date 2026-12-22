@@ -85,7 +85,8 @@ export function Button({ variant = "secondary", size = "md", loading, className 
 }
 
 /* ---------- toggle ---------- */
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label, disabled, tone = "accent", size = "md" }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; tone?: "accent" | "ok"; size?: "sm" | "md" }) {
+  const sm = size === "sm";
   return (
     <button
       type="button"
@@ -97,12 +98,14 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
         e.stopPropagation();
         onChange(!checked);
       }}
-      className={`group relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-40 ${checked ? "bg-accent" : "bg-[#39393d]"}`}
+      // The small one keeps a finger-sized tap area around it.
+      className={`group relative shrink-0 rounded-full transition-colors duration-300 disabled:opacity-40 ${sm ? "h-[22px] w-[38px] before:absolute before:-inset-x-1.5 before:-inset-y-[11px]" : "h-[31px] w-[51px]"} ${checked ? (tone === "ok" ? "bg-ok" : "bg-accent") : "bg-[#39393d]"}`}
     >
       <motion.span
         // iOS: 27px knob that stretches while pressed.
-        className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.35)] transition-[width,margin] duration-200 group-active:w-[33px] ${checked ? "group-active:-ml-[6px]" : ""}`}
-        animate={{ x: checked ? 20 : 0 }}
+        className={`absolute top-[2px] left-[2px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.35)] transition-[width,margin] duration-200 ${sm ? "size-[18px] group-active:w-[22px]" : "size-[27px] group-active:w-[33px]"} ${checked ? (sm ? "group-active:-ml-[4px]" : "group-active:-ml-[6px]") : ""}`}
+        initial={false}
+        animate={{ x: checked ? (sm ? 16 : 20) : 0 }}
         transition={{ type: "spring", stiffness: 600, damping: 35 }}
       />
     </button>
@@ -152,12 +155,12 @@ export const BADGE_BG: Record<string, string> = {
 
 /* ---------- avatar with story ring + platform badge ---------- */
 export function Avatar({ account, size = 56, ring = true, badge = true }: { account: AccountDTO; size?: number; ring?: boolean; badge?: boolean }) {
-  const off = account.status !== "connected";
+  const off = account.status !== "connected" || !account.active;
   const [broken, setBroken] = useState(false);
   const initials = account.name.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const badgeSize = Math.max(16, Math.round(size * 0.34));
   return (
-    <span className="relative inline-block shrink-0" style={{ width: size, height: size }} title={`${account.name} · ${account.platform}${off ? " · reconnect needed" : ""}`}>
+    <span className="relative inline-block shrink-0" style={{ width: size, height: size }} title={`${account.name} · ${account.platform}${account.status !== "connected" ? " · reconnect needed" : account.active ? "" : " · off"}`}>
       <span
         className="absolute inset-0 rounded-full"
         style={{ background: ring && !off ? (account.platform === "instagram" ? "var(--ring-ig)" : "#3a3a3a") : "#262626", padding: Math.max(2, size * 0.04) }}

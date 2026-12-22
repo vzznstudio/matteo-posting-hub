@@ -22,6 +22,10 @@ export function supports(platform: string, format: Format, mimes: string[]): Sup
 /** Music is attached to Instagram reels only (Postiz audio is a Reel feature). */
 export const musicApplies = (platform: string, format: Format) => platform === "instagram" && format === "reel";
 
+/** Why a target was skipped when its account is switched off in Setup. Starts the target's error, so it can still be sent later. */
+export const SWITCHED_OFF = "Switched off in Setup";
+export const isSwitchedOff = (t: { status: string; error: string | null }) => t.status === "skipped" && !!t.error?.startsWith(SWITCHED_OFF);
+
 /** Re-assign existing time slots to posts in their new order (queue drag & drop). */
 export function reassignSlots(ordered: { id: string; at: number }[]) {
   const slots = ordered.map((p) => p.at).sort((a, b) => a - b);
@@ -36,6 +40,7 @@ export function aggregateStatus(targets: { enabled: boolean; status: string }[],
   if (pub === live.length) return "published";
   if (fail === live.length) return "failed";
   if (fail) return "partial";
-  if (pub) return "partial";
+  // Some went out, the rest are on their way (e.g. a retry): scheduled until the last one is confirmed.
+  if (pub && !live.some((t) => t.status === "scheduled")) return "partial";
   return live.some((t) => t.status === "scheduled") ? "scheduled" : "draft";
 }

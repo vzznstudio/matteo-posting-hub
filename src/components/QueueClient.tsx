@@ -9,7 +9,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Check, CheckCircle2, ExternalLink, GripVertical, PencilLine, Plus, RefreshCw, Repeat2, RotateCw, Send, Trash2, X } from "lucide-react";
 import type { FolderDTO, GroupDTO, PostDTO } from "@/lib/types";
 import { PLATFORM_LABEL } from "@/lib/types";
-import { reassignSlots } from "@/lib/rules";
+import { isSwitchedOff, reassignSlots } from "@/lib/rules";
 import { api, Avatar, Button, formatWhen, Modal, PageHeader, STATUS_STYLE, Toggle, toLocalInput, useEscape, useToast } from "./ui";
 import { PhonePreview } from "./PhonePreview";
 import { MediaTile } from "./MediaTile";
@@ -408,7 +408,19 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
                       <div className={`flex items-center gap-1.5 text-[12px] ${st.text}`}>
                         <span className={`size-1.5 rounded-full ${st.dot}`} /> {st.label} · <span className="text-muted">{PLATFORM_LABEL[t.account.platform]}</span>
                       </div>
-                      {t.error && <p className="mt-1 text-[12px] break-words text-warn">{t.error}</p>}
+                      {t.error && <p className={`mt-1 text-[12px] break-words ${isSwitchedOff(t) ? "text-faint" : "text-warn"}`}>{t.error}</p>}
+                      {/* Skipped while its account was off, and the account is on again: send it now if its time has passed. */}
+                      {isSwitchedOff(t) && t.enabled && t.account.active && (
+                        <Button
+                          size="sm"
+                          className="mt-2"
+                          disabled={busy !== null}
+                          loading={busy === `retry-${t.accountId}`}
+                          onClick={() => run(`retry-${t.accountId}`, () => api(`/api/posts/${post.id}`, { method: "POST", json: { retry: true, accountId: t.accountId } }), `Sending to ${t.account.name}`)}
+                        >
+                          <Send className="size-3.5" /> Send now
+                        </Button>
+                      )}
                       {t.status === "failed" && t.enabled && (
                         <Button
                           size="sm"

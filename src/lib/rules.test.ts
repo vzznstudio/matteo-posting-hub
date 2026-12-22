@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { supports, reassignSlots, aggregateStatus, musicApplies } from "./rules.ts";
+import { supports, reassignSlots, aggregateStatus, isSwitchedOff, musicApplies, SWITCHED_OFF } from "./rules.ts";
 
 test("reel needs one video", () => {
   assert.equal(supports("tiktok", "reel", ["video/mp4"]).ok, true);
@@ -27,6 +27,14 @@ test("aggregate status", () => {
   assert.equal(aggregateStatus([{ enabled: true, status: "published" }, { enabled: true, status: "skipped" }], true), "published");
   assert.equal(aggregateStatus([{ enabled: true, status: "published" }, { enabled: true, status: "failed" }], true), "partial");
   assert.equal(aggregateStatus([{ enabled: true, status: "scheduled" }], false), "draft");
+  assert.equal(aggregateStatus([{ enabled: true, status: "published" }, { enabled: true, status: "scheduled" }], true), "scheduled");
+  assert.equal(aggregateStatus([{ enabled: true, status: "published" }, { enabled: true, status: "scheduled" }, { enabled: true, status: "failed" }], true), "partial");
+});
+test("only targets skipped by the account's switch can be sent later", () => {
+  assert.equal(isSwitchedOff({ status: "skipped", error: SWITCHED_OFF }), true);
+  assert.equal(isSwitchedOff({ status: "skipped", error: `${SWITCHED_OFF}. It had failed: x` }), true);
+  assert.equal(isSwitchedOff({ status: "skipped", error: "YouTube only takes a single video (reel)" }), false);
+  assert.equal(isSwitchedOff({ status: "failed", error: SWITCHED_OFF }), false);
 });
 
 import { profileLink } from "./types.ts";
