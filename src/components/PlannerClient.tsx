@@ -105,9 +105,10 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
   const cost = (list: ExtraDTO[]) => list.reduce((n, e) => n + (e.fixed ? e.credits : creditsPerVideo(allotOf(e.key), cfg.rates)), 0);
   const thisMonday = mondayOf(today);
   const now = extras.filter((e) => mondayOf(e.date) === thisMonday);
+  const nowVideos = now.filter((e) => !e.shared).length; // one video can go to two groups
   const extraWeeks = [...new Set(extras.map((e) => mondayOf(e.date)))].filter((m) => m >= thisMonday).sort();
   const csvRows = () => [
-    ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Model", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month", "Extra videos this week", "Credits this week with extras"],
+    ["Folder", "Group", ...PLATFORM_ORDER.map((p) => PLATFORM_LABEL[p]), "Content type", "Model", "Length (s)", "Credits per video", "Videos / week", "Credits / week", "Credits / month", "Extra posts this week", "Credits this week with extras"],
     ...planFolders.flatMap((f) =>
       groupsOf(slots.filter((s) => s.folderId === f.id)).map((s) => {
         const a = allotOf(s.group.id);
@@ -126,7 +127,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
         <Stat label="Credits this week" value={nf(total + cost(now))} note={now.length ? `${nf(total)} planned + ${nf(cost(now))} extra` : `${allGroups.length} groups, no extra posts`} accent />
         <Stat label="Spent this week" value={nf(spent)} note="reported by Claude so far" />
         <Stat label="Credits / month" value={nf(month(total))} note="normal plan, 30 days" />
-        <Stat label="Higgsfield videos this week" value={nf(hfVideos + now.length)} note={now.length ? `${nf(hfVideos)} planned + ${nf(now.length)} extra` : "all in the weekly plan"} />
+        <Stat label="Higgsfield videos this week" value={nf(hfVideos + nowVideos)} note={nowVideos ? `${nf(hfVideos)} planned + ${nf(nowVideos)} extra` : "all in the weekly plan"} />
         <Stat label="Accounts" value={`${slots.length - toCreate} live`} note={`${toCreate} still to create`} />
       </div>
 
@@ -173,7 +174,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
                       <span className="tabular w-[134px] whitespace-nowrap text-muted">{fmtDate(dateOf(e.date), { weekday: "short", day: "numeric", month: "short" })}, {fmtMinute(e.minute)}</span>
                       <span className="font-medium">{e.group}</span>
                       <span className="text-muted">{e.label}</span>
-                      <span className="tabular ml-auto text-muted">{nf(cost([e]))} credits</span>
+                      <span className="tabular ml-auto text-muted">{e.shared ? "shared video, no credits" : `${nf(cost([e]))} credits`}</span>
                     </li>
                   ))}
                 </ul>
@@ -230,9 +231,9 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
                     onChange={(l) => setAllot([g.id], { length: Number(l) })}
                   />
                   <Stepper label={`${g.name}: posts a week`} value={a.perWeek} onChange={(perWeek) => setAllot([g.id], { perWeek })} />
-                  <div className="ml-auto w-[170px] text-right">
+                  <div className="ml-auto w-[190px] text-right">
                     <Money week={w} month={month(w)} />
-                    {mine.length > 0 && <div className="tabular text-[12px] text-accent">+{nf(cost(mine))} this week, {mine.length} extra</div>}
+                    {mine.length > 0 && <div className="tabular text-[12px] text-accent">{mine.length} extra this week, {cost(mine) ? `+${nf(cost(mine))}` : "shared video"}</div>}
                   </div>
                 </div>
               );

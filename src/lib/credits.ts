@@ -7,8 +7,8 @@ import { isoDay } from "./extras";
 
 export type CreditRowDTO = { id: string; at: string; time: string; group: string; kind: string; model: string; seconds: number | null; credits: number; what: string; jobId: string | null; url: string | null };
 export type CreditDayDTO = { key: string; label: string; actual: number; planned: number; extra: number; extraPosts: string[]; videos: number; images: number; rows: CreditRowDTO[] };
-export type CreditAccountDTO = { group: string; videos: number; actual: number; planned: number; extraVideos: number; perVideoPlanned: number };
-export type CreditWeekDTO = { key: string; label: string; current: boolean; actual: number; planned: number; extra: number; extraVideos: number; days: CreditDayDTO[]; accounts: CreditAccountDTO[] };
+export type CreditAccountDTO = { group: string; videos: number; actual: number; planned: number; extraPosts: number; perVideoPlanned: number };
+export type CreditWeekDTO = { key: string; label: string; current: boolean; actual: number; planned: number; extra: number; days: CreditDayDTO[]; accounts: CreditAccountDTO[] };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -70,10 +70,10 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
       const g = mine.filter((r) => r.groupId === id);
       const perWeek = planned.includes(id) ? (planner.allot[id] ?? DEFAULT_ALLOT).perWeek : 0;
       const gx = wx.filter((e) => e.key === id);
-      return { group: name.get(id) ?? "deleted group", videos: new Set(g.filter((r) => r.kind === "video" && r.jobId).map((r) => r.jobId)).size, actual: r1(g.reduce((a, r) => a + r.credits, 0)), planned: r1(perWeek * cpv(id) + gx.reduce((a, e) => a + e.credits, 0)), extraVideos: gx.length, perVideoPlanned: cpv(id) };
+      return { group: name.get(id) ?? "deleted group", videos: new Set(g.filter((r) => r.kind === "video" && r.jobId).map((r) => r.jobId)).size, actual: r1(g.reduce((a, r) => a + r.credits, 0)), planned: r1(perWeek * cpv(id) + gx.reduce((a, e) => a + e.credits, 0)), extraPosts: gx.length, perVideoPlanned: cpv(id) };
     }).filter((a) => a.actual || a.planned);
     const label = `${start.toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short" })} – ${new Date(end.getTime() - 1).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short" })}`;
-    out.push({ key: start.toISOString(), label, current: w === 0, actual: r1(mine.reduce((a, r) => a + r.credits, 0)), planned: r1(days.reduce((a, d) => a + d.planned, 0)), extra: r1(days.reduce((a, d) => a + d.extra, 0)), extraVideos: wx.length, days, accounts });
+    out.push({ key: start.toISOString(), label, current: w === 0, actual: r1(mine.reduce((a, r) => a + r.credits, 0)), planned: r1(days.reduce((a, d) => a + d.planned, 0)), extra: r1(days.reduce((a, d) => a + d.extra, 0)), days, accounts });
   }
   return out;
 }

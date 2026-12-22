@@ -109,7 +109,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
                         <td className="py-1.5">{a.group}</td>
                         <td className="tabular text-right">{a.videos}</td>
                         <td className={`tabular text-right font-medium ${a.videos && a.actual / a.videos > a.perVideoPlanned ? "text-warn" : ""}`}>{fmt(a.actual)}</td>
-                        <td className="tabular text-right text-muted">{fmt(a.planned)}{a.extraVideos > 0 && <span className="text-faint"> ({a.extraVideos} extra)</span>}</td>
+                        <td className="tabular text-right text-muted">{fmt(a.planned)}{a.extraPosts > 0 && <span className="text-faint"> ({a.extraPosts} extra)</span>}</td>
                         <td className="tabular text-right text-muted">{fmt(a.perVideoPlanned)}</td>
                         <td className="tabular text-right">{a.videos ? fmt(a.actual / a.videos) : "-"}</td>
                       </tr>
