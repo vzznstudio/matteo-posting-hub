@@ -230,6 +230,22 @@ model Job {
   @@index([status, dueAt])
 }
 
+// The Claude chat of one run of a job (a retried job has several). The messages are in
+// UPLOAD_DIR/chats/<sessionId>.json.gz, written by runner/chat.mjs with secrets and images taken out.
+model JobChat {
+  id        String    @id @default(cuid())
+  jobId     String
+  sessionId String    @unique
+  model     String    @default("")
+  messages  Int       @default(0)
+  startedAt DateTime?
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([jobId])
+  @@index([startedAt])
+}
+
 /// A reference group: the viral accounts research watches, and the posting groups that remake their reels.
 /// Posting groups join one through Group.niche = name; references carry it in Reference.niche.
 model ReferenceGroup {

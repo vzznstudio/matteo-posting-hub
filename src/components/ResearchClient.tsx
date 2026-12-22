@@ -679,6 +679,7 @@ function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
         {j.error && <div className="mt-1 text-[13px] text-danger">{j.error}</div>}
       </div>
       <div className="flex gap-2">
+        {j.hasChat && <Link href={`/research/chats/${j.id}`} className="text-[13px] text-accent">Chat</Link>}
         {j.postId && <Link href="/queue" className="text-[13px] text-accent">In Queue</Link>}
         {["failed", "cancelled", "deferred", "queued"].includes(j.status) && j.status !== "queued" && <Button size="sm" onClick={() => act(j.id, "retry")}><RotateCw className="size-3.5" /> Retry</Button>}
         {["queued", "deferred", "failed"].includes(j.status) && <Button size="sm" onClick={() => act(j.id, "cancel")}>Cancel</Button>}
@@ -707,7 +708,8 @@ function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
     <div className="space-y-5">
       <p className="text-[13.5px] text-muted">
         Claude Code on the server checks for due work every 5 minutes and does one job at a time. Sunday makes Monday and Tuesday's videos, Tuesday makes
-        Wednesday and Thursday's, Wednesday makes Friday and Saturday's, Thursday makes Sunday's.
+        Wednesday and Thursday's, Wednesday makes Friday and Saturday's, Thursday makes Sunday's.{" "}
+        <Link href="/research/chats" className="text-accent">All Claude chats</Link>
       </p>
       {failed.length > 0 && section("Needs a look", failed, "")}
       {section("Up next", open, "Nothing queued.")}

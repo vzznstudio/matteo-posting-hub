@@ -30,3 +30,7 @@ On Matteo's VPS it runs as root, using the Claude Code already logged in there.
 8. `crontab -e`: `*/5 * * * * cd ~/runner && node run.mjs >> ~/runner/runner.log 2>&1`
 
 Each job's files and Claude's full output stay in `~/runner/work/<date>-<kind>-<id>/` (`claude.log`).
+
+After each job `chat.mjs` sends its Claude chat to the panel (Research > Pipeline > Chat), without images and with
+secrets replaced. `node chat.mjs --all` sends every chat the hub does not have yet. The full files stay in
+`~/.claude/projects/`; keep them longer than Claude's default 30 days with `"cleanupPeriodDays": 365` in `~/.claude/settings.json`.

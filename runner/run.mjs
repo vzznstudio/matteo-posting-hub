@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { sendChats } from "./chat.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 // runner/.env: HUB_URL, AGENT_TOKEN, optional CLAUDE_BIN, WORK_DIR
@@ -90,6 +91,8 @@ async function runJob(ctx) {
     else await call("POST", `/api/agent/jobs/${id}`, { status: "failed", error: `Claude ended (exit ${code}) without finishing. Last output: ${tail.slice(-600)}` });
   }
   log(`job ${id} finished, exit ${code}`);
+  // The chat goes to the panel (Research > Pipeline > Chat). A failure here never touches the job.
+  await sendChats({ hub: HUB, token: TOKEN, jobId: id, jobDir }).then((n) => log(`job ${id}: ${n} chat(s) sent to the hub`), (e) => log(`job ${id}: chat not sent: ${e.message}`));
 }
 
 async function main() {

@@ -113,11 +113,11 @@ export type ResearchRunDTO = { id: string; group: string; status: string; dueAt:
 export type FindDTO = { handle: string; code: string; views: number; likes: number | null; comments: number | null; postedAt: string | null };
 export type JobDTO = {
   id: string; kind: string; status: string; dueAt: string; slotAt: string | null; groupId: string | null; referenceId: string | null;
-  referenceLabel: string | null; postId: string | null; attempts: number; note: string; error: string | null; updatedAt: string;
+  referenceLabel: string | null; postId: string | null; attempts: number; note: string; error: string | null; updatedAt: string; hasChat: boolean;
 };
 
 /** "cartoons · 20 accounts · 214 reels read" for a research job. */
-function researchLabel(payload: unknown, result: unknown) {
+export function researchLabel(payload: unknown, result: unknown) {
   const p = (payload ?? {}) as { referenceGroup?: string; handles?: string[] };
   const finds = (result as { finds?: unknown[] } | null)?.finds;
   if (!p.referenceGroup) return null;
@@ -150,13 +150,14 @@ export async function getResearchData() {
     clipUrl: r.clipMediaId ? media.get(r.clipMediaId) ?? null : null, thumbUrl: r.thumbMediaId ? media.get(r.thumbMediaId) ?? null : null,
     source: r.source, status: r.status, approvedFor: r.approvedFor, createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
   }));
+  const chats = new Set((await db.jobChat.findMany({ where: { jobId: { in: jobs.map((j) => j.id) } }, distinct: ["jobId"], select: { jobId: true } })).map((c) => c.jobId));
   const jobRows: JobDTO[] = jobs.map((j) => ({
     id: j.id, kind: j.kind, status: j.status, dueAt: j.dueAt.toISOString(), slotAt: j.slotAt?.toISOString() ?? null, groupId: j.groupId,
     referenceId: j.referenceId,
     referenceLabel: j.reference
       ? `${refId(j.reference.num)} · ` + (j.reference.summary.slice(0, 80) || (j.reference.handle ? `@${j.reference.handle}` : j.reference.url))
       : j.kind === "research" ? researchLabel(j.payload, j.result) : null,
-    postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(),
+    postId: j.postId, attempts: j.attempts, note: j.note, error: j.error, updatedAt: j.updatedAt.toISOString(), hasChat: chats.has(j.id),
   }));
   const referenceGroups: ReferenceGroupDTO[] = rgs.map((r) => ({ id: r.id, name: r.name, handles: r.handles, rankBy: r.rankBy, researched: Object.keys((r.researchedAt ?? {}) as object).length }));
   // Research runs by group, newest first, with every reel each one found.
