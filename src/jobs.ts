@@ -4,6 +4,7 @@ import { runCleanup } from "./lib/cleanup";
 import { syncStatuses } from "./lib/publish";
 import { ensureWeeklyResearch } from "./lib/jobs-db";
 import { ensureWeeklyPlan, releaseJobs, runDaily } from "./lib/plan";
+import { runCarousels } from "./lib/carousels";
 import { readStats } from "./lib/statsData";
 
 const safe = (fn: () => Promise<unknown>, label: string) => () =>
@@ -21,4 +22,6 @@ if (process.env.DATABASE_URL) {
   setInterval(safe(releaseJobs, "release"), 10 * 60 * 1000); // with "Make videos" on: planned reels become video jobs
   setInterval(safe(runDaily, "autopilot"), 10 * 60 * 1000); // autopilot: daily research, pick, plan today, make
   setTimeout(safe(runDaily, "autopilot"), 90_000);
+  setInterval(safe(runCarousels, "carousels"), 10 * 60 * 1000); // every evening: the next day's carousels
+  setTimeout(safe(runCarousels, "carousels"), 100_000);
 }

@@ -7,7 +7,7 @@ import { jobTitles, minutes, stamp } from "@/lib/chatView";
 export const dynamic = "force-dynamic";
 
 const PAGE = 100;
-const KINDS = [["", "Everything"], ["research", "Research"], ["generate", "Videos"], ["caption", "Captions"]] as const;
+const KINDS = [["", "Everything"], ["research", "Research"], ["generate", "Videos"], ["caption", "Captions"], ["carousel", "Carousels"]] as const;
 const STATUS: Record<string, string> = { done: "text-ok", review: "text-ok", failed: "text-danger", running: "text-accent", deferred: "text-warn" };
 
 /** Every Claude chat of a job, newest first, also of jobs cleared from the Pipeline tab. */

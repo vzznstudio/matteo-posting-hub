@@ -77,7 +77,7 @@ model Media {
   duration     Float?
   createdAt    DateTime    @default(now())
   trashedAt    DateTime?
-  source       String      @default("upload") // upload | reference (a source clip under review) | sheet (a character sheet); only uploads show in the gallery
+  source       String      @default("upload") // upload | reference (a source clip under review) | sheet (a character sheet) | carousel (a slide of a daily carousel); only uploads show in the gallery
   /// Cached Postiz upload so re-scheduling does not re-upload
   postizId     String?
   postizPath   String?
@@ -96,6 +96,7 @@ model Post {
   bakedFile   String? // copy of the reel with the sound mixed in, for TikTok/Facebook/YouTube (file in UPLOAD_DIR)
   scheduledAt DateTime?
   referenceId String? // the viral reference this post remakes
+  carouselId  String? // made by the daily carousels: TikTok adds music and the AI label
   enabled     Boolean      @default(true)
   status      String       @default("draft") // draft | scheduled | published | partial | failed
   createdAt   DateTime     @default(now())
@@ -166,6 +167,7 @@ model Settings {
   planner         Json? // credits + posting planner, see src/lib/planner.ts
   agentToken      String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
   makeVideos      Boolean @default(false) // viral pipeline: planned remakes become video jobs only when on
+  carousels       Json? // daily carousels: on/off, how many, when, for which groups; see src/lib/carouselPlan.ts
   autopilot       Boolean @default(false) // daily from 00:30: research, pick, plan today, make, schedule without approval
 }
 
@@ -306,4 +308,38 @@ model Assignment {
 
   @@unique([groupId, referenceId])
   @@index([groupId, status])
+}
+
+/// One daily carousel: an idea made by Claude and Codex in English and Italian. Kept for good, so no topic or hook comes back.
+model Carousel {
+  id         String    @id @default(cuid())
+  num        Int       @unique @default(autoincrement())
+  day        String // "2026-12-24": the day it was planned for, in the hub's time zone
+  n          Int // its place in that day, from 0
+  slotAt     DateTime // when the English one goes out; the Italian follows a few minutes later
+  status     String    @default("making") // making | review | scheduled | rejected
+  jobId      String?   @unique
+  topic      String    @default("")
+  format     String    @default("")
+  coverStyle String    @default("")
+  hookEn     String    @default("")
+  hookIt     String    @default("")
+  titleEn    String    @default("")
+  titleIt    String    @default("")
+  captionEn  String    @default("")
+  captionIt  String    @default("")
+  slidesEn   String[]  @default([]) // Media ids, in order
+  slidesIt   String[]  @default([])
+  inspiredBy Json? // [{ url, handle, likes, multiple, whatWeTook }]
+  claims     Json? // [{ text, source }]
+  images     Json? // [{ file, refs }]: the character photos each picture was made with
+  feedback   Json? // [{ note, at }]: what a person asked to change
+  enPostId   String?
+  itPostId   String?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([day, n])
+  @@index([status])
 }

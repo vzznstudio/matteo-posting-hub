@@ -11,6 +11,7 @@
 //   node hub.mjs status                              what the pipeline is doing: jobs, reels per group, research coverage
 //   node hub.mjs tracker-url                         the read-only tracker connector's URL, to add in claude.ai (keep it private)
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   send a generate job's video for approval
+//   node hub.mjs carousel <jobId> <result.json>      a finished daily carousel: slides, captions, sources
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
 //   node hub.mjs defer <jobId> <minutes> "<reason>"
@@ -44,10 +45,10 @@ export async function call(method, route, body) {
 
 const TYPES = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 
-async function upload(file, reference) {
+async function upload(file, source = "upload") {
   const type = TYPES[path.extname(file).toLowerCase()];
   if (!type) throw new Error(`Unsupported file type: ${file}`);
-  const q = new URLSearchParams({ name: path.basename(file), type, source: reference ? "reference" : "upload" });
+  const q = new URLSearchParams({ name: path.basename(file), type, source });
   const res = await fetch(`${HUB}/api/agent/upload?${q}`, {
     method: "PUT", headers: { ...auth, "content-type": type, "content-length": String(fs.statSync(file).size) },
     body: fs.createReadStream(file), duplex: "half",
@@ -65,12 +66,20 @@ async function main() {
   switch (cmd) {
     case "job": out = await call("GET", `/api/agent/jobs/${a[0]}`); break;
     case "note": out = await call("POST", `/api/agent/jobs/${a[0]}`, { note: a.slice(1).join(" ") }); break;
-    case "upload": out = await upload(a[0], a.includes("--reference")); break;
+    case "upload": out = await upload(a[0], a.includes("--reference") ? "reference" : "upload"); break;
     case "reference": out = await call("POST", "/api/agent/references", JSON.parse(fs.readFileSync(a[0], "utf8"))); break;
     case "known": out = await call("GET", "/api/agent/references"); break;
     case "result": {
       const finds = JSON.parse(fs.readFileSync(a[1], "utf8"));
       out = await call("POST", `/api/agent/jobs/${a[0]}/result`, Array.isArray(finds) ? { finds } : finds);
+      break;
+    }
+    // carousel <jobId> <result.json>: uploads both sets of slides and hands the finished carousel to the hub
+    case "carousel": {
+      const r = JSON.parse(fs.readFileSync(a[1], "utf8"));
+      const slides = async (files) => { const ids = []; for (const f of files) ids.push((await upload(f, "carousel")).id); return ids; };
+      const slidesEn = await slides(r.slidesEn), slidesIt = await slides(r.slidesIt);
+      out = await call("POST", `/api/agent/jobs/${a[0]}/carousel`, { ...r, slidesEn, slidesIt });
       break;
     }
     case "status": out = await call("GET", "/api/agent/status"); break;

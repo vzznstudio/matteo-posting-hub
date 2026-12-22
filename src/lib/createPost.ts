@@ -5,7 +5,7 @@ import { CAROUSEL_MAX } from "./rules";
 
 export type NewPost = {
   groupId: string; format: string; caption?: string; title?: string; music?: Track | null; mediaIds: string[];
-  scheduledAt?: string | Date | null; mode?: "schedule" | "now" | "draft"; excludedAccountIds?: string[]; referenceId?: string | null;
+  scheduledAt?: string | Date | null; mode?: "schedule" | "now" | "draft"; excludedAccountIds?: string[]; referenceId?: string | null; carouselId?: string | null;
 };
 
 export class PostError extends Error { constructor(msg: string, public id?: string) { super(msg); } }
@@ -42,6 +42,7 @@ export async function createPost(b: NewPost) {
       bakedFile,
       scheduledAt,
       referenceId: b.referenceId ?? null,
+      carouselId: b.carouselId ?? null,
       enabled: b.mode !== "draft",
       media: { create: mediaIds.map((mediaId, position) => ({ mediaId, position })) },
       targets: { create: group.accounts.map((a) => ({ accountId: a.accountId, enabled: !excluded.has(a.accountId) })) },

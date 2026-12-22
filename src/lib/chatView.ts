@@ -2,7 +2,7 @@ import { db } from "./db";
 import { researchLabel } from "./queries";
 import { refId } from "./ids";
 
-const KIND: Record<string, string> = { research: "Research", brief: "Watch & brief", generate: "Video", caption: "Caption" };
+const KIND: Record<string, string> = { research: "Research", brief: "Watch & brief", generate: "Video", caption: "Caption", carousel: "Carousel", collect: "Carousel references" };
 
 /** What each job was about, for the chat pages. */
 export async function jobTitles(ids: string[]) {

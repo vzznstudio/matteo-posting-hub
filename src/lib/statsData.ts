@@ -12,9 +12,11 @@ const BATCH = 40, PAUSE_MS = 2000;
 const QUIET = [15 * 60 + 30, 19 * 60]; // posts go out from 16:00: nothing is read then
 
 const mine = { status: "published", remoteId: { not: null }, account: { platform: { in: PLATFORMS }, provider: "postiz" }, post: { referenceId: { not: null } } } as const;
+// Daily carousels are read too; their numbers show on the Carousels page and guide the next ideas.
+const read = { ...mine, post: { OR: [{ referenceId: { not: null } }, { carouselId: { not: null } }] } };
 let running = false;
 
-/** Read views and likes of the posts made from research reels, and save them with the day they were read. */
+/** Read views and likes of the posts made from research reels and the daily carousels, and save them with the day they were read. */
 export async function readStats() {
   if (running) return 0;
   running = true;
@@ -23,7 +25,7 @@ export async function readStats() {
     if (l.minute >= QUIET[0] && l.minute < QUIET[1]) return 0;
     const day = `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
     // A switched-off account is one that was taken down or disconnected: asking for its numbers only fails.
-    const targets = await db.postTarget.findMany({ where: { ...mine, account: { ...mine.account, active: true } }, include: { account: true, post: { select: { scheduledAt: true } } } });
+    const targets = await db.postTarget.findMany({ where: { ...read, account: { ...mine.account, active: true } }, include: { account: true, post: { select: { scheduledAt: true } } } });
 
     const undated = targets.filter((t) => !t.liveAt);
     if (undated.length) {

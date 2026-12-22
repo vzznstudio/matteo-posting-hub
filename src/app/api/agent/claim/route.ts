@@ -6,6 +6,7 @@ import { claimJob, jobContext } from "@/lib/jobs-db";
 export async function POST(req: Request) {
   const denied = await agentDenied(req);
   if (denied) return denied;
-  const job = await claimJob();
+  const { lane } = await req.json().catch(() => ({}));
+  const job = await claimJob(lane === "carousel" ? "carousel" : "main");
   return NextResponse.json(job ? await jobContext(job.id) : { job: null });
 }

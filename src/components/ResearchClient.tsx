@@ -645,7 +645,7 @@ function History({ decided, jobs, groups }: { decided: ReferenceDTO[]; jobs: Job
 const JOB_STYLE: Record<string, string> = {
   queued: "text-muted", deferred: "text-warn", running: "text-accent", done: "text-ok", failed: "text-danger", cancelled: "text-faint",
 };
-const KIND: Record<string, string> = { research: "Research", brief: "Watch & brief", generate: "Generate" };
+const KIND: Record<string, string> = { research: "Research", brief: "Watch & brief", generate: "Generate", carousel: "Carousel", collect: "Carousel references" };
 
 function Pipeline({ jobs, groups }: { jobs: JobDTO[]; groups: GroupDTO[] }) {
   const router = useRouter();

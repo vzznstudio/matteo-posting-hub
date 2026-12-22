@@ -142,7 +142,9 @@ async function pfmBody(post: FullPost, accountExternalId: string, privacy: strin
     scheduled_at: when ? when.toISOString() : null,
     platform_configurations: {
       // Draft: lands in the TikTok app's drafts to publish there (the group setting; API-published posts got muted on some accounts).
-      tiktok: { privacy_status: privacy, is_draft: !!post.group?.tiktokDraft, ...(post.title ? { title: post.title.slice(0, 90) } : {}) },
+      tiktok: { privacy_status: privacy, is_draft: !!post.group?.tiktokDraft, ...(post.title ? { title: post.title.slice(0, 90) } : {}),
+        // Daily carousels: AI-made pictures, so labelled as such; a photo post without a sound gets one from TikTok.
+        ...(post.carouselId ? { is_ai_generated: true, auto_add_music: true, allow_comment: true } : {}) },
     },
   };
 }

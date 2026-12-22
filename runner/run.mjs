@@ -6,6 +6,7 @@
 // or a usage limit.
 //
 //   node runner/run.mjs            claim and run one due job
+//   node runner/run.mjs --lane=carousel   the same for the daily carousels, beside the other jobs
 //   node runner/run.mjs --check    test the hub connection and the claude command, run nothing
 import fs from "node:fs";
 import path from "node:path";
@@ -23,10 +24,12 @@ const HUB = (process.env.HUB_URL || "").replace(/\/$/, "");
 const TOKEN = process.env.AGENT_TOKEN || "";
 const CLAUDE = process.env.CLAUDE_BIN || "claude";
 const WORK = process.env.WORK_DIR || path.join(DIR, "work");
-const LOCK = path.join(DIR, ".lock");
-const TIMEOUT_MIN = { research: 150, brief: 40, generate: 120, caption: 20 };
+// Two lanes, each with its own lock and cron line: "carousel" makes the daily carousels, "main" everything else.
+const LANE = process.argv.includes("--lane=carousel") ? "carousel" : "main";
+const LOCK = path.join(DIR, LANE === "main" ? ".lock" : `.lock-${LANE}`);
+const TIMEOUT_MIN = { research: 150, brief: 40, generate: 120, caption: 20, carousel: 120, collect: 90 };
 // Claude model per job kind; CLAUDE_MODEL in .env covers the rest.
-const MODEL = { research: "claude-sonnet-5-5", generate: "claude-opus-5-5", caption: "claude-sonnet-5-5" }; // finding: Sonnet; watching and prompt writing: Opus
+const MODEL = { research: "claude-sonnet-5-5", generate: "claude-opus-5-5", caption: "claude-sonnet-5-5", carousel: "claude-opus-5-5", collect: "claude-sonnet-5-5" }; // finding: Sonnet; watching and prompt writing: Opus
 // Pre-allowed tools: a headless run can't answer permission prompts, and root may not skip them.
 const ALLOWED = (process.env.RUNNER_ALLOWED_TOOLS || "Bash Read Write Edit Glob Grep Skill Agent WebFetch TodoWrite mcp__claude_ai_Higgsfield").split(/\s+/).filter(Boolean);
 
@@ -106,7 +109,7 @@ async function main() {
   }
   if (!takeLock()) return; // another job is still running
   try {
-    const ctx = await call("POST", "/api/agent/claim");
+    const ctx = await call("POST", "/api/agent/claim", { lane: LANE });
     if (!ctx.job) return;
     await runJob(ctx);
   } finally {

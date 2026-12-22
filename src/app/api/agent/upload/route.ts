@@ -11,8 +11,8 @@ import { makePreview, probe } from "@/lib/video";
 
 const ALLOWED = /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/;
 
-// One file from the runner, streamed. Query: name, type, source=upload|reference.
-// "reference" files are source clips for the Research page and stay out of the Gallery.
+// One file from the runner, streamed. Query: name, type, source=upload|reference|carousel.
+// "reference" files are source clips for the Research page and stay out of the Gallery, and so do the slides of the daily carousels.
 export async function PUT(req: Request) {
   const denied = await agentDenied(req);
   if (denied) return denied;
@@ -36,7 +36,7 @@ export async function PUT(req: Request) {
   const p = mime.startsWith("video/") ? await probe(dest).catch(() => null) : null;
   const media = await db.media.create({
     data: {
-      fileName, originalName, mime, size: BigInt(size), source: q.get("source") === "reference" ? "reference" : "upload",
+      fileName, originalName, mime, size: BigInt(size), source: ["reference", "carousel"].includes(q.get("source") ?? "") ? q.get("source")! : "upload",
       width: p?.width ?? null, height: p?.height ?? null, duration: p?.duration ?? null,
     },
   });

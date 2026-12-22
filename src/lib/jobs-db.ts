@@ -4,6 +4,7 @@ import { cleanPlanner } from "./planner";
 import { AUTO_ACCOUNTS_PER_RUN, generationDue, groupSlots, pickHandles, plannedGroupIds, researchDue } from "./pipeline";
 import { createPost } from "./createPost";
 import { publicMediaUrl } from "./storage";
+import { carouselContext } from "./carousels";
 
 const LEASE_MIN = 90; // a run that goes quiet this long is treated as crashed and retried
 export const MAX_ATTEMPTS = 3;
@@ -56,18 +57,20 @@ export async function approveReference(referenceId: string, groupIds: string[]) 
 
 /**
  * The next due job, claimed for the runner. A running job whose lease ran out crashed: it is
- * retried, or failed after MAX_ATTEMPTS. One job at a time: nothing is handed out while another runs.
+ * retried, or failed after MAX_ATTEMPTS. One job at a time per lane: carousels have their own (Codex makes
+ * them, not Higgsfield or the research browser), so they never hold up the videos, nor the videos them.
  */
-export async function claimJob() {
+export async function claimJob(lane: "main" | "carousel" = "main") {
+  const kind = lane === "carousel" ? "carousel" : { not: "carousel" };
   const now = new Date();
-  const stale = await db.job.findMany({ where: { status: "running", leaseUntil: { lt: now } } });
+  const stale = await db.job.findMany({ where: { kind, status: "running", leaseUntil: { lt: now } } });
   for (const j of stale) {
     const failed = j.attempts >= MAX_ATTEMPTS;
     await db.job.update({ where: { id: j.id }, data: { status: failed ? "failed" : "queued", leaseUntil: null, error: failed ? "Stopped responding too many times" : j.error } });
     await log(failed ? "error" : "warn", "pipeline", `${j.kind} job ${j.id} stopped responding; ${failed ? "gave up" : "will retry"}`);
   }
-  if (await db.job.count({ where: { status: "running" } })) return null;
-  const job = await db.job.findFirst({ where: { status: { in: ["queued", "deferred"] }, dueAt: { lte: now } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] });
+  if (await db.job.count({ where: { kind, status: "running" } })) return null;
+  const job = await db.job.findFirst({ where: { kind, status: { in: ["queued", "deferred"] }, dueAt: { lte: now } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] });
   if (!job) return null;
   const claimed = await db.job.updateMany({
     where: { id: job.id, status: job.status },
@@ -97,7 +100,9 @@ export async function jobContext(jobId: string) {
   const post = job.kind === "caption" && job.postId
     ? await db.post.findUnique({ where: { id: job.postId }, include: { media: { include: { media: true }, orderBy: { position: "asc" } }, targets: { include: { account: { select: { platform: true, name: true, handle: true } } } } } })
     : null;
+  const carousel = job.kind === "carousel" ? await carouselContext(job.id) : {};
   return {
+    ...carousel,
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     post: post && {
       id: post.id, format: post.format, caption: post.caption, title: post.title, scheduledAt: post.scheduledAt, status: post.status,
@@ -204,7 +209,7 @@ export async function recordResult(jobId: string, result: unknown) {
   const job = await db.job.findUnique({ where: { id: jobId } });
   if (!job) throw new Error("No such job");
   await db.job.update({ where: { id: jobId }, data: { result: result as object } });
-  if (job.kind !== "research") return;
+  if (job.kind !== "research" && job.kind !== "collect") return;
   const p = job.payload as { referenceGroup?: string; handles?: string[] } | null;
   if (!p?.referenceGroup || !p.handles?.length) return;
   const rg = await db.referenceGroup.findUnique({ where: { name: p.referenceGroup } });
