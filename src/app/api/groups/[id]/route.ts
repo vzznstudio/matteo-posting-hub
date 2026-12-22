@@ -26,6 +26,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   // One account belongs to one group.
   if (Array.isArray(accountIds) && accountIds.length) {
+    const locked = await db.account.findFirst({ where: { id: { in: accountIds }, offPanel: true }, select: { name: true } });
+    if (locked) return NextResponse.json({ error: `${locked.name} is handled by another system, so it can't join a group here` }, { status: 400 });
     const clash = await db.groupAccount.findFirst({
       where: { accountId: { in: accountIds }, groupId: { not: id } },
       include: { account: true, group: true },

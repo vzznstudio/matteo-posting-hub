@@ -8,6 +8,7 @@ export type AccountDTO = {
   avatar: string | null;
   status: string;
   active: boolean; // switched on in Setup; off = posts skip it
+  offPanel: boolean; // handled by another system: only shown greyed out in Setup
   profileUrl: string | null;
 };
 

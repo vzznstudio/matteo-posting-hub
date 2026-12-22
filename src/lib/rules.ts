@@ -22,6 +22,9 @@ export function supports(platform: string, format: Format, mimes: string[]): Sup
 /** Music is attached to Instagram reels only (Postiz audio is a Reel feature). */
 export const musicApplies = (platform: string, format: Format) => platform === "instagram" && format === "reel";
 
+/** GTA clipping runs in another system: its accounts stay connected in Postiz and Postforme but are locked off in this panel. */
+export const isOffPanel = (a: { name: string; handle?: string | null }) => /gta/i.test(`${a.name} ${a.handle ?? ""}`);
+
 /** Why a target was skipped when its account is switched off in Setup. Starts the target's error, so it can still be sent later. */
 export const SWITCHED_OFF = "Switched off in Setup";
 export const isSwitchedOff = (t: { status: string; error: string | null }) => t.status === "skipped" && !!t.error?.startsWith(SWITCHED_OFF);

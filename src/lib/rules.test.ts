@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { supports, reassignSlots, aggregateStatus, isSwitchedOff, musicApplies, SWITCHED_OFF } from "./rules.ts";
+import { supports, reassignSlots, aggregateStatus, isOffPanel, isSwitchedOff, musicApplies, SWITCHED_OFF } from "./rules.ts";
 
 test("reel needs one video", () => {
   assert.equal(supports("tiktok", "reel", ["video/mp4"]).ok, true);
@@ -44,4 +44,8 @@ test("profile links: direct when handle is usable, search otherwise", () => {
   assert.equal(profileLink({ platform: "tiktok", handle: "GTA Dreamin", name: "GTA Dreamin", profileUrl: null }).direct, false);
   assert.equal(profileLink({ platform: "facebook", handle: null, name: "GTA", profileUrl: null }).direct, false);
   assert.deepEqual(profileLink({ platform: "facebook", handle: null, name: "GTA", profileUrl: "https://facebook.com/x" }), { url: "https://facebook.com/x", direct: true });
+});
+test("GTA accounts belong to another system", () => {
+  for (const a of [{ name: "GTA vibes", handle: "vibingta" }, { name: "Vibingta", handle: null }, { name: "surfing", handle: "surfingta7" }]) assert.equal(isOffPanel(a), true);
+  for (const a of [{ name: "Dreamtree.stories", handle: "dreamtree.stories" }, { name: "Martin", handle: null }]) assert.equal(isOffPanel(a), false);
 });

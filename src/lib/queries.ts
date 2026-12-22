@@ -16,10 +16,10 @@ function postDayLabel(at: Date | null, tz: string) {
   return days < 0 ? date : `Week ${Math.floor(days / 7) + 1} · Day ${(days % 7) + 1} · ${date}`;
 }
 
-type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; active: boolean; profileUrl: string | null };
+type AccountRow = { id: string; provider: string; platform: string; name: string; handle: string | null; avatar: string | null; status: string; active: boolean; offPanel: boolean; profileUrl: string | null };
 const toAccount = (a: AccountRow): AccountDTO => ({
   id: a.id, provider: a.provider, platform: a.platform, name: a.name, handle: a.handle, avatar: a.avatar, status: a.status,
-  active: a.active, profileUrl: a.profileUrl,
+  active: a.active, offPanel: a.offPanel, profileUrl: a.profileUrl,
 });
 
 export const getFolders = () => db.folder.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true, research: true } });
@@ -34,11 +34,12 @@ export const toMedia = (m: MediaRow): MediaDTO => ({
   trashedAt: m.trashedAt?.toISOString() ?? null,
 });
 
+/** Every connected account; the ones another system handles (offPanel) come last on their platform. */
 export async function getAccounts() {
   const rows = await db.account.findMany({ orderBy: [{ name: "asc" }] });
   return rows
     .map(toAccount)
-    .sort(byPlatform);
+    .sort((a, b) => byPlatform(a, b) || Number(a.offPanel) - Number(b.offPanel));
 }
 
 export async function getGroups(): Promise<GroupDTO[]> {

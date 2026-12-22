@@ -264,6 +264,7 @@ export async function resendGroupTikTok(groupId: string) {
  */
 export async function setAccountActive(accountId: string, active: boolean) {
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
+  if (account.offPanel && active) throw new Error(`${account.name} is handled by another system, so it stays off here`);
   if (account.active === active) return { upcoming: 0, skipped: 0, errors: [] as string[] };
   // First, so a post created meanwhile already follows the switch.
   await db.account.update({ where: { id: accountId }, data: { active } });

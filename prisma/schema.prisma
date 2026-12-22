@@ -19,13 +19,14 @@ model Account {
   avatar       String?
   status       String         @default("connected") // connected | disconnected
   active       Boolean        @default(true) // the switch in Setup: off = the hub sends nothing to this account
+  offPanel     Boolean        @default(false) // another system posts to it (GTA clipping): greyed out in Setup, can't be switched on or grouped
   profileUrl   String? // manual override; Postiz gives no Facebook page link
   lastSyncedAt DateTime       @default(now())
   groups       GroupAccount[]
   targets      PostTarget[]
 }
 
-/// A folder of groups, e.g. "GTA 6" holding every GTA 6 clipping group.
+/// A folder of groups, e.g. "Drama" holding every drama group.
 model Folder {
   id       String  @id @default(cuid())
   name     String

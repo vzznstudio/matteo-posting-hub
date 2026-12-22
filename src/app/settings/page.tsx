@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const [s, accounts, groups, media, posts] = await Promise.all([
     getSettings(),
-    db.account.count(),
+    db.account.count({ where: { offPanel: false } }),
     db.group.count(),
     db.media.count({ where: { trashedAt: null } }),
     db.post.count(),

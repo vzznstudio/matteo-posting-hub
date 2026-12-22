@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ExternalLink, Folder as FolderIcon, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, ChevronDown, ChevronRight, ExternalLink, Folder as FolderIcon, FolderPlus, Link2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { byPlatform, PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import Link from "next/link";
@@ -172,7 +172,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
         sub={`Put each brand's channels in one group, and related groups in a folder. ${fine ? "Drag a group onto a folder to move it." : "Tap a group to open its profiles or move it to a folder."}`}
         actions={
           <form onSubmit={createFolder} className="flex w-full gap-2 sm:w-auto">
-            <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="New folder, e.g. GTA 6" className="field h-11 min-w-0 flex-1 py-1.5 sm:w-[200px] sm:flex-none" aria-label="New folder name" />
+            <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="New folder, e.g. Drama" className="field h-11 min-w-0 flex-1 py-1.5 sm:w-[200px] sm:flex-none" aria-label="New folder name" />
             <Button size="sm" className="h-11" disabled={!folderName.trim()} loading={busy === "folder"}>
               <FolderPlus className="size-3.5" /> Add folder
             </Button>
@@ -280,6 +280,7 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
         </div>
         <div className="overflow-hidden rounded-2xl border border-line">
           {list.map((a) => {
+            if (a.offPanel) return <OffPanelRow key={a.id} account={a} />;
             const link = profileLink(a);
             return (
               <div key={a.id} className="flex items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0">
@@ -365,13 +366,32 @@ export function SetupClient({ groups, accounts, folders }: { groups: GroupDTO[];
           <GroupEditor
             key={editing.id}
             group={groups.find((g) => g.id === editing.id) ?? editing}
-            accounts={accounts}
+            accounts={accounts.filter((a) => !a.offPanel)}
             folders={folders}
             takenIds={new Set(groups.filter((g) => g.id !== editing.id).flatMap((g) => g.accounts.map((a) => a.id)))}
             onClose={() => setEditing(null)}
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** An account another system posts to: greyed out, with a disabled sign where the switch would be. */
+function OffPanelRow({ account: a }: { account: AccountDTO }) {
+  const why = `${a.name} is disabled here: another system handles it`;
+  return (
+    <div aria-disabled className="flex items-center gap-3 border-b border-line px-3 py-1.5 last:border-b-0">
+      <span className="flex min-w-0 flex-1 items-center gap-3 opacity-45 grayscale">
+        <Avatar account={a} size={34} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-muted">{a.name}</span>
+          <span className="block truncate text-[12.5px] text-muted">{a.handle || PLATFORM_LABEL[a.platform] || a.platform}</span>
+        </span>
+      </span>
+      <span role="img" aria-label={why} title={why} className="flex h-11 w-[38px] shrink-0 cursor-not-allowed items-center justify-center text-faint">
+        <Ban className="size-[18px]" />
+      </span>
     </div>
   );
 }

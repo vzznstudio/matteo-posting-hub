@@ -10,7 +10,7 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 | `/queue` | Upcoming and past posts. Drag to swap time slots, toggle a post off to pull it from every platform, edit the time once to move it everywhere. |
 | `/gallery` | Every uploaded file. Move to the recycle bin, restore, or delete forever. |
 | `/research` | Viral pipeline. **Reference groups**: one per niche, the viral accounts research watches, and the posting groups that remake them. **Review**: approve viral reels for all characters of a niche, one persona, or single groups. Picked reels wait in the **Pending queue** as cards: this week's, the ones waiting, and per profile whether each is posted (green) or still to post (red). With Autopilot on, new finds with enough views skip review and join the queue; the rest are saved for later. **Pipeline**: Claude's jobs. **Characters**: each group's niche, persona and character. |
-| `/setup` | Group accounts (one box per brand), switch any account on or off (off: posts skip it, upcoming ones are pulled), refresh connected accounts, connect a new TikTok. |
+| `/setup` | Group accounts (one box per brand), switch any account on or off (off: posts skip it, upcoming ones are pulled), refresh connected accounts, connect a new TikTok. Accounts another system handles (GTA clipping, `isOffPanel` in `src/lib/rules.ts`) are greyed out and locked off; they stay connected in Postiz and Postforme. |
 | `/settings` | Recycle-bin timings (default: bin after 30 days, delete after 7), posting defaults. |
 
 ## How a post fans out

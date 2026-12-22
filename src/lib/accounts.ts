@@ -2,8 +2,12 @@ import { PrismaClient } from "@prisma/client";
 import { db } from "./db";
 import { postiz } from "./postiz";
 import { postforme } from "./postforme";
+import { isOffPanel } from "./rules";
 
 const POSTIZ_PLATFORMS = new Set(["instagram", "instagram-standalone", "facebook", "youtube"]);
+
+/** A newly found account another system handles starts locked off, so new GTA accounts never join this panel. */
+const firstSeen = (a: { name: string; handle: string | null }) => (isOffPanel(a) ? { offPanel: true, active: false } : {});
 
 /** Pull channels from both providers into the Account table. Missing ones are marked disconnected, never deleted. */
 export async function syncAccounts() {
@@ -23,7 +27,7 @@ export async function syncAccounts() {
         status: i.disabled ? "disconnected" : "connected",
         lastSyncedAt: new Date(),
       };
-      await db.account.upsert({ where: { externalId: i.id }, update: data, create: { externalId: i.id, ...data } });
+      await db.account.upsert({ where: { externalId: i.id }, update: data, create: { externalId: i.id, ...data, ...firstSeen(data) } });
       seen.add(i.id);
     }
   } catch (e) {
@@ -45,7 +49,7 @@ export async function syncAccounts() {
         status: a.status === "connected" ? "connected" : "disconnected",
         lastSyncedAt: new Date(),
       };
-      await db.account.upsert({ where: { externalId: a.id }, update: row, create: { externalId: a.id, ...row } });
+      await db.account.upsert({ where: { externalId: a.id }, update: row, create: { externalId: a.id, ...row, ...firstSeen(row) } });
       seen.add(a.id);
     }
   } catch (e) {
