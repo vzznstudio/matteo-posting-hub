@@ -1,9 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, MotionConfig } from "motion/react";
-import { CalendarClock, CalendarRange, Coins, Contact, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
+import { BarChart3, CalendarClock, CalendarRange, Coins, Contact, Images, LogOut, PlusSquare, Settings2, Sparkles, UsersRound } from "lucide-react";
 import { ToastProvider } from "./ui";
 
 const NAV: { href: string; label: string; short?: string; icon: typeof Images }[] = [
@@ -11,6 +12,7 @@ const NAV: { href: string; label: string; short?: string; icon: typeof Images }[
   { href: "/queue", label: "Queue", icon: CalendarClock },
   { href: "/gallery", label: "Gallery", icon: Images },
   { href: "/research", label: "Research", icon: Sparkles },
+  { href: "/statistics", label: "Statistics", short: "Stats", icon: BarChart3 },
   { href: "/planner", label: "Planner", icon: CalendarRange },
   { href: "/credits", label: "Credits", icon: Coins },
   { href: "/setup", label: "Setup", icon: UsersRound },
@@ -22,6 +24,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+
+  // The phone tab bar scrolls sideways: keep the current page's tab in view.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabs.current, on = bar?.querySelector<HTMLElement>("[aria-current]");
+    if (bar && on) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
+  }, [path]);
 
   async function signOut() {
     await fetch("/api/login", { method: "DELETE" });
@@ -91,7 +100,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             className="fixed inset-x-3 z-30 md:hidden"
             style={{ bottom: "max(10px, env(safe-area-inset-bottom))" }}
           >
-            <div className="glass mx-auto flex h-[62px] max-w-[460px] items-center rounded-full p-1">
+            <div ref={tabs} className="glass no-scrollbar relative mx-auto flex h-[62px] max-w-[460px] items-center overflow-x-auto rounded-full p-1">
               {NAV.map(({ href, label, short, icon: Icon }) => {
                 const on = active(href);
                 return (
@@ -100,7 +109,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     href={href}
                     aria-label={label}
                     aria-current={on ? "page" : undefined}
-                    className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors active:scale-95 ${on ? "text-accent" : "text-ink/75"}`}
+                    className={`relative flex h-full min-w-[58px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors active:scale-95 ${on ? "text-accent" : "text-ink/75"}`}
                   >
                     {on && (
                       <motion.span

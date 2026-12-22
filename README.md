@@ -24,6 +24,8 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 
 Research finds reels that beat their account's normal views; Matteo approves them on `/research`; each approval takes the group's next free Planner slot and queues a generate job. Claude Code on the VPS does the work: see [runner/README.md](runner/README.md). Agent API: `/api/agent/*`, bearer token.
 
+`/statistics` shows how those posts do on Instagram and YouTube and where to focus. `src/lib/statsData.ts` reads views and likes through Postiz every morning (`PostStat`, one row per post and day); `src/lib/stats.ts` compares topics and pages by their median post.
+
 ## Deploy on Easypanel
 
 1. **Postgres service**: create one, then copy its *internal* connection URL.

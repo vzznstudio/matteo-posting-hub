@@ -35,9 +35,12 @@ export const postiz = {
   deletePost: (id: string) => call(`/posts/${id}`, { method: "DELETE" }),
 
   listPosts: (startDate: Date, endDate: Date) =>
-    call<{ posts: { id: string; state: string; releaseURL: string | null; error: string | null; integration: { id: string } }[] }>(
+    call<{ posts: { id: string; state: string; publishDate: string; releaseURL: string | null; error: string | null; integration: { id: string } }[] }>(
       `/posts?startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`,
     ),
+
+  /** Totals of one published post today, e.g. [{ label: "Views", data: [{ total: "1450" }] }]. Empty when the platform gives none. */
+  postAnalytics: (id: string) => call<{ label: string; data: { total: string }[] }[] | { missing: true }>(`/analytics/post/${id}?date=30`),
 
   // "music" = tracks cleared for third-party apps; "original_sound" = audio from other creators' reels.
   audioSearch: (integrationId: string, q: string, type: "music" | "original_sound" = "music") =>

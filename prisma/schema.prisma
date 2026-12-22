@@ -127,10 +127,31 @@ model PostTarget {
   url       String?
   postedId  String?   @unique // <account>.<platform>_<nth post on that account>_<reference ID or noref>_<time>, set when it publishes
   postedAt  DateTime?
+  liveAt    DateTime? // when it really went out, from Postiz (postedAt is the planned time; a retry goes out later)
+  statsAt   DateTime? // last time its numbers were asked for
+  statsError String? // why the last reading gave none
+  stats     PostStat[]
   post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([postId, accountId])
+}
+
+/// Views and likes of one published post, read from Postiz (Instagram and YouTube), one row per day. See src/lib/statsData.ts.
+model PostStat {
+  id       String     @id @default(cuid())
+  targetId String
+  day      String // "2026-12-22" in the hub's time zone
+  at       DateTime   @default(now())
+  views    Int
+  reach    Int? // Instagram only, like shares and saves
+  likes    Int?
+  comments Int?
+  shares   Int?
+  saves    Int?
+  target   PostTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([targetId, day])
 }
 
 model Settings {
