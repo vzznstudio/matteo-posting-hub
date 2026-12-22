@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { CreditWeekDTO } from "@/lib/credits";
-import { PageHeader } from "./ui";
+import type { HfConfig } from "@/lib/higgsfield";
+import { useRouter } from "next/navigation";
+import { api, formatWhen, PageHeader, Toggle, useToast } from "./ui";
 
 const fmt = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 
@@ -18,8 +20,40 @@ function Versus({ actual, planned, extra }: { actual: number; planned: number; e
   );
 }
 
+/** What is left on Matteo's two Higgsfield accounts, as the last video job read it, and whether the second is used. */
+function HfAccounts({ config: c }: { config: HfConfig }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function save(second: boolean) {
+    setBusy(true);
+    try {
+      await api("/api/higgsfield", { method: "PATCH", json: { second } });
+      router.refresh();
+    } catch (e) { toast((e as Error).message, "error"); }
+    setBusy(false);
+  }
+  return (
+    <section className="mb-6 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[16px] font-semibold">Higgsfield accounts</h2>
+        <span className="flex items-center gap-2.5 text-[13.5px]"><span className="text-muted">Use the second account</span><Toggle tone="ok" checked={c.second} disabled={busy} onChange={save} label="Use the second account" /></span>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        {([1, 2] as const).map((a) => (
+          <div key={a} className="rounded-xl border border-line px-3 py-2.5">
+            <dt className="text-[13px] text-muted">Account {a}{a === 2 && !c.second ? " (not used)" : ""}</dt>
+            <dd className="tabular text-[20px] font-semibold">{c.balances[a] ? fmt(c.balances[a].credits) : "-"}<span className="ml-1.5 text-[13px] font-normal text-muted">{c.balances[a] ? `credits left, read ${formatWhen(c.balances[a].at)}` : "no balance read yet"}</span></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[13px] text-muted">Each video is made on one account from start to finish. Videos use account 1 until it has less than {c.floor} credits, then account 2.</p>
+    </section>
+  );
+}
+
 /** Credits actually spent on Higgsfield per week and day, against the Planner; open a day to see every generation. */
-export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
+export function CreditsClient({ weeks, higgsfield }: { weeks: CreditWeekDTO[]; higgsfield: HfConfig }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
@@ -27,6 +61,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
         title="Credits"
         sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. The plan uses what each account's videos really cost over the last 30 days: they often run longer than the planned length, so they cost more than the price list says. Posts added on top of the weekly plan are counted in the plan and shown as extra. The page updates by itself every minute; open a day to see every generation."
       />
+      <HfAccounts config={higgsfield} />
       {!weeks.some((w) => w.actual) && <p className="mb-6 text-[13.5px] text-muted">Nothing spent yet: rows appear here as soon as Claude reports its first generation.</p>}
       <div className="space-y-6">
         {weeks.map((w) => (
@@ -81,7 +116,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
                               <tr key={r.id}>
                                 <td className="tabular py-1.5">{r.time}</td>
                                 <td>{r.group}</td>
-                                <td className="text-muted">{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:text-ink">{r.what || r.kind}</a> : r.what || r.kind}</td>
+                                <td className="text-muted">{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:text-ink">{r.what || r.kind}</a> : r.what || r.kind}{r.account === 2 && " · Higgsfield account 2"}</td>
                                 <td>{r.kind === "image" ? "Image" : "Video"}</td>
                                 <td>{r.model}</td>
                                 <td className="tabular text-right">{r.seconds ?? "-"}</td>

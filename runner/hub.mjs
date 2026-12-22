@@ -12,6 +12,7 @@
 //   node hub.mjs tracker-url                         the read-only tracker connector's URL, to add in claude.ai (keep it private)
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   send a generate job's video for approval
 //   node hub.mjs carousel <jobId> <result.json>      a finished daily carousel: slides, captions, sources
+//   node hub.mjs balance <jobId> <credits> [--need <quote>]   credits left on the job's Higgsfield account
 //   node hub.mjs folder-plan <profile> <drive link> --every 5h [--start "2026-12-24 18:00"] [--only instagram,tiktok] [--caption-file f]
 //                                                    a Drive folder of reels at a fixed interval: the plan only, books nothing
 //   node hub.mjs book-folder <plan>                  book that plan, once a person said yes to it
@@ -100,6 +101,8 @@ async function main() {
     }
     // credits <jobId> <credits> <model> [--seconds 18] [--kind image] [--hf <higgsfield job id>] [--what "clip 1 of 2"] [--url <result url>]
     case "credits": out = await call("POST", "/api/agent/credits", { jobId: a[0], credits: Number(a[1]), model: a[2], seconds: flag(a, "--seconds"), kind: flag(a, "--kind"), hfJobId: flag(a, "--hf"), what: flag(a, "--what"), url: flag(a, "--url") }); break;
+    // balance <jobId> <credits> [--need <quote>]: what is left on the job's Higgsfield account
+    case "balance": out = await call("POST", `/api/agent/jobs/${a[0]}/balance`, { credits: Number(a[1]), need: Number(flag(a, "--need")) || undefined }); break;
     // render <jobId> <higgsfieldJobId> [what it is]  |  render <jobId> clear
     case "render": out = await call("POST", `/api/agent/jobs/${a[0]}`, { render: a[1] === "clear" ? null : { id: a[1], what: a.slice(2).join(" "), at: new Date().toISOString() } }); break;
     // caption <jobId> <caption.txt> [--title "..."]: a caption job's result
@@ -120,7 +123,7 @@ async function main() {
     case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
     case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
     default:
-      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|retry|folder-plan|book-folder|stop-folder|folders|done|fail|defer ...");
+      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|balance|caption|replace-media|retry|folder-plan|book-folder|stop-folder|folders|done|fail|defer ...");
       process.exit(1);
   }
   console.log(JSON.stringify(out));

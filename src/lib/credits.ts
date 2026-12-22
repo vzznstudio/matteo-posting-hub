@@ -6,7 +6,7 @@ import { getExtras, getHeld } from "./extrasData";
 import { getRealCosts } from "./costs";
 import { isoDay } from "./extras";
 
-export type CreditRowDTO = { id: string; at: string; time: string; group: string; kind: string; model: string; seconds: number | null; credits: number; what: string; jobId: string | null; url: string | null };
+export type CreditRowDTO = { id: string; at: string; time: string; group: string; kind: string; model: string; seconds: number | null; credits: number; what: string; jobId: string | null; url: string | null; account: number };
 export type CreditDayDTO = { key: string; label: string; actual: number; planned: number; extra: number; extraPosts: string[]; videos: number; images: number; rows: CreditRowDTO[] };
 export type CreditAccountDTO = { group: string; videos: number; actual: number; planned: number; extraPosts: number; perVideoPlanned: number };
 export type CreditWeekDTO = { key: string; label: string; current: boolean; actual: number; planned: number; extra: number; days: CreditDayDTO[]; accounts: CreditAccountDTO[] };
@@ -64,7 +64,7 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
         videos: dr.filter((r) => r.kind === "video").length, images: dr.filter((r) => r.kind === "image").length,
         rows: dr.map((r) => ({
           id: r.id, at: r.at.toISOString(), time: r.at.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" }),
-          group: r.groupId ? name.get(r.groupId) ?? "deleted group" : "-", kind: r.kind, model: r.model, seconds: r.seconds, credits: r1(r.credits), what: r.what, jobId: r.jobId, url: r.url,
+          group: r.groupId ? name.get(r.groupId) ?? "deleted group" : "-", kind: r.kind, model: r.model, seconds: r.seconds, credits: r1(r.credits), what: r.what, jobId: r.jobId, url: r.url, account: r.account,
         })),
       });
     }

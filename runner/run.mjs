@@ -33,6 +33,11 @@ const MODEL = { research: "claude-sonnet-5-5", generate: "claude-opus-5-5", capt
 // Pre-allowed tools: a headless run can't answer permission prompts, and root may not skip them.
 const ALLOWED = (process.env.RUNNER_ALLOWED_TOOLS || "Bash Read Write Edit Glob Grep Skill Agent WebFetch TodoWrite mcp__claude_ai_Higgsfield").split(/\s+/).filter(Boolean);
 
+// Matteo's two Higgsfield accounts are two connectors. A job sees only the one the hub gave it.
+const HIGGSFIELD = { 1: "mcp__claude_ai_Higgsfield", 2: process.env.HIGGSFIELD_2 || "mcp__claude_ai_Higgsfield_MCP_2" };
+const otherAccount = (ctx) => HIGGSFIELD[ctx.higgsfield?.account === 2 ? 1 : 2];
+const allowed = (ctx) => (ctx.higgsfield?.account === 2 ? ALLOWED.map((t) => (t === HIGGSFIELD[1] ? HIGGSFIELD[2] : t)) : ALLOWED);
+
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 async function call(method, route, body) {
@@ -61,7 +66,7 @@ function prompt(ctx, jobDir) {
   return [
     fs.readFileSync(path.join(DIR, "prompts", "_common.md"), "utf8"),
     fs.readFileSync(file, "utf8"),
-    `\n## This job\n\nJob id: ${ctx.job.id}\nWorking folder: ${jobDir}\nFull context: ${path.join(jobDir, "context.json")}\nHub client: node ${path.join(DIR, "hub.mjs")}\n`,
+    `\n## This job\n\nJob id: ${ctx.job.id}\nWorking folder: ${jobDir}\nFull context: ${path.join(jobDir, "context.json")}\nHub client: node ${path.join(DIR, "hub.mjs")}\n${ctx.higgsfield ? `Higgsfield account: ${ctx.higgsfield.account} (tools starting with ${HIGGSFIELD[ctx.higgsfield.account]}__; the other account is off for this job)\n` : ""}`,
   ].join("\n\n");
 }
 
@@ -78,7 +83,7 @@ async function runJob(ctx) {
   const minutes = TIMEOUT_MIN[ctx.job.kind] ?? 60;
   log(`job ${id} (${ctx.job.kind}) starting, timeout ${minutes} min`);
   const out = fs.openSync(path.join(jobDir, "claude.log"), "a");
-  const args = ["-p", text, "--output-format", "text", "--allowedTools", ...ALLOWED, ...((MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL) ? ["--model", MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL] : [])];
+  const args = ["-p", text, "--output-format", "text", "--allowedTools", ...allowed(ctx), "--disallowedTools", otherAccount(ctx), ...((MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL) ? ["--model", MODEL[ctx.job.kind] || process.env.CLAUDE_MODEL] : [])];
   const child = spawn(CLAUDE, args, {
     cwd: jobDir, env: { ...process.env, HUB_URL: HUB, AGENT_TOKEN: TOKEN, JOB_ID: id }, stdio: ["ignore", out, out], detached: true,
   });

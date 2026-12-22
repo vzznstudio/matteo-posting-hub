@@ -5,6 +5,7 @@ import { AUTO_ACCOUNTS_PER_RUN, generationDue, groupSlots, pickHandles, plannedG
 import { createPost } from "./createPost";
 import { publicMediaUrl } from "./storage";
 import { carouselContext } from "./carousels";
+import { accountOf, assignHfAccount } from "./higgsfieldData";
 
 const LEASE_MIN = 90; // a run that goes quiet this long is treated as crashed and retried
 export const MAX_ATTEMPTS = 3;
@@ -77,7 +78,9 @@ export async function claimJob(lane: "main" | "carousel" = "main") {
     where: { id: job.id, status: job.status },
     data: { status: "running", attempts: { increment: 1 }, leaseUntil: new Date(now.getTime() + LEASE_MIN * 60_000), error: null },
   });
-  return claimed.count ? db.job.findUnique({ where: { id: job.id } }) : null;
+  if (!claimed.count) return null;
+  await assignHfAccount(job.id);
+  return db.job.findUnique({ where: { id: job.id } });
 }
 
 /** Of the videos that are due (longest due first), one for the folder that comes first in the Planner's priority. */
@@ -112,6 +115,7 @@ export async function jobContext(jobId: string) {
   const carousel = job.kind === "carousel" ? await carouselContext(job.id) : {};
   return {
     ...carousel,
+    higgsfield: job.kind === "generate" ? { account: accountOf(job.payload) } : null,
     job: { id: job.id, kind: job.kind, status: job.status, slotAt: job.slotAt, attempts: job.attempts, note: job.note, payload: job.payload },
     post: post && {
       id: post.id, format: post.format, caption: post.caption, title: post.title, scheduledAt: post.scheduledAt, status: post.status,

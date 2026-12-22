@@ -167,6 +167,7 @@ model Settings {
   planner         Json? // credits + posting planner, see src/lib/planner.ts
   agentToken      String? // bearer token of the Claude Code runner on the VPS (AGENT_TOKEN env wins)
   makeVideos      Boolean @default(false) // viral pipeline: planned remakes become video jobs only when on
+  higgsfield      Json? // the two Higgsfield accounts: is the second in use, last balances; see src/lib/higgsfield.ts
   carousels       Json? // daily carousels: on/off, how many, when, for which groups; see src/lib/carouselPlan.ts
   autopilot       Boolean @default(false) // daily from 00:30: research, pick, plan today, make, schedule without approval
 }
@@ -181,6 +182,7 @@ model CreditUse {
   model   String // muse_video_2_0, seedream_5_5, nano_banana_3...
   seconds Float? // video length asked for
   credits Float
+  account Int      @default(1) // which of the two Higgsfield accounts paid
   what    String   @default("") // e.g. "clip 1 of 2", "outfit from Pinterest"
   hfJobId String?  @unique // Higgsfield job id: a re-sent report never counts twice
   url     String? // the generated image or video, to look at on the Credits page
