@@ -10,12 +10,19 @@ For this job, do not load `hub-worker` and spend no Higgsfield credits. The play
 
 ## The idea
 
-1. Start from a carousel that already did far better than its own account's normal. Rebuild what made it work (the hook, the promise, the order of the slides) with Matteo in it. Never copy its pictures, its layout or its sentences.
+1. Start from a carousel that already did far better than its own account's normal. Rebuild what made it work (the hook, the promise, the order of the slides) with Matteo in it. A reference gives the topic and at most a similar slide structure; never copy its pictures or its sentences.
 2. Skip any topic in `carousels`, also said in other words. Do not use the format or the cover style of the last six.
 3. Learn from the numbers in `carousels`: lean towards what got saves and shares. Few numbers prove nothing, so do not read much into two or three posts.
 
+## The look
+
+- New and original every time, in the trained style and close to b.i.g.noah: Matteo on almost every slide, full-screen scenes, few words.
+- Never a yellow or yellowish look overall, whatever the reference looks like.
+- The drawn style of menuntold is allowed for at most two carousels a calendar month (check `coverStyle` and `inspiredBy` in `carousels`), with Matteo's character photos attached like always. Put "menuntold style" in `coverStyle`.
+
 ## The pictures
 
+- About 6 generated pictures per carousel, 7 at most: the Codex allowance has to last the whole week. Use one picture over two slides, a crop, or a designed HTML slide for the others.
 - Every picture is made with Codex, and every picture gets Matteo's character photos attached, the face photos included. The hub refuses a carousel where one picture was made without them. If a slide needs no person, build it in HTML or crop it from a picture made with the photos attached.
 - Look at every picture at full size next to the face photos before you use it: same face, right hands, no invented text or logos. Make a bad one again, at most twice; after that change the scene.
 - Words are never in the picture. They are HTML on top, so English and Italian share the same pictures.
@@ -24,7 +31,7 @@ For this job, do not load `hub-worker` and spend no Higgsfield credits. The play
 
 - 8 to 10 slides, the same number in both languages. The last slide has a call to action written for this topic.
 - Write the Italian as an Italian would say it, not as a translation. Check that the longer Italian lines still fit.
-- Every number or health claim goes in `claims` with a source you opened. No source, no claim. No promises to cure, no advice to stop a medicine, nothing that shames a body.
+- Every number or health claim goes in `claims` with the link of a page you opened for this carousel and that really says it. The skill's table of safe claims is not a source. No source, no claim. No promises to cure, no advice to stop a medicine, nothing that shames a body.
 - Look at every finished slide at full size, in both languages: nothing cut off, nothing over the face, readable on a phone.
 
 ## Hand it in
