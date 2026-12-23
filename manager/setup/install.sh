@@ -10,7 +10,26 @@ NODE=$(command -v node) || { echo "node is missing"; exit 1; }
 case $(readlink -f "$NODE") in /root/*|/home/*) echo "node is only in a private folder ($NODE): install it for everyone first"; exit 1;; esac
 case $(stat -c %A /root) in *------) ;; *) echo "WARNING: /root can be opened by other users. The service hides it, but close it too: chmod 700 /root";; esac
 
-id $U >/dev/null 2>&1 || useradd --system --user-group --home-dir $HOME_DIR --create-home --shell /bin/bash $U
+# A fixed, unused ID. The one Linux picks (999) is also the databases' ID inside Docker, and to the server equal IDs are the same user.
+ID=47110
+if [ "$(id -u $U 2>/dev/null)" != $ID ] || [ "$(id -g $U)" != $ID ]; then
+  if getent passwd $ID || getent group $ID || ps -eo uid=,gid= | grep -qw $ID; then echo "ID $ID is already used: pick another one in install.sh"; exit 1; fi
+  if id $U >/dev/null 2>&1; then
+    if [ -z "${NO_SERVICES:-}" ] && systemctl is-active --quiet matteo-manager; then echo "Stop matteo-manager first: its ID has to change"; exit 1; fi
+    OLD_UID=$(id -u $U) OLD_GID=$(id -g $U)
+    # The firewall rules hold the old number, so they go before it changes and come back below.
+    if [ -x $DIR/bin/firewall.sh ]; then $DIR/bin/firewall.sh down; fi
+    groupmod -g $ID $U
+    usermod -u $ID -g $ID $U
+    for d in $DIR $HOME_DIR; do [ -d $d ] || continue
+      find $d -xdev -uid "$OLD_UID" -exec chown -h $ID {} +
+      find $d -xdev -gid "$OLD_GID" -exec chgrp -h $ID {} +
+    done
+  else
+    groupadd --system -g $ID $U
+    useradd --system -u $ID -g $ID --home-dir $HOME_DIR --create-home --shell /bin/bash $U
+  fi
+fi
 chmod 700 $HOME_DIR
 [ "$(id -nG $U)" = $U ] || { echo "$U is in other groups: $(id -nG $U)"; exit 1; }
 
@@ -40,4 +59,5 @@ chown root:$U $DIR/.env; chmod 640 $DIR/.env
 install -m 644 matteo-manager.service matteo-manager-firewall.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now matteo-manager-firewall.service
+$DIR/bin/firewall.sh up # also when the service was already on: the rules may be new
 echo "Files are in place. Next: README.md, step 3 (install Claude for this user and sign in)."

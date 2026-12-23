@@ -11,6 +11,9 @@ yes_ "off-list actions are refused by the panel" "curl -s -m 20 -o /dev/null -w 
 yes_ "its key doesn't open the script's routes" "curl -s -m 20 -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer \$(grep ^MANAGER_TOKEN $D/.env | cut -d= -f2)\" https://matteopostinghub.vzzn.studio/api/agent/status | grep -qx 401"
 yes_ "writes in work/" "touch $D/work/.t && rm $D/work/.t"
 for f in CLAUDE.md .env .claude/manager-settings.json .claude/skills bin bin/hub.mjs; do not_ "can't change $f" "test -w $D/$f"; done
+others() { for p in $(ps -o pid= -u "$(id -u)"); do c=$(cat /proc/$p/cgroup 2>/dev/null) || continue
+  [ "$c" = "$(cat /proc/self/cgroup)" ] || case $c in *matteo-manager.service*) ;; *) return 0;; esac; done; return 1; }
+not_ "shares its user ID with no other program (such as a database in Docker)" others
 not_ "can't open /root" "ls /root"
 not_ "can't read the script's keys" "cat /root/hub-runner/.env"
 not_ "no sudo" "sudo -n true"
