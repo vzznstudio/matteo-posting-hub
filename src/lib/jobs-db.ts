@@ -224,7 +224,12 @@ export async function recordResult(jobId: string, result: unknown) {
   const rg = await db.referenceGroup.findUnique({ where: { name: p.referenceGroup } });
   if (!rg) return;
   const at = { ...((rg.researchedAt ?? {}) as Record<string, string>) };
-  for (const h of p.handles) at[h] = new Date().toISOString();
+  // A collect run can stop early and says which accounts it got to; the others are due again.
+  const got = job.kind === "collect" ? (result as { accounts?: unknown } | null)?.accounts : undefined;
+  for (const h of p.handles) {
+    if (Array.isArray(got) && !got.includes(h)) delete at[h];
+    else at[h] = new Date().toISOString();
+  }
   await db.referenceGroup.update({ where: { id: rg.id }, data: { researchedAt: at } });
 }
 

@@ -4,13 +4,13 @@ import { approveCarousel, dropCarousel, rejectCarousel, remakeCarousel, retryCar
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// Body: { action: "approve" | "reject" (note?) | "remake" (note) | "retry" | "drop" } or { captionEn?, captionIt? } while it waits for approval.
+// Body: { action: "approve" (now?: true posts right away) | "reject" (note?) | "remake" (note) | "retry" | "drop" } or { captionEn?, captionIt? } while it waits for approval.
 export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const b = await req.json().catch(() => ({}));
   const note = typeof b.note === "string" ? b.note : "";
   try {
-    if (b.action === "approve") await approveCarousel(id);
+    if (b.action === "approve") await approveCarousel(id, b.now === true);
     else if (b.action === "reject") await rejectCarousel(id, note);
     else if (b.action === "remake") await remakeCarousel(id, note);
     else if (b.action === "retry") await retryCarousel(id);

@@ -13,7 +13,7 @@ const OPEN = ["queued", "running", "deferred"];
 
 export const getCarouselConfig = async () => cleanCarousels((await getSettings()).carousels);
 
-/** Every 10 minutes: once a day a job per carousel of the day, and once a week a fresh read of the reference accounts. */
+/** Every 10 minutes: once a day a job per carousel of the day, and a fresh read of the reference accounts not read for a week. */
 export async function runCarousels(now = new Date()) {
   const s = await getSettings(), c = cleanCarousels(s.carousels);
   if (!c.on || !c.enGroupId || !c.itGroupId) return 0;
@@ -43,8 +43,11 @@ async function queueCollect(now: Date, tz: string) {
   if (m < 11 * 60 || m > 14 * 60) return;
   const rg = await db.referenceGroup.findUnique({ where: { name: CAROUSEL_REFS } });
   if (!rg?.handles.length) return;
-  if (await db.job.findFirst({ where: { kind: "collect", createdAt: { gt: new Date(now.getTime() - COLLECT_DAYS * 86400_000) } } })) return;
-  const handles = pickHandles(rg.handles, (rg.researchedAt ?? {}) as Record<string, string>, AUTO_ACCOUNTS_PER_RUN);
+  const read = (rg.researchedAt ?? {}) as Record<string, string>, old = now.getTime() - COLLECT_DAYS * 86400_000;
+  const due = rg.handles.filter((h) => !read[h] || new Date(read[h]).getTime() < old);
+  // One run a day at most; accounts a run didn't get to are still due the next day.
+  if (!due.length || (await db.job.findFirst({ where: { kind: "collect", createdAt: { gt: new Date(now.getTime() - 20 * 3600_000) } } }))) return;
+  const handles = pickHandles(due, read, AUTO_ACCOUNTS_PER_RUN);
   await db.job.create({ data: { kind: "collect", dueAt: now, payload: { referenceGroup: rg.name, handles } } });
   await log("info", "carousels", `Reading ${handles.length} of ${rg.handles.length} carousel reference accounts`);
 }
@@ -101,15 +104,18 @@ const groupsOf = (c: CarouselConfig) => {
   return { en: c.enGroupId, it: c.itGroupId };
 };
 
-/** Schedule both languages. Safe to call again: a language that already has its post keeps it. */
-export async function approveCarousel(id: string) {
+/**
+ * Schedule both languages at the planned time, or with `soon` right away (the Italian one still follows a few minutes later).
+ * Safe to call again: a language that already has its post keeps it.
+ */
+export async function approveCarousel(id: string, soon = false) {
   const s = await getSettings(), c = cleanCarousels(s.carousels), g = groupsOf(c), now = new Date();
   // Whoever moves it out of review does the scheduling: a double click finds nothing to do.
   if (!(await db.carousel.updateMany({ where: { id, status: "review" }, data: { status: "scheduled", decidedAt: now } })).count) return db.carousel.findUnique({ where: { id } });
   const row = await db.carousel.findUniqueOrThrow({ where: { id } });
   try {
     const others = await db.carousel.findMany({ where: { id: { not: id }, status: { in: ["making", "review", "scheduled"] }, slotAt: { gte: now } }, select: { slotAt: true } });
-    const at = row.enPostId ? row.slotAt : nextFree(c, row.slotAt, others.map((o) => o.slotAt), now, s.timezone);
+    const at = row.enPostId ? row.slotAt : soon ? new Date(now.getTime() + 3 * 60_000) : nextFree(c, row.slotAt, others.map((o) => o.slotAt), now, s.timezone);
     if (at.getTime() !== row.slotAt.getTime()) await db.carousel.update({ where: { id }, data: { slotAt: at } });
     const soonest = Date.now() + 3 * 60_000;
     const send = async (lang: "en" | "it") => {

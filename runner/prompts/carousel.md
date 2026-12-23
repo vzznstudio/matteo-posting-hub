@@ -24,7 +24,7 @@ For this job, do not load `hub-worker` and spend no Higgsfield credits. The play
 
 ## The pictures
 
-- About 7 generated pictures per carousel, 9 at most: the Codex allowance has to last the whole week. Use one picture over two slides, a crop, or a designed HTML slide for the others.
+- About 5 generated pictures per carousel, 6 at most: the Codex allowance has to last the whole week and Matteo may use the same account. Use one picture over two slides, a crop, or a designed HTML slide for the others.
 - Every picture is made with Codex, and every picture gets Matteo's character photos attached, the face photos included. The hub refuses a carousel where one picture was made without them. If a slide needs no person, build it in HTML or crop it from a picture made with the photos attached.
 - Look at every picture at full size next to the face photos before you use it: same face, right hands, no invented text or logos. Make a bad one again, at most twice; after that change the scene.
 - Words are never in the picture. They are HTML on top, so English and Italian share the same pictures.

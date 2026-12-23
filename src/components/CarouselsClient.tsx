@@ -67,6 +67,7 @@ function Details({ c, onClose, run, busy }: { c: CarouselDTO; onClose: () => voi
         <>
           <Button variant="ghost" disabled={busy} onClick={() => run({ action: "reject", note }, "It won't be posted")}>Don&rsquo;t use</Button>
           <Button disabled={busy || !note.trim()} onClick={() => run({ action: "remake", note }, "Claude is making it again")}>Make again</Button>
+          <Button disabled={busy} onClick={() => run({ action: "approve", now: true }, "Going out now, Italian a few minutes later")}>Post now</Button>
           <Button variant="primary" loading={busy} onClick={() => run({ action: "approve" }, "Scheduled in both languages")}>Approve</Button>
         </>
       ) : c.status === "failed" || c.status === "queued" ? (
