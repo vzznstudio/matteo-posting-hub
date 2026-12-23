@@ -1,52 +1,6 @@
 {
   "model": "sonnet",
   "permissions": {
-    "defaultMode": "default",
-    "disableAutoMode": "disable",
-    "disableBypassPermissionsMode": "disable",
-    "allow": [
-      "Bash(hub see *)",
-      "Bash(ffprobe *)",
-      "Edit(//srv/matteo-manager/work/**)",
-      "WebSearch",
-      "mcp__claude_ai_Higgsfield__balance",
-      "mcp__claude_ai_Higgsfield__transactions",
-      "mcp__claude_ai_Higgsfield__estimate_*",
-      "mcp__claude_ai_Higgsfield__ads_studio_quote",
-      "mcp__claude_ai_Higgsfield__models_explore",
-      "mcp__claude_ai_Higgsfield__jobs_wait",
-      "mcp__claude_ai_Higgsfield__job_display",
-      "mcp__claude_ai_Higgsfield__show_generations",
-      "mcp__claude_ai_Higgsfield__show_generation_by_ids",
-      "mcp__claude_ai_Higgsfield__show_medias",
-      "mcp__claude_ai_Higgsfield__show_characters",
-      "mcp__claude_ai_Higgsfield__get_preset_instructions",
-      "mcp__claude_ai_Higgsfield__media_upload",
-      "mcp__claude_ai_Higgsfield__media_confirm"
-    ],
-    "ask": [
-      "Bash(hub do *)",
-      "mcp__claude_ai_Higgsfield__*generate*",
-      "mcp__claude_ai_Higgsfield__*_create*",
-      "mcp__claude_ai_Higgsfield__create_*",
-      "mcp__claude_ai_Higgsfield__*_run*",
-      "mcp__claude_ai_Higgsfield__*_invoke",
-      "mcp__claude_ai_Higgsfield__*train*",
-      "mcp__claude_ai_Higgsfield__*publish*",
-      "mcp__claude_ai_Higgsfield__*delete*",
-      "mcp__claude_ai_Higgsfield__upscale_*",
-      "mcp__claude_ai_Higgsfield__reframe",
-      "mcp__claude_ai_Higgsfield__outpaint_image",
-      "mcp__claude_ai_Higgsfield__remove_background",
-      "mcp__claude_ai_Higgsfield__motion_control",
-      "mcp__claude_ai_Higgsfield__voice_change",
-      "mcp__claude_ai_Higgsfield__execute_preset",
-      "mcp__claude_ai_Higgsfield__gpu_*"
-    ],
-    "deny": [
-      "Read(./.env)",
-      "Edit(./.env)",
-      "mcp__claude_ai_Higgsfield_MCP_2__*"
-    ]
+    "allow": ["Bash(hub *)", "WebSearch"]
   }
 }
