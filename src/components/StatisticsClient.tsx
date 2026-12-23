@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDownRight, ArrowUpRight, ExternalLink, EyeOff, Hourglass, Minus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowDownRight, ArrowUpRight, ExternalLink, Check, EyeOff, Film, Hourglass, Minus } from "lucide-react";
 import { refId } from "@/lib/ids";
-import { isSettled, MIN_POSTS, SETTLE_H, UNSEEN, type Lane, type StatPost, type Verdict } from "@/lib/stats";
+import { analyse, countUploads, isSettled, MIN_POSTS, SETTLE_H, UNSEEN, type Lane, type Source, type StatPost, type Verdict } from "@/lib/stats";
 import type { StatisticsDTO } from "@/lib/statsData";
 import { PLATFORM_LABEL } from "@/lib/types";
 import { Button, formatWhen, PageHeader, PlatformGlyph } from "./ui";
@@ -96,7 +96,7 @@ function Lanes({ title, sub, lanes }: { title: string; sub: string; lanes: Lane[
           <span className="relative mx-1.5 h-4">
             {TICKS.filter((t) => Math.log10(t) <= max && Math.log10(t) % 2 === 0).map((t) => <span key={t} className="absolute -translate-x-1/2" style={{ left: `${((Math.log10(t) / max) * 100).toFixed(2)}%` }}>{compact(t)}</span>)}
           </span>
-          <span className="text-right">Posts</span><span className="text-right">Typical</span><span className="text-right">Best</span><span className="text-right">Total</span><span>Verdict</span>
+          <span className="text-right">Videos</span><span className="text-right">Typical</span><span className="text-right">Best</span><span className="text-right">Total</span><span>Verdict</span>
         </div>
         <ul className="divide-y divide-line md:border-t md:border-line">
           {lanes.map((l) => (
@@ -110,11 +110,11 @@ function Lanes({ title, sub, lanes }: { title: string; sub: string; lanes: Lane[
                 <span className="md:hidden"><VerdictTag v={l.verdict} /></span>
               </div>
               <Strip lane={l} max={max} />
-              <span className="hidden text-right text-[13.5px] text-muted tabular md:block">{l.posts}</span>
+              <span className="hidden text-right text-[13.5px] text-muted tabular md:block">{l.uploaded}</span>
               <span className="hidden text-right text-[13.5px] font-semibold tabular md:block">{compact(l.typical)}</span>
               <span className="hidden text-right text-[13.5px] text-muted tabular md:block">{compact(l.best)}</span>
               <span className="hidden text-right text-[13.5px] text-muted tabular md:block">{compact(l.total)}</span>
-              <p className="text-[12.5px] text-muted tabular md:hidden">Typical {compact(l.typical)} · best {compact(l.best)} · total {compact(l.total)} · {l.posts} post{l.posts === 1 ? "" : "s"}</p>
+              <p className="text-[12.5px] text-muted tabular md:hidden">Typical {compact(l.typical)} · best {compact(l.best)} · total {compact(l.total)} · {l.uploaded} video{l.uploaded === 1 ? "" : "s"}</p>
               <span className="hidden md:block"><VerdictTag v={l.verdict} /></span>
             </li>
           ))}
@@ -143,11 +143,11 @@ function Posts({ posts }: { posts: StatPost[] }) {
     .sort((a, b) => (sort === "new" ? b.liveAt.localeCompare(a.liveAt) : sort === "low" ? (a.views ?? Infinity) - (b.views ?? Infinity) : (b.views ?? -1) - (a.views ?? -1)));
   return (
     <section>
-      <h2 className="mb-3 text-[16px] font-semibold">Every post <span className="font-normal text-muted tabular">{rows.length}</span></h2>
+      <h2 className="mb-3 text-[16px] font-semibold">Every video <span className="font-normal text-muted tabular">{rows.length}</span></h2>
       <div className="mb-3 grid grid-cols-2 gap-2 sm:flex">
         <Pick label="Platform" value={platform} onChange={setPlatform} options={[["", "Both platforms"], ["instagram", "Instagram"], ["youtube", "YouTube"]]} />
         <Pick label="Page" value={profile} onChange={setProfile} options={[["", "All pages"], ...uniq(posts.map((p) => p.profile))]} />
-        <Pick label="Topic" value={niche} onChange={setNiche} options={[["", "All topics"], ...uniq(posts.map((p) => p.niche))]} />
+        {posts.some((p) => p.niche) && <Pick label="Topic" value={niche} onChange={setNiche} options={[["", "All topics"], ...uniq(posts.flatMap((p) => p.niche ?? []))]} />}
         <Pick label="Order" value={sort} onChange={setSort} options={[["views", "Most views"], ["low", "Fewest views"], ["new", "Newest"]]} />
       </div>
       <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
@@ -156,14 +156,14 @@ function Posts({ posts }: { posts: StatPost[] }) {
             {p.thumbUrl
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={p.thumbUrl} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded-md bg-elev2 object-cover" />
-              : <span className="h-14 w-10 shrink-0 rounded-md bg-elev2" />}
+              : <span className="grid h-14 w-10 shrink-0 place-items-center rounded-md bg-elev2 text-faint"><Film className="size-4" aria-hidden /></span>}
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium">
                 <PlatformGlyph platform={p.platform} className="size-3.5 shrink-0 text-muted" /><span className="truncate">{p.profile}</span>
                 <span className="shrink-0 font-normal text-muted">{day(p.liveAt)}</span>
               </p>
-              <p className="truncate text-[13px] text-muted" title={p.summary}>{p.summary || "No summary"}</p>
-              <p className="truncate text-[12px] text-faint">{refId(p.refNum)} · {p.niche}{p.views != null && !isSettled(p) ? " · still collecting views" : p.views != null && p.views < UNSEEN ? " · barely shown" : ""}</p>
+              <p className="truncate text-[13px] text-muted" title={p.summary}>{p.summary || "No title"}</p>
+              <p className="truncate text-[12px] text-faint">{p.refNum != null ? `${refId(p.refNum)} · ${p.niche}` : "manual"}{p.views != null && !isSettled(p) ? " · still collecting views" : p.views != null && p.views < UNSEEN ? " · barely shown" : ""}</p>
             </div>
             <div className="shrink-0 text-right tabular">
               <p className="text-[14.5px] font-semibold">{p.views == null ? "–" : compact(p.views)}<span className="sr-only"> views</span>{!!p.gained && p.gained > 0 && <span className="ml-1.5 text-[12px] font-normal text-ok" title="Since the reading before">+{compact(p.gained)}</span>}</p>
@@ -174,42 +174,84 @@ function Posts({ posts }: { posts: StatPost[] }) {
               : <span className="size-10 shrink-0" />}
           </li>
         ))}
-        {!rows.length && <li className="p-4 text-[13.5px] text-muted">No posts match.</li>}
+        {!rows.length && <li className="p-4 text-[13.5px] text-muted">No videos match.</li>}
       </ul>
       {!all && rows.length > PAGE && <Button className="mt-3" onClick={() => setAll(true)}>Show all {rows.length}</Button>}
     </section>
   );
 }
 
-/** How the posts made from research reels do on Instagram and YouTube, and where to focus. */
-export function StatisticsClient({ topics, pages, focus, posts, lastRead, waiting, unreadable }: StatisticsDTO) {
+const SOURCES: { id: Source; label: string; hint: string }[] = [
+  { id: "research", label: "Research", hint: "Videos the system made from research reels" },
+  { id: "manual", label: "Manual", hint: "All other videos posted through the panel, Drive folders included" },
+];
+
+function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="mt-1 text-[26px] leading-none font-semibold">{value}</p>
+      <p className="mt-1.5 text-[12.5px] text-faint">{sub}</p>
+    </div>
+  );
+}
+
+/** How our videos do on Instagram and YouTube, and where to focus: the research ones, the manual ones, or both together. */
+export function StatisticsClient({ posts: every, uploads: everyUpload, lastRead }: StatisticsDTO) {
+  const [on, setOn] = useState<Source[]>(["research", "manual"]);
+  const posts = useMemo(() => every.filter((p) => on.includes(p.source)), [every, on]);
+  const { topics, pages, focus } = useMemo(() => analyse(posts), [posts]);
+  const { videos, on: up } = countUploads(everyUpload.filter((u) => on.includes(u.source)));
+  const count = (id: Source) => countUploads(everyUpload.filter((u) => u.source === id)).videos;
+  // One of the two always stays on.
+  const flip = (id: Source) => setOn((cur) => (cur.includes(id) ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur) : [...cur, id]));
+  const views = (pf: string) => posts.filter((p) => p.platform === pf).reduce((a, p) => a + (p.views ?? 0), 0);
+  const waiting = posts.filter((p) => p.missing === "waiting").length;
   const early = [...topics, ...pages].filter((l) => l.verdict === "early").map((l) => `${cap(l.name)} on ${PLATFORM_LABEL[l.platform]}`);
+  const unreadable = [...new Set(posts.filter((p) => p.missing === "never").map((p) => `${p.profile} on ${PLATFORM_LABEL[p.platform]}`))].sort();
+  const others = ["facebook", "tiktok"].filter((pf) => up[pf]).map((pf) => `${full(up[pf])} on ${PLATFORM_LABEL[pf]}`);
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
-      <PageHeader title="Statistics" sub="How the posts made from research reels do on Instagram and YouTube, and where to focus. The numbers are read again every morning." />
-      {!lastRead ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-[14px] text-muted">No numbers yet. The first ones are being read and show up here within the hour.</p>
-      ) : (
-        <div className="space-y-10">
-          <div className="space-y-3">
-            <p className="text-[13px] text-muted">
-              Last read {formatWhen(lastRead)}.{waiting > 0 && ` ${waiting} newer post${waiting === 1 ? " has" : "s have"} no numbers yet.`}
-            </p>
+      <PageHeader
+        title="Statistics" sub="How our videos do on Instagram and YouTube, and where to focus. The numbers are read again every morning."
+        actions={<div role="group" aria-label="Which videos to show" className="flex gap-2">
+          {SOURCES.map((s) => {
+            const sel = on.includes(s.id);
+            return (
+              <button key={s.id} type="button" aria-pressed={sel} title={s.hint} onClick={() => flip(s.id)}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium transition-colors ${sel ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`}>
+                {sel && <Check className="size-4 text-accent" aria-hidden />}{s.label} <span className="font-normal text-muted tabular">{count(s.id)}</span>
+              </button>
+            );
+          })}
+        </div>}
+      />
+      <div className="space-y-10">
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Tile label="Videos uploaded" value={full(videos)} sub={others.length ? `Also ${others.join(" and ")}` : "Counted once, however many platforms"} />
+            {["instagram", "youtube"].map((pf) => <Tile key={pf} label={`Views on ${PLATFORM_LABEL[pf]}`} value={compact(views(pf))} sub={`${full(up[pf] ?? 0)} video${up[pf] === 1 ? "" : "s"} uploaded`} />)}
+          </div>
+          <p className="text-[13px] text-muted">
+            {lastRead ? <>Last read {formatWhen(lastRead)}.</> : "No numbers yet. The first ones are being read."}{waiting > 0 && ` ${waiting} upload${waiting === 1 ? " has" : "s have"} no numbers yet.`}
+          </p>
+          {pages.length > 0 && <>
             <div className="grid gap-4 lg:grid-cols-2">
               <Focus title="Focus more on" lanes={focus.more} all={[...topics, ...pages]} empty="Nothing stands out yet." />
               <Focus title="Focus less on" lanes={focus.less} all={[...topics, ...pages]} empty="Nothing falls clearly behind." />
             </div>
             <p className="max-w-[90ch] text-[12.5px] text-faint">
-              Typical is the middle post, so one viral video doesn&rsquo;t hide how the others do. Posts under {SETTLE_H} hours old are left out of the comparison, and at least {MIN_POSTS} older posts are needed for a verdict.
+              Typical is the middle video, so one viral video doesn&rsquo;t hide how the others do. Everything is compared with the videos selected above. Videos under {SETTLE_H} hours old are left out of the comparison, and at least {MIN_POSTS} older ones are needed for a verdict.
               {early.length > 0 && <> Too early to say: {early.join(", ")}.</>}
               {unreadable.length > 0 && <> No numbers available: {unreadable.join(", ")}.</>}
+              {on.includes("manual") && <> Videos posted directly in the Instagram or YouTube app are not counted.</>}
             </p>
-          </div>
-          <Lanes title="By topic" sub="Each dot is a post, further right is more views, and each line on the scale is ten times the one before. The white bar is the typical post." lanes={topics} />
-          <Lanes title="By page" sub="The same for every page." lanes={pages} />
-          <Posts posts={posts} />
+          </>}
         </div>
-      )}
+        {topics.length > 0 && <Lanes title="By topic" sub={`${on.includes("manual") ? "Research videos only, because manual ones have no topic. " : ""}Each dot is a video, further right is more views, and each line on the scale is ten times the one before. The white bar is the typical video.`} lanes={topics} />}
+        {pages.length > 0 && <Lanes title="By page" sub={topics.length ? "The same for every page." : "Each dot is a video, further right is more views, and each line on the scale is ten times the one before. The white bar is the typical video."} lanes={pages} />}
+        <Posts key={on.join()} posts={posts} />
+      </div>
     </div>
   );
 }
