@@ -1,0 +1,40 @@
+[Unit]
+Description=Matteo's system manager (Claude, remote control)
+After=network-online.target matteo-manager-firewall.service
+Wants=network-online.target
+Requires=matteo-manager-firewall.service
+StartLimitIntervalSec=0
+
+[Service]
+User=matteo-manager
+Group=matteo-manager
+WorkingDirectory=/srv/matteo-manager
+Environment=HOME=/var/lib/matteo-manager TZ=Europe/Rome TERM=xterm-256color
+Environment=PATH=/srv/matteo-manager/bin:/var/lib/matteo-manager/.local/bin:/usr/local/bin:/usr/bin:/bin
+# In same-dir mode a restart within four hours brings Matteo's open chat back.
+ExecStart=/usr/bin/script -qfec "claude remote-control --name \"Matteo's System Manager\" --spawn same-dir --capacity 3 --permission-mode default --settings /srv/matteo-manager/.claude/manager-settings.json" /dev/null
+StandardOutput=null
+StandardError=journal
+Restart=always
+RestartSec=60
+
+MemoryHigh=2G
+MemoryMax=3G
+CPUQuota=150%
+TasksMax=300
+Nice=10
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/matteo-manager/work /var/lib/matteo-manager
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+InaccessiblePaths=-/var/run/docker.sock -/run/docker.sock -/run/tailscale -/etc/easypanel -/var/lib/docker
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Network limits of Matteo's system manager
+After=network-pre.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/srv/matteo-manager/bin/firewall.sh up
+ExecStop=/srv/matteo-manager/bin/firewall.sh down
+
+[Install]
+WantedBy=multi-user.target
