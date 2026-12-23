@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkResult, cleanCarousels, dayMinutes, daySlots, nextFree } from "./carouselPlan.ts";
 
-const TZ = "Europe/Rome", c = cleanCarousels({ on: true });
+const TZ = "Europe/Rome", c = cleanCarousels({ on: true, perDay: 6 });
 
 test("6 a day are spread evenly from 9:00 to 21:30", () => {
   assert.deepEqual(dayMinutes(c), [540, 690, 840, 990, 1140, 1290]);
