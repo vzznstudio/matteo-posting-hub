@@ -208,7 +208,12 @@ export function StatisticsClient({ posts: every, uploads: everyUpload, lastRead 
   const views = (pf: string) => posts.filter((p) => p.platform === pf).reduce((a, p) => a + (p.views ?? 0), 0);
   const waiting = posts.filter((p) => p.missing === "waiting").length;
   const early = [...topics, ...pages].filter((l) => l.verdict === "early").map((l) => `${cap(l.name)} on ${PLATFORM_LABEL[l.platform]}`);
-  const unreadable = [...new Set(posts.filter((p) => p.missing === "never").map((p) => `${p.profile} on ${PLATFORM_LABEL[p.platform]}`))].sort();
+  // A page counts as unreadable only when none of its videos has numbers; a stray gap elsewhere is just counted.
+  const lane = (p: (typeof posts)[number]) => `${p.profile} on ${PLATFORM_LABEL[p.platform]}`;
+  const readable = new Set(posts.filter((p) => p.missing !== "never").map(lane));
+  const never = posts.filter((p) => p.missing === "never");
+  const unreadable = [...new Set(never.map(lane))].filter((l) => !readable.has(l)).sort();
+  const gaps = never.filter((p) => readable.has(lane(p))).length;
   const others = ["facebook", "tiktok"].filter((pf) => up[pf]).map((pf) => `${full(up[pf])} on ${PLATFORM_LABEL[pf]}`);
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
@@ -244,6 +249,7 @@ export function StatisticsClient({ posts: every, uploads: everyUpload, lastRead 
               Typical is the middle video, so one viral video doesn&rsquo;t hide how the others do. Everything is compared with the videos selected above. Videos under {SETTLE_H} hours old are left out of the comparison, and at least {MIN_POSTS} older ones are needed for a verdict.
               {early.length > 0 && <> Too early to say: {early.join(", ")}.</>}
               {unreadable.length > 0 && <> No numbers available: {unreadable.join(", ")}.</>}
+              {gaps > 0 && <> For {gaps} other upload{gaps === 1 ? "" : "s"} the platform gave no numbers.</>}
               {on.includes("manual") && <> Videos posted directly in the Instagram or YouTube app are not counted.</>}
             </p>
           </>}
