@@ -11,7 +11,7 @@ export type CarouselConfig = {
   enGroupId: string | null;
   itGroupId: string | null;
 };
-export const DEFAULT_CAROUSELS: CarouselConfig = { on: false, review: true, perDay: 6, first: 9 * 60, last: 21 * 60 + 30, gapMin: 10, enGroupId: null, itGroupId: null };
+export const DEFAULT_CAROUSELS: CarouselConfig = { on: false, review: true, perDay: 3, first: 9 * 60, last: 21 * 60 + 30, gapMin: 10, enGroupId: null, itGroupId: null };
 export const MAX_PER_DAY = 8;
 export const EVENING = 20 * 60; // from 20:00 the next day's carousels are made
 export const LEAD_H = 4; // a carousel planned for today needs this long to be made
