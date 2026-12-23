@@ -63,6 +63,9 @@ export async function planFolder(b: { profile?: unknown; link?: unknown; every?:
   if (!files.length) throw new Error(had.size ? "Every reel in this folder is already booked or posted on this profile" : "No videos in this folder (MP4, MOV or WEBM, not inside another folder)");
   if (files.length > MAX_FILES) throw new Error(`${files.length} videos: at most ${MAX_FILES} at a time`);
 
+  // Listed doesn't mean downloadable: try the first one, so a blocked folder is known before the yes.
+  await (await openFile(files[0].id)).body.cancel().catch(() => {});
+
   const times = slots(start, everyMinutes, files.length);
   const batch = await db.driveBatch.create({
     data: {

@@ -42,12 +42,17 @@ export async function readFolder(folderId: string) {
   return parseFolder(await res.text());
 }
 
+/** Why Google showed a page instead of the file. */
+export const refusal = (html: string) => (/permission to download/i.test(html)
+  ? 'Google Drive doesn\'t allow downloads of this file. In Drive: Share, the gear icon, switch on "Viewers and commenters can see the option to download, print, and copy"'
+  : /quota|too many users|too often/i.test(html) ? "Google Drive stopped downloads of this file for now: it was downloaded too often. Try again tomorrow"
+    : "Google Drive didn't give the file: it may not be shared with the link");
+
 /** Opens a shared file for reading. "confirm" skips Google's "too large to scan for viruses" page. */
 export async function openFile(id: string) {
   const res = await fetch(`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`, { signal: AbortSignal.timeout(20 * 60_000) });
   if (!res.ok || !res.body || /text\/html/i.test(res.headers.get("content-type") ?? "")) {
-    await res.body?.cancel().catch(() => {});
-    throw new Error("Google Drive didn't give the file: it isn't shared with the link, or it was downloaded too often today");
+    throw new Error(refusal(res.ok ? await res.text().catch(() => "") : ""));
   }
   return { body: res.body, size: Number(res.headers.get("content-length")) || null };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { folderIdOf, parseFolder } from "./drive.ts";
+import { folderIdOf, parseFolder, refusal } from "./drive.ts";
 import { lateSlot, parseEvery, parseStart, slots } from "./driveSlots.ts";
 
 const ID = "1ZXEhzbLRLU1giKKRJkjm8N04cO_JoYE2";
@@ -18,6 +18,12 @@ test("folder page: videos in name order, the rest named", () => {
   assert.equal(r.name, "Reels & more");
   assert.deepEqual(r.videos.map((v) => v.name), ["reel 2.MOV", "reel 10.mp4", "Tom & Jerry's.mp4"]);
   assert.deepEqual([r.other, r.folders], [["cover.jpg", "notes"], ["old"]]);
+});
+
+test("why Google gave a page instead of the file", () => {
+  assert.match(refusal("Sorry, the owner hasn&#39;t given you permission to download this file."), /allow downloads/);
+  assert.match(refusal("Too many users have viewed or downloaded this file recently"), /tomorrow/);
+  assert.match(refusal(""), /shared/);
 });
 
 test("interval", () => {
