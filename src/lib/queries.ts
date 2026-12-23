@@ -1,7 +1,8 @@
 import "server-only";
 import { db, getSettings } from "./db";
 import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
-import { getExtras } from "./extrasData";
+import { getExtras, getHeld } from "./extrasData";
+import { getRealCosts } from "./costs";
 import { isoDay } from "./extras";
 import { mediaUrl, previewUrl, byPlatform, type AccountDTO, type GroupDTO, type MediaDTO, type PostDTO, type Track } from "./types";
 import { refId } from "./ids";
@@ -105,11 +106,13 @@ export async function getPlannerData() {
   const tz = s.timezone, now = new Date();
   const plan = schedule(plannedGroupIds(groups, folders.map((f) => f.id), planner), (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek);
   const w = weekStart(now, tz), today = localDate(now, tz);
-  const [extras, spent] = await Promise.all([
-    getExtras(localToUtc(2026, 11, 30, 0, tz), plan, planner, tz, now), // the day posting started
+  const real = await getRealCosts(planner, now);
+  const [extras, held, spent] = await Promise.all([
+    getExtras(localToUtc(2026, 11, 30, 0, tz), plan, planner, real, tz, now), // the day posting started
+    getHeld(plan, planner, new Map(groups.map((g) => [g.id, g.folderId])), tz),
     db.creditUse.aggregate({ _sum: { credits: true }, where: { at: { gte: localToUtc(w.y, w.m, w.d, 0, tz) } } }),
   ]);
-  return { groups, folders, planner, extras, spent: Math.round((spent._sum.credits ?? 0) * 10) / 10, today: isoDay(today.y, today.m, today.d) };
+  return { groups, folders, planner, extras, held, real, spent: Math.round((spent._sum.credits ?? 0) * 10) / 10, today: isoDay(today.y, today.m, today.d) };
 }
 
 /* ---------- viral pipeline ---------- */

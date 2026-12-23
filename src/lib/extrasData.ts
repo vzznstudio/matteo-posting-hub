@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "./db";
 import { findExtras, type ExtraPost } from "./extras";
-import { creditsPerVideo, DEFAULT_ALLOT, type PlannerConfig, type PlanPost } from "./planner";
+import { DEFAULT_ALLOT, expectedCredits, postsOn, type PlannerConfig, type PlanPost, type RealCost } from "./planner";
+import { localToUtc } from "./pipeline";
 import { refId } from "./ids";
 
 export type ExtraDTO = ExtraPost & { group: string; label: string; credits: number; fixed: boolean; status: string; generated: boolean; shared: boolean }; // generated: Claude makes the video; otherwise it was posted by hand and costs nothing. fixed: the booking says what it costs. shared: it posts a video made for another group, so it costs nothing itself
@@ -16,7 +17,7 @@ const costOf = (payload: unknown) => {
  * the `credits` in the job's payload, or else what the Planner says a video of its group costs) and posts made by hand on the Create page, which cost no credits.
  * Reads only.
  */
-export async function getExtras(from: Date, plan: PlanPost[], planner: PlannerConfig, tz: string, now = new Date()): Promise<ExtraDTO[]> {
+export async function getExtras(from: Date, plan: PlanPost[], planner: PlannerConfig, real: Record<string, RealCost>, tz: string, now = new Date()): Promise<ExtraDTO[]> {
   const [jobs, waiting, byHand, groups] = await Promise.all([
     db.job.findMany({
       where: { kind: "generate", groupId: { not: null }, slotAt: { gte: from }, status: { notIn: ["cancelled", "failed"] } },
@@ -53,7 +54,29 @@ export async function getExtras(from: Date, plan: PlanPost[], planner: PlannerCo
       label: ref ? `${refId(ref.num)}${ref.handle ? ` from @${ref.handle}` : ""}` : hand.has(e.id) ? "posted by hand" : "",
       generated: !hand.has(e.id), shared: shared.has(e.id),
       fixed: src.credits !== null,
-      credits: src.credits ?? creditsPerVideo(planner.allot[e.key] ?? DEFAULT_ALLOT, planner.rates),
+      credits: src.credits ?? expectedCredits(planner.allot[e.key] ?? DEFAULT_ALLOT, planner.rates, real[e.key]),
     };
   });
+}
+
+export type HeldPost = { key: string; date: string; day: number; minute: number };
+
+/**
+ * Planned posts that don't happen because their day is kept for other folders (PlannerConfig.onlyDays). One that
+ * already has its video booked still posts, so it isn't in here.
+ */
+export async function getHeld(plan: PlanPost[], planner: PlannerConfig, folderOf: Map<string, string | null>, tz: string): Promise<HeldPost[]> {
+  const slots = Object.keys(planner.onlyDays).flatMap((date) => {
+    const [y, m, d] = date.split("-").map(Number);
+    const day = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+    return plan.filter((p) => p.day === day && !postsOn(planner, folderOf.get(p.key) ?? null, date)).map((p) => ({ key: p.key, date, day, minute: p.minute, at: localToUtc(y, m, d, p.minute, tz) }));
+  });
+  if (!slots.length) return [];
+  const where = { groupId: { in: [...new Set(slots.map((x) => x.key))] }, slotAt: { in: slots.map((x) => x.at) } };
+  const [jobs, assigns] = await Promise.all([
+    db.job.findMany({ where: { ...where, kind: "generate", status: { notIn: ["cancelled", "failed"] } }, select: { groupId: true, slotAt: true } }),
+    db.assignment.findMany({ where: { ...where, status: { in: ["planned", "made"] } }, select: { groupId: true, slotAt: true } }),
+  ]);
+  const booked = new Set([...jobs, ...assigns].map((x) => `${x.groupId} ${x.slotAt!.getTime()}`));
+  return slots.filter((x) => !booked.has(`${x.key} ${x.at.getTime()}`)).map(({ key, date, day, minute }) => ({ key, date, day, minute }));
 }

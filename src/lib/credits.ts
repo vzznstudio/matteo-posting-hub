@@ -1,8 +1,9 @@
 import "server-only";
 import { db, getSettings } from "./db";
-import { cleanPlanner, creditsPerVideo, DEFAULT_ALLOT, schedule } from "./planner";
+import { cleanPlanner, DEFAULT_ALLOT, expectedCredits, schedule } from "./planner";
 import { localToUtc, plannedGroupIds, weekStart } from "./pipeline";
-import { getExtras } from "./extrasData";
+import { getExtras, getHeld } from "./extrasData";
+import { getRealCosts } from "./costs";
 import { isoDay } from "./extras";
 
 export type CreditRowDTO = { id: string; at: string; time: string; group: string; kind: string; model: string; seconds: number | null; credits: number; what: string; jobId: string | null; url: string | null };
@@ -15,7 +16,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /**
  * Higgsfield credits actually spent (CreditUse, reported by Claude after every generation), per week
  * (Mon-Sun, Italy time) and day, against what the Planner plans: each planned post costs
- * creditsPerVideo(model, length) of its group, on the day the plan puts it. Posts booked on top of the plan are
+ * what a video of its group really costs on average (expectedCredits), on the day the plan puts it. Posts booked on top of the plan are
  * counted the same way: `planned` includes them, `extra` is their part of it.
  */
 export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
@@ -30,13 +31,15 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
   const name = new Map(groups.map((g) => [g.id, g.name]));
   const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
   const plan = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek);
-  const cpv = (id: string) => creditsPerVideo(planner.allot[id] ?? DEFAULT_ALLOT, planner.rates);
+  const real = await getRealCosts(planner, now);
+  const cpv = (id: string) => expectedCredits(planner.allot[id] ?? DEFAULT_ALLOT, planner.rates, real[id]);
+  const held = await getHeld(plan, planner, new Map(groups.map((g) => [g.id, g.folderId])), tz);
 
   const first = weekStart(now, tz, -(weeks - 1));
   const from = localToUtc(first.y, first.m, first.d, 0, tz);
   const rows = await db.creditUse.findMany({ where: { at: { gte: from } }, orderBy: { at: "asc" } });
 
-  const extras = (await getExtras(from, plan, planner, tz, now)).filter((e) => e.generated);
+  const extras = (await getExtras(from, plan, planner, real, tz, now)).filter((e) => e.generated);
 
   const out: CreditWeekDTO[] = [];
   for (let w = 0; w > -weeks; w--) {
@@ -56,7 +59,7 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
       days.push({
         key: `${ws.y}-${ws.m}-${ws.d + d}`, label,
         actual: r1(dr.reduce((a, r) => a + r.credits, 0)),
-        planned: r1(plan.filter((p) => p.day === d).reduce((a, p) => a + cpv(p.key), 0) + extra),
+        planned: r1(plan.filter((p) => p.day === d && !held.some((h) => h.date === dates[d] && h.key === p.key && h.minute === p.minute)).reduce((a, p) => a + cpv(p.key), 0) + extra),
         extra, extraPosts: dx.map((e) => e.group),
         videos: dr.filter((r) => r.kind === "video").length, images: dr.filter((r) => r.kind === "image").length,
         rows: dr.map((r) => ({
@@ -68,7 +71,7 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
     const ids = [...new Set([...planned, ...wx.map((e) => e.key), ...mine.map((r) => r.groupId).filter((x): x is string => !!x)])];
     const accounts = ids.map((id) => {
       const g = mine.filter((r) => r.groupId === id);
-      const perWeek = planned.includes(id) ? (planner.allot[id] ?? DEFAULT_ALLOT).perWeek : 0;
+      const perWeek = plan.filter((p) => p.key === id).length - held.filter((h) => h.key === id && dates.includes(h.date)).length;
       const gx = wx.filter((e) => e.key === id);
       return { group: name.get(id) ?? "deleted group", videos: new Set(g.filter((r) => r.kind === "video" && r.jobId).map((r) => r.jobId)).size, actual: r1(g.reduce((a, r) => a + r.credits, 0)), planned: r1(perWeek * cpv(id) + gx.reduce((a, e) => a + e.credits, 0)), extraPosts: gx.length, perVideoPlanned: cpv(id) };
     }).filter((a) => a.actual || a.planned);

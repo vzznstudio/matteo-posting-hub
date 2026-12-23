@@ -25,7 +25,7 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
     <div className="mx-auto max-w-[1180px] px-4 py-8 md:px-10 md:py-12">
       <PageHeader
         title="Credits"
-        sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. Videos often run a few seconds over the planned length, so they cost a little more. Posts added on top of the weekly plan are counted in the plan and shown as extra. The page updates by itself every minute; open a day to see every generation."
+        sub="Higgsfield credits Claude actually spent, per week and day, against what the Planner plans. The plan uses what each account's videos really cost over the last 30 days: they often run longer than the planned length, so they cost more than the price list says. Posts added on top of the weekly plan are counted in the plan and shown as extra. The page updates by itself every minute; open a day to see every generation."
       />
       {!weeks.some((w) => w.actual) && <p className="mb-6 text-[13.5px] text-muted">Nothing spent yet: rows appear here as soon as Claude reports its first generation.</p>}
       <div className="space-y-6">
@@ -101,14 +101,14 @@ export function CreditsClient({ weeks }: { weeks: CreditWeekDTO[] }) {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[560px] text-[13px]">
                   <thead className="text-left text-muted">
-                    <tr><th className="py-1.5 font-medium">Account</th><th className="text-right font-medium">Videos made</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">Planned this week</th><th className="text-right font-medium">Planned per video</th><th className="text-right font-medium">Spent per video</th></tr>
+                    <tr><th className="py-1.5 font-medium">Account</th><th className="text-right font-medium">Videos made</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">Planned this week</th><th className="text-right font-medium">Average per video</th><th className="text-right font-medium">Spent per video</th></tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {w.accounts.map((a) => (
                       <tr key={a.group}>
                         <td className="py-1.5">{a.group}</td>
                         <td className="tabular text-right">{a.videos}</td>
-                        <td className={`tabular text-right font-medium ${a.videos && a.actual / a.videos > a.perVideoPlanned ? "text-warn" : ""}`}>{fmt(a.actual)}</td>
+                        <td className={`tabular text-right font-medium ${a.videos && a.actual / a.videos > a.perVideoPlanned * 1.15 ? "text-warn" : ""}`}>{fmt(a.actual)}</td>
                         <td className="tabular text-right text-muted">{fmt(a.planned)}{a.extraPosts > 0 && <span className="text-faint"> ({a.extraPosts} extra)</span>}</td>
                         <td className="tabular text-right text-muted">{fmt(a.perVideoPlanned)}</td>
                         <td className="tabular text-right">{a.videos ? fmt(a.actual / a.videos) : "-"}</td>

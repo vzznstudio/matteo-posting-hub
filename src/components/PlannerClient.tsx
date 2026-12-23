@@ -3,26 +3,27 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import type { AccountDTO, FolderDTO, GroupDTO } from "@/lib/types";
 import { PLATFORM_LABEL, PLATFORM_ORDER, profileLink } from "@/lib/types";
 import {
-  CONTENT_TYPES, creditsPerVideo, DAYS, GROUP_COLORS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
+  CONTENT_TYPES, creditsPerVideo, expectedCredits, folderRank, type RealCost, DAYS, GROUP_COLORS, DEFAULT_ALLOT, fmtMinute, FIRST_MIN, LAST_MIN, LENGTHS, FREQUENCIES, MODELS, type ModelId, type Rates, DEFAULT_RATES, schedule, STEP_MIN, toCsv,
   type Allot, type ContentType, type PlannerConfig,
 } from "@/lib/planner";
-import type { ExtraDTO } from "@/lib/extrasData";
+import type { ExtraDTO, HeldPost } from "@/lib/extrasData";
 import { mondayOf } from "@/lib/extras";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import { api, Avatar, BADGE_BG, Button, Modal, PageHeader, PlatformGlyph, useToast } from "./ui";
+import { PlannerTabs } from "./PlannerTabs";
 
 /** One planned channel: a connected account, or a platform the group still has to create. */
 type Slot = { key: string; group: GroupDTO; folderId: string; platform: string; account: AccountDTO | null; color: string };
 
 const COLORS = GROUP_COLORS;
 
-type Props = { view: "credits" | "posts"; groups: GroupDTO[]; folders: FolderDTO[]; planner: PlannerConfig; extras: ExtraDTO[]; spent: number; today: string };
+type Props = { view: "credits" | "posts"; groups: GroupDTO[]; folders: FolderDTO[]; planner: PlannerConfig; extras: ExtraDTO[]; held: HeldPost[]; real: Record<string, RealCost>; spent: number; today: string };
 
-export function PlannerClient({ view, groups, folders, planner, extras, spent, today }: Props) {
+export function PlannerClient({ view, groups, folders, planner, extras, held, real, spent, today }: Props) {
   const toast = useToast();
   const [cfg, setCfg] = useState(planner);
   const first = useRef(true);
@@ -31,7 +32,7 @@ export function PlannerClient({ view, groups, folders, planner, extras, spent, t
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     const t = setTimeout(() => {
-      api("/api/planner", { method: "PATCH", json: cfg }).catch((e) => toast((e as Error).message, "error"));
+      api("/api/planner", { method: "PATCH", json: { rates: cfg.rates, folderIds: cfg.folderIds, allot: cfg.allot } }).catch((e) => toast((e as Error).message, "error"));
     }, 500);
     return () => clearTimeout(t);
   }, [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,29 +53,27 @@ export function PlannerClient({ view, groups, folders, planner, extras, spent, t
   }, [groups, folders, cfg.folderIds]);
 
   const allotOf = (key: string) => cfg.allot[key] ?? DEFAULT_ALLOT;
+  // A new type, model or length costs something else: `since` makes the real cost start over from here.
+  const changed = (a: Allot, p: Partial<Allot>) => (["type", "model", "length"] as const).some((f) => f in p && p[f] !== a[f]);
   const setAllot = (keys: string[], patch: Partial<Allot>) =>
-    setCfg((c) => ({ ...c, allot: { ...c.allot, ...Object.fromEntries(keys.map((k) => [k, { ...(c.allot[k] ?? DEFAULT_ALLOT), ...patch }])) } }));
+    setCfg((c) => ({ ...c, allot: { ...c.allot, ...Object.fromEntries(keys.map((k) => {
+      const a = c.allot[k] ?? DEFAULT_ALLOT;
+      return [k, { ...a, ...patch, ...(changed(a, patch) ? { since: new Date().toISOString() } : {}) }];
+    })) } }));
 
   return (
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Planner"
-        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits." : "Each group posts its weekly videos to all its platforms, 16:00 to 18:00, heavier on Friday to Sunday."}
+        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits, at what its videos really cost over the last 30 days." : "Each group posts its weekly videos to all its platforms, 16:00 to 18:00, heavier on Friday to Sunday."}
         actions={
-          <div className="flex rounded-full bg-elev p-[3px]">
-            {(["credits", "posts"] as const).map((v) => (
-              <Link key={v} href={`/planner/${v}`} className={`relative rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${view === v ? "text-ink" : "text-muted hover:text-ink"}`}>
-                {view === v && <motion.span layoutId="planner-tab" className="absolute inset-0 rounded-full bg-[#636366]/60 shadow-[0_2px_8px_rgba(0,0,0,0.4)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-                <span className="relative">{v === "credits" ? "Credits" : "Posting plan"}</span>
-              </Link>
-            ))}
-          </div>
+          <PlannerTabs view={view} />
         }
       />
       {view === "credits" ? (
-        <Credits cfg={cfg} setCfg={setCfg} folders={folders} planFolders={planFolders} slots={slots} allotOf={allotOf} setAllot={setAllot} extras={extras.filter((e) => e.generated)} spent={spent} today={today} />
+        <Credits cfg={{ ...cfg, priority: planner.priority, onlyDays: planner.onlyDays }} setCfg={setCfg} folders={folders} planFolders={planFolders} slots={slots} allotOf={allotOf} setAllot={setAllot} extras={extras.filter((e) => e.generated)} held={held} real={real} spent={spent} today={today} />
       ) : (
-        <Posts planFolders={planFolders} slots={slots} allotOf={allotOf} extras={extras} today={today} />
+        <Posts planFolders={planFolders} slots={slots} allotOf={allotOf} extras={extras} held={held} today={today} />
       )}
     </div>
   );
@@ -84,16 +83,17 @@ export function PlannerClient({ view, groups, folders, planner, extras, spent, t
 
 // One video per group per post: the same clip goes to all of the group's platforms, so credits
 // are counted per group, not per account.
-function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, extras, spent, today }: {
+function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, extras, held, real, spent, today }: {
   cfg: PlannerConfig; setCfg: React.Dispatch<React.SetStateAction<PlannerConfig>>; folders: FolderDTO[]; planFolders: FolderDTO[];
   slots: Slot[]; allotOf: (k: string) => Allot; setAllot: (keys: string[], patch: Partial<Allot>) => void;
-  extras: ExtraDTO[]; spent: number; today: string;
+  extras: ExtraDTO[]; held: HeldPost[]; real: Record<string, RealCost>; spent: number; today: string;
 }) {
   const [picking, setPicking] = useState<GroupDTO | null>(null); // group whose model picker is open
   const [pricing, setPricing] = useState(false);
   const groupsOf = (list: Slot[]) => [...new Map(list.map((s) => [s.group.id, s])).values()];
   const allGroups = groupsOf(slots);
-  const weekly = (gid: string) => creditsPerVideo(allotOf(gid), cfg.rates) * allotOf(gid).perWeek;
+  const perVideo = (gid: string) => expectedCredits(allotOf(gid), cfg.rates, real[gid]);
+  const weekly = (gid: string) => perVideo(gid) * allotOf(gid).perWeek;
   const videos = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + allotOf(s.group.id).perWeek, 0);
   const sum = (list: Slot[]) => groupsOf(list).reduce((n, s) => n + weekly(s.group.id), 0);
   const month = (w: number) => Math.round((w * 30) / 7);
@@ -102,9 +102,16 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
   const hfVideos = videos(slots.filter((s) => allotOf(s.group.id).type === "higgsfield"));
   const nf = (n: number) => n.toLocaleString("en-US");
   // Posts booked on top of the plan: this week's, and those of every later week that has some.
-  const cost = (list: ExtraDTO[]) => list.reduce((n, e) => n + (e.fixed ? e.credits : creditsPerVideo(allotOf(e.key), cfg.rates)), 0);
+  const cost = (list: ExtraDTO[]) => list.reduce((n, e) => n + (e.fixed ? e.credits : perVideo(e.key)), 0);
   const thisMonday = mondayOf(today);
   const now = extras.filter((e) => mondayOf(e.date) === thisMonday);
+  // Planned posts dropped because their day is kept for other folders.
+  const heldIn = (monday: string) => held.filter((h) => mondayOf(h.date) === monday && allGroups.some((s) => s.group.id === h.key));
+  const off = heldIn(thisMonday);
+  const saved = (list: HeldPost[]) => list.reduce((n, h) => n + perVideo(h.key), 0);
+  const weekPlan = total - saved(off);
+  const keptDays = Object.keys(cfg.onlyDays).filter((d) => d >= today).sort();
+  const folderNames = (ids: string[]) => ids.map((id) => folders.find((f) => f.id === id)?.name).filter(Boolean).join(", ");
   const nowVideos = now.filter((e) => !e.shared).length; // one video can go to two groups
   const extraWeeks = [...new Set(extras.map((e) => mondayOf(e.date)))].filter((m) => m >= thisMonday).sort();
   const csvRows = () => [
@@ -114,20 +121,20 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
         const a = allotOf(s.group.id);
         const w = weekly(s.group.id);
         const mine = now.filter((e) => e.key === s.group.id);
-        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), modelLabel(a), a.length, creditsPerVideo(a, cfg.rates), a.perWeek, w, month(w), mine.length, w + cost(mine)];
+        return [f.name, s.group.name, ...PLATFORM_ORDER.map((p) => handleOf(slots, s.group.id, p)), typeLabel(a), modelLabel(a), a.length, perVideo(s.group.id), a.perWeek, w, month(w), mine.length, w + cost(mine)];
       }),
     ),
-    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", "", videos(slots), total, month(total), now.length, total + cost(now)],
+    ["Total", `${allGroups.length} groups`, "", "", "", "", "", "", "", "", videos(slots), total, month(total), now.length, weekPlan + cost(now)],
   ];
 
   return (
     <div className="space-y-6">
       <div className="-mt-2 flex justify-end"><Export name="credits-planner.csv" text={() => toCsv(csvRows())} /></div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Credits this week" value={nf(total + cost(now))} note={now.length ? `${nf(total)} planned + ${nf(cost(now))} extra` : `${allGroups.length} groups, no extra posts`} accent />
+        <Stat label="Credits this week" value={nf(weekPlan + cost(now))} note={now.length || off.length ? `${nf(weekPlan)} planned + ${nf(cost(now))} extra` : `${allGroups.length} groups, no extra posts`} accent />
         <Stat label="Spent this week" value={nf(spent)} note="reported by Claude so far" />
         <Stat label="Credits / month" value={nf(month(total))} note="normal plan, 30 days" />
-        <Stat label="Higgsfield videos this week" value={nf(hfVideos + nowVideos)} note={nowVideos ? `${nf(hfVideos)} planned + ${nf(nowVideos)} extra` : "all in the weekly plan"} />
+        <Stat label="Higgsfield videos this week" value={nf(hfVideos - off.length + nowVideos)} note={nowVideos || off.length ? `${nf(hfVideos - off.length)} planned + ${nf(nowVideos)} extra` : "all in the weekly plan"} />
         <Stat label="Accounts" value={`${slots.length - toCreate} live`} note={`${toCreate} still to create`} />
       </div>
 
@@ -153,6 +160,16 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
         </div>
       </div>
 
+      {(cfg.priority.length > 0 || keptDays.length > 0) && (
+        <div className="space-y-1 rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] text-muted">
+          {cfg.priority.length > 0 && <p>Videos are made in this order: <span className="font-medium text-ink">{cfg.priority.map((id) => folderNames([id])).filter(Boolean).join(", then ")}</span>.</p>}
+          {keptDays.map((d) => {
+            const list = held.filter((h) => h.date === d);
+            return <p key={d}><span className="font-medium text-ink">{fmtDate(dateOf(d), { weekday: "short", day: "numeric", month: "short" })}</span> is kept for {folderNames(cfg.onlyDays[d]).replace(/, ([^,]*)$/, " and $1")}{list.length > 0 && `: ${list.length} other ${list.length === 1 ? "post is" : "posts are"} left out, about ${nf(saved(list))} credits saved`}.</p>;
+          })}
+        </div>
+      )}
+
       {extraWeeks.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-line bg-surface">
           <div className="border-b border-line bg-elev/60 px-4 py-3">
@@ -161,11 +178,12 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
           </div>
           {extraWeeks.map((m) => {
             const list = extras.filter((e) => mondayOf(e.date) === m);
+            const base = total - saved(heldIn(m));
             return (
               <div key={m} className="border-b border-line/70 px-4 py-3 last:border-b-0">
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h3 className="text-[14px] font-semibold">{dayText(m)} – {fmtDate(addDays(dateOf(m), 6), { day: "numeric", month: "short" })}{m === thisMonday && <span className="ml-2 text-[12.5px] font-normal text-accent">This week</span>}</h3>
-                  <span className="tabular text-[13px] text-muted">{nf(total)} planned + {nf(cost(list))} extra = <b className="text-[14px] text-ink">{nf(total + cost(list))}</b> credits</span>
+                  <span className="tabular text-[13px] text-muted">{nf(base)} planned + {nf(cost(list))} extra = <b className="text-[14px] text-ink">{nf(base + cost(list))}</b> credits</span>
                 </div>
                 <ul className="space-y-1">
                   {list.map((e) => (
@@ -186,7 +204,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
 
       {!planFolders.length && <p className="py-10 text-center text-muted">Pick a folder above to plan its groups.</p>}
 
-      {planFolders.map((f) => {
+      {[...planFolders].sort((a, b) => folderRank(cfg, a.id) - folderRank(cfg, b.id)).map((f) => {
         const fSlots = slots.filter((s) => s.folderId === f.id);
         const fw = sum(fSlots);
         return (
@@ -221,7 +239,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
                     className="flex h-8 items-center gap-1.5 rounded-lg bg-elev2 pr-2 pl-3 text-[12.5px] font-medium text-ink hover:bg-[#3a3a3c] disabled:opacity-35 disabled:hover:bg-elev2"
                   >
                     {modelName(a.model)}
-                    <span className="tabular text-muted">· {creditsPerVideo({ ...a, type: "higgsfield" }, cfg.rates)}</span>
+                    <span className="tabular text-muted">· {a.type === "higgsfield" ? perVideo(g.id) : creditsPerVideo({ ...a, type: "higgsfield" }, cfg.rates)}</span>
                     <ChevronDown className="size-3.5 text-muted" />
                   </button>
                   <Seg
@@ -233,6 +251,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
                   <Stepper label={`${g.name}: posts a week`} value={a.perWeek} onChange={(perWeek) => setAllot([g.id], { perWeek })} />
                   <div className="ml-auto w-[190px] text-right">
                     <Money week={w} month={month(w)} />
+                    {a.type === "higgsfield" && real[g.id] && perVideo(g.id) === real[g.id].credits && <div className="tabular text-[12px] text-faint">real cost: {real[g.id].seconds}s on average</div>}
                     {mine.length > 0 && <div className="tabular text-[12px] text-accent">{mine.length} extra this week, {cost(mine) ? `+${nf(cost(mine))}` : "shared video"}</div>}
                   </div>
                 </div>
@@ -250,6 +269,7 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
             group={picking}
             allot={allotOf(picking.id)}
             rates={cfg.rates}
+            now={perVideo(picking.id)}
             onPick={(model) => { setAllot([picking.id], { model }); setPicking(null); }}
             onClose={() => setPicking(null)}
           />
@@ -266,13 +286,13 @@ function Credits({ cfg, setCfg, folders, planFolders, slots, allotOf, setAllot, 
 }
 
 /** Every model with what one video costs at this group's length; tap one to use it. */
-function ModelPicker({ group, allot, rates, onPick, onClose }: { group: GroupDTO; allot: Allot; rates: Rates; onPick: (m: ModelId) => void; onClose: () => void }) {
+function ModelPicker({ group, allot, rates, now, onPick, onClose }: { group: GroupDTO; allot: Allot; rates: Rates; now: number; onPick: (m: ModelId) => void; onClose: () => void }) {
   return (
     <Modal title={<>{group.name} <span className="text-[13px] font-normal text-muted">· {allot.length}s video, {allot.perWeek} a week</span></>} onClose={onClose}>
       <div role="radiogroup" aria-label={`${group.name}: Higgsfield model`} className="-mx-2 space-y-1">
         {MODELS.map((m) => {
           const on = m.id === allot.model;
-          const one = creditsPerVideo({ type: "higgsfield", model: m.id, length: allot.length }, rates);
+          const one = on ? now : creditsPerVideo({ type: "higgsfield", model: m.id, length: allot.length }, rates); // the one in use at its real cost
           return (
             <button
               key={m.id}
@@ -503,7 +523,7 @@ function Export({ name, text }: { name: string; text: () => string }) {
 }
 
 // One dot = one video, posted to all of the group's platforms at once.
-function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { planFolders: FolderDTO[]; slots: Slot[]; allotOf: (k: string) => Allot; extras: ExtraDTO[]; today: string }) {
+function Posts({ planFolders, slots, allotOf, extras: allExtras, held, today }: { planFolders: FolderDTO[]; slots: Slot[]; allotOf: (k: string) => Allot; extras: ExtraDTO[]; held: HeldPost[]; today: string }) {
   // Multi-select: no folder/group picked means everything is lit.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [pickedGroups, setPickedGroups] = useState<Set<string>>(new Set());
@@ -527,14 +547,16 @@ function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { plan
     () => schedule(groups.map((s) => s.group.id), (id) => allotOf(id).perWeek),
     [groups, freqKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const isHeld = (p: { key: string; minute: number }, date: string) => held.some((h) => h.date === date && h.key === p.key && h.minute === p.minute);
+  const weekPlan = useMemo(() => plan.filter((p) => !isHeld(p, isoOf(addDays(weekStart, p.day)))), [plan, held, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const cells = useMemo(() => {
     const m = new Map<string, Slot[]>();
-    for (const p of plan) {
+    for (const p of weekPlan) {
       const k = `${p.day}-${p.minute}`;
       m.set(k, [...(m.get(k) ?? []), byKey.get(p.key)!]);
     }
     return m;
-  }, [plan, byKey]);
+  }, [weekPlan, byKey]);
 
   const on = (s: Slot) => (!picked.size || picked.has(s.folderId)) && (!pickedGroups.size || pickedGroups.has(s.group.id));
   const groupsShown = groups.filter((s) => !picked.size || picked.has(s.folderId));
@@ -543,9 +565,10 @@ function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { plan
   const litExtras = weekExtras.filter((e) => on(byKey.get(e.key)!));
   // Extras can sit outside the plan's hours or between its rows: each such time gets its own row.
   const rows = [...new Set([...ROWS, ...weekExtras.map((e) => e.minute)])].sort((a, b) => a - b);
-  const perDay = DAYS.map((_, d) => (live(d) ? plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length : 0) + litExtras.filter((e) => e.day === d).length);
+  const perDay = DAYS.map((_, d) => (live(d) ? weekPlan.filter((p) => p.day === d && on(byKey.get(p.key)!)).length : 0) + litExtras.filter((e) => e.day === d).length);
   const weekTotal = perDay.reduce((a, b) => a + b, 0) - litExtras.length; // the plan's own posts
   const fullWeek = plan.filter((p) => on(byKey.get(p.key)!)).length; // a normal week; the first one loses Mon 30 Nov
+  const left = plan.filter((p) => on(byKey.get(p.key)!)).length - weekPlan.filter((p) => on(byKey.get(p.key)!)).length;
   const lit = groups.filter(on);
   // e.g. "6 groups × 7 posts + 2 groups × 5 posts"
   const byFreq = new Map<number, number>();
@@ -650,7 +673,7 @@ function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { plan
         </span>
       </div>
 
-      {view === "month" ? <MonthView month={month} plan={plan} extras={extras} byKey={byKey} on={on} /> : (
+      {view === "month" ? <MonthView month={month} plan={plan} extras={extras} isHeld={isHeld} byKey={byKey} on={on} /> : (
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <div className="grid min-w-[680px] grid-cols-[48px_repeat(7,minmax(0,1fr))]">
           <div className="sticky left-0 bg-surface" />
@@ -672,9 +695,10 @@ function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { plan
           <div className="col-span-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line bg-elev/60 px-4 py-3">
             <span className="text-[13px] font-semibold">Week total</span>
             <span className="tabular text-[13px] text-muted">
-              <b className="text-[18px] text-ink">{fullWeek + litExtras.length}</b> posts = {breakdown}
+              <b className="text-[18px] text-ink">{fullWeek - left + litExtras.length}</b> posts = {breakdown}
+              {left > 0 && <span className="text-ink"> − {left} left out</span>}
               {litExtras.length > 0 && <span className="text-ink"> + {litExtras.length} extra</span>}
-              {weekTotal !== fullWeek && <span className="text-ink"> · this week {weekTotal}, posting starts Mon 30 Nov</span>}
+              {weekTotal !== fullWeek - left && <span className="text-ink"> · this week {weekTotal}, posting starts Mon 30 Nov</span>}
               <span className="text-faint"> · each to all platforms: {litAccounts.length} accounts ({litAccounts.filter((s) => s.account).length} live, {litAccounts.filter((s) => !s.account).length} to create)</span>
             </span>
           </div>
@@ -682,10 +706,10 @@ function Posts({ planFolders, slots, allotOf, extras: allExtras, today }: { plan
       </div>
       )}
 
-      <p className="text-[12px] text-muted">Posting starts Monday 30 November 2026. Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. A dot with a white ring is an extra post, added on top of the plan for that date only. Tap folders, then groups (as many as you like) to light up only their posts.</p>
+      <p className="text-[12px] text-muted">Posting starts Monday 30 November 2026. Each dot is one video posted to all of the group&rsquo;s platforms at once. Groups set to Manual are left out. Colour = group. A dot with a white ring is an extra post, added on top of the plan for that date only. A day kept for some folders leaves the others out. Tap folders, then groups (as many as you like) to light up only their posts.</p>
 
       {[...pickedGroups].filter((id) => groupsShown.some((s) => s.group.id === id)).map((id) => (
-        <GroupWeek key={id} slots={slots.filter((s) => s.group.id === id)} plan={plan.filter((p) => p.key === id)} extras={view === "week" ? weekExtras.filter((e) => e.key === id) : []} allot={allotOf(id)} />
+        <GroupWeek key={id} slots={slots.filter((s) => s.group.id === id)} plan={(view === "week" ? weekPlan : plan).filter((p) => p.key === id)} extras={view === "week" ? weekExtras.filter((e) => e.key === id) : []} allot={allotOf(id)} />
       ))}
     </div>
   );
@@ -727,13 +751,13 @@ function Row({ m, cells, extras, byKey, on, live }: { m: number; cells: Map<stri
 }
 
 /** Calendar month, weeks Mon..Sun: each day shows a dot per lit post (the weekly plan repeats), extras ringed. Nothing before START. */
-function MonthView({ month, plan, extras, byKey, on }: { month: Date; plan: { key: string; day: number; minute: number }[]; extras: ExtraDTO[]; byKey: Map<string, Slot>; on: (s: Slot) => boolean }) {
+function MonthView({ month, plan, extras, isHeld, byKey, on }: { month: Date; isHeld: (p: { key: string; minute: number }, date: string) => boolean; plan: { key: string; day: number; minute: number }[]; extras: ExtraDTO[]; byKey: Map<string, Slot>; on: (s: Slot) => boolean }) {
   const y = month.getFullYear(), mo = month.getMonth();
   const lead = planDay(new Date(y, mo, 1)); // blank cells before the 1st
   const dates = Array.from({ length: new Date(y, mo + 1, 0).getDate() }, (_, i) => new Date(y, mo, i + 1));
   const byDay = DAYS.map((_, d) => plan.filter((p) => p.day === d && on(byKey.get(p.key)!)).sort((a, b) => a.minute - b.minute));
   const postsOn = (d: Date): { key: string; minute: number; label?: string; extra?: boolean }[] =>
-    d < START ? [] : [...byDay[planDay(d)], ...extras.filter((e) => e.date === isoOf(d) && on(byKey.get(e.key)!)).map((e) => ({ ...e, extra: true }))].sort((a, b) => a.minute - b.minute);
+    d < START ? [] : [...byDay[planDay(d)].filter((p) => !isHeld(p, isoOf(d))), ...extras.filter((e) => e.date === isoOf(d) && on(byKey.get(e.key)!)).map((e) => ({ ...e, extra: true }))].sort((a, b) => a.minute - b.minute);
   const extraTotal = dates.reduce((n, d) => n + postsOn(d).filter((p) => p.extra).length, 0);
   const total = dates.reduce((n, d) => n + postsOn(d).length, 0);
   const cell = "border-t border-l border-line/60 [&:nth-child(7n+1)]:border-l-0";
