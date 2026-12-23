@@ -4,6 +4,8 @@
 
 **Picked up again:** `job.payload.render` set = an earlier run of this job already paid for a render and stopped while it was still going. Do not generate again. Your working folder is the same one, with that run's files (`beats.md`, `script.txt`, `prompt.txt`...). Check that Higgsfield job (`show_generation_by_ids` / `jobs_wait`): finished -> download it and go on from step 4.2; still rendering -> `defer` 20 again; failed -> `<hub> render <jobId> clear` and render once more from the saved prompt.
 
+**Model fixed for this job:** `job.payload.model` set = make this job's remaining clips with exactly that Higgsfield model (e.g. `magi_2`, with `references/magi.md`), whatever the Planner or any other line here says. Too few credits for it: `defer`, never switch to another model.
+
 `reference` is the viral reel (its reference group is `reference.niche`); people call it `#<reference.num>`, so start every note with that number. `group` is who it is for: `group.mix` (its reference groups and shares), `group.sheets` (character reference image URLs: front, back, angles, outfits; set only while the group has them turned on in the hub), `group.outfits` (a Pinterest link of outfits to dress the character in, see `references/sheets.md` section 3; only with references on), `group.character` (who appears: Soul ID, element or a description), `group.plan` (Planner: `model`, `length`). `job.slotAt` is when it posts.
 
 Our video comes out clean: the only text in the picture is what we add at the end (subtitles, and the source's on-screen content text re-set in our font), no logos, no watermarks, no handles, nothing carried over from the source's screen.
