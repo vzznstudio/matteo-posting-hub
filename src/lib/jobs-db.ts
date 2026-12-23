@@ -1,6 +1,6 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
-import { cleanPlanner } from "./planner";
+import { cleanPlanner, folderRank } from "./planner";
 import { AUTO_ACCOUNTS_PER_RUN, generationDue, groupSlots, pickHandles, plannedGroupIds, researchDue } from "./pipeline";
 import { createPost } from "./createPost";
 import { publicMediaUrl } from "./storage";
@@ -70,13 +70,22 @@ export async function claimJob(lane: "main" | "carousel" = "main") {
     await log(failed ? "error" : "warn", "pipeline", `${j.kind} job ${j.id} stopped responding; ${failed ? "gave up" : "will retry"}`);
   }
   if (await db.job.count({ where: { kind, status: "running" } })) return null;
-  const job = await db.job.findFirst({ where: { kind, status: { in: ["queued", "deferred"] }, dueAt: { lte: now } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] });
+  const due = await db.job.findMany({ where: { kind, status: { in: ["queued", "deferred"] }, dueAt: { lte: now } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] });
+  const job = due[0]?.kind === "generate" ? await firstVideo(due.filter((j) => j.kind === "generate")) : due[0];
   if (!job) return null;
   const claimed = await db.job.updateMany({
     where: { id: job.id, status: job.status },
     data: { status: "running", attempts: { increment: 1 }, leaseUntil: new Date(now.getTime() + LEASE_MIN * 60_000), error: null },
   });
   return claimed.count ? db.job.findUnique({ where: { id: job.id } }) : null;
+}
+
+/** Of the videos that are due (longest due first), one for the folder that comes first in the Planner's priority. */
+async function firstVideo<T extends { groupId: string | null }>(jobs: T[]) {
+  const planner = cleanPlanner((await getSettings()).planner);
+  const folder = new Map((await db.group.findMany({ select: { id: true, folderId: true } })).map((g) => [g.id, g.folderId]));
+  const rank = (j: T) => folderRank(planner, folder.get(j.groupId ?? "") ?? null);
+  return jobs.reduce((a, b) => (rank(b) < rank(a) ? b : a));
 }
 
 /** Everything Claude needs for a job, in one object. */

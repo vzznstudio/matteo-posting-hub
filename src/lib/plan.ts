@@ -3,7 +3,7 @@
 // Unmade plans roll back to the front of the queue. Videos are only made when Settings.makeVideos is on.
 import { db, getSettings } from "./db";
 import { log } from "./log";
-import { cleanPlanner, DEFAULT_ALLOT, schedule } from "./planner";
+import { cleanPlanner, DEFAULT_ALLOT, postsOn, schedule } from "./planner";
 import { AUTO_ACCOUNTS_PER_RUN, bestFirst, generationDue, poolDays, groupSlots, interleave, localDate, localToUtc, MIN_LEAD_H, plannedGroupIds, quotas, weekStart } from "./pipeline";
 import { queueResearch } from "./jobs-db";
 
@@ -113,7 +113,7 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
       db.post.findMany({ where: { groupId: g.id, scheduledAt: { gte: start, lt: end } }, select: { scheduledAt: true } }),
     ]);
     const taken = new Set([...mine.filter((a) => a.slotAt! >= start).map((a) => a.slotAt!.getTime()), ...posts.map((p) => p.scheduledAt!.getTime())]);
-    const free = all.filter((t) => !taken.has(t.getTime()) && t.getTime() >= now.getTime() + lead && (!dayStart || (t >= dayStart && t < dayEnd!)));
+    const free = all.filter((t) => postsOn(planner, g.folderId, dayKey(localDate(t, tz))) && !taken.has(t.getTime()) && t.getTime() >= now.getTime() + lead && (!dayStart || (t >= dayStart && t < dayEnd!)));
     const got = (rg: string) => mine.filter((a) => a.referenceGroup === rg).length;
     const q = quotas(free.length, mix.map((m) => ({ rg: m.referenceGroup, weight: m.weight, got: got(m.referenceGroup) })), mine.length);
 
@@ -200,7 +200,8 @@ export async function runDaily(now = new Date()) {
     db.referenceGroup.findMany({ orderBy: { position: "asc" } }),
   ]);
   const planned = plannedGroupIds(groups, folders.map((f) => f.id), planner);
-  const todays = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.day === t.weekday);
+  const folderOf = new Map(groups.map((g) => [g.id, g.folderId]));
+  const todays = schedule(planned, (k) => (planner.allot[k] ?? DEFAULT_ALLOT).perWeek).filter((p) => p.day === t.weekday && postsOn(planner, folderOf.get(p.key) ?? null, day));
   // How many of today's posts can come from each reference group (a character with two groups counts for both).
   const need: Record<string, number> = {};
   for (const p of todays) for (const m of mixes.filter((x) => x.groupId === p.key)) need[m.referenceGroup] = (need[m.referenceGroup] ?? 0) + 1;
