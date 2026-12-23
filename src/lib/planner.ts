@@ -26,11 +26,24 @@ export type Rates = Record<ModelId, number>;
 export const DEFAULT_RATES = Object.fromEntries(MODELS.map((m) => [m.id, m.per15])) as Rates;
 
 export const FREQUENCIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 0 = paused, 14 = 2 a day, the most the plan allows
-export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number };
+export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number; since?: string }; // since: when the type, model or length last changed; real costs count from then
 export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "magi", length: 30, perWeek: POSTS_PER_WEEK };
 
-/** Saved in Settings.planner. Keys of `allot`: group id. */
-export type PlannerConfig = { rates: Rates; folderIds: string[]; allot: Record<string, Allot> };
+/**
+ * Saved in Settings.planner. Keys of `allot`: group id. `priority`: folder ids, the first one's videos are made first.
+ * `onlyDays`: dates ("2026-12-24", hub time zone) kept for some folders; the other groups don't post then.
+ */
+export type PlannerConfig = { rates: Rates; folderIds: string[]; allot: Record<string, Allot>; priority: string[]; onlyDays: Record<string, string[]> };
+
+/** Whether a folder's groups post on that date: every day, except the ones kept for other folders. */
+export const postsOn = (planner: Pick<PlannerConfig, "onlyDays">, folderId: string | null, date: string) =>
+  !planner.onlyDays[date] || (!!folderId && planner.onlyDays[date].includes(folderId));
+
+/** A folder's place in the making order, 0 first; folders not in the list come last. */
+export const folderRank = (planner: Pick<PlannerConfig, "priority">, folderId: string | null) => {
+  const i = folderId ? planner.priority.indexOf(folderId) : -1;
+  return i < 0 ? planner.priority.length : i;
+};
 
 export function cleanPlanner(raw: unknown): PlannerConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -46,22 +59,51 @@ export function cleanPlanner(raw: unknown): PlannerConfig {
       const model = MODELS.some((m) => m.id === v.model) ? v.model : DEFAULT_ALLOT.model;
       const length = LENGTHS.includes(Number(v.length)) ? Number(v.length) : DEFAULT_ALLOT.length;
       const perWeek = FREQUENCIES.includes(Number(v.perWeek)) ? Number(v.perWeek) : DEFAULT_ALLOT.perWeek;
-      allot[k] = { type, model, length, perWeek };
+      allot[k] = { type, model, length, perWeek, ...(typeof v.since === "string" && !Number.isNaN(Date.parse(v.since)) ? { since: v.since } : {}) };
     }
   }
   const saved = (r.rates && typeof r.rates === "object" ? r.rates : {}) as Record<string, unknown>;
   // Before the model list, Magi was saved as `rate` (per 30 s) and Seedance 2.5 720p as `seedanceRate`.
   const legacy: Partial<Rates> = { magi: r.rate === undefined ? undefined : credits(r.rate, DEFAULT_RATES.magi * 2) / 2, seedance: credits(r.seedanceRate, DEFAULT_RATES.seedance) };
   const rates = Object.fromEntries(MODELS.map((m) => [m.id, credits(saved[m.id], legacy[m.id] ?? m.per15)])) as Rates;
+  const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))].slice(0, 50) : []);
+  const onlyDays: Record<string, string[]> = {};
+  if (r.onlyDays && typeof r.onlyDays === "object") {
+    for (const [day, v] of Object.entries(r.onlyDays)) if (/^\d{4}-\d{2}-\d{2}$/.test(day) && ids(v).length) onlyDays[day] = ids(v);
+  }
   return {
     rates,
     folderIds: Array.isArray(r.folderIds) ? r.folderIds.filter((x): x is string => typeof x === "string").slice(0, 50) : [],
     allot,
+    priority: ids(r.priority),
+    onlyDays,
   };
 }
 
 export function creditsPerVideo(a: Pick<Allot, "type" | "length" | "model">, rates: Rates) {
   return a.type === "higgsfield" ? Math.round(((rates[a.model] ?? 0) * a.length) / 15) : 0;
+}
+
+/** What a group's finished videos really cost: averages over the last weeks, for its present type, model and length. */
+export type RealCost = { credits: number; seconds: number; videos: number; since?: string };
+export const REAL_MIN = 3; // fewer finished videos than this say too little
+
+/** Expected credits for one video of a group: what its videos really cost, or the price list until there are enough of them. */
+export function expectedCredits(a: Allot, rates: Rates, real?: RealCost) {
+  return a.type === "higgsfield" && real && real.videos >= REAL_MIN && real.since === a.since ? real.credits : creditsPerVideo(a, rates);
+}
+
+/** Averages per group from the credits and the seconds of each finished video. */
+export function realCosts(videos: { groupId: string; at: Date; credits: number; seconds: number }[], allot: Record<string, Allot>): Record<string, RealCost> {
+  const out: Record<string, RealCost> = {};
+  for (const id of new Set(videos.map((v) => v.groupId))) {
+    const since = allot[id]?.since;
+    const mine = videos.filter((v) => v.groupId === id && v.credits > 0 && (!since || v.at >= new Date(since)));
+    if (!mine.length) continue;
+    const avg = (f: (v: (typeof mine)[number]) => number) => Math.round(mine.reduce((n, v) => n + f(v), 0) / mine.length);
+    out[id] = { credits: avg((v) => v.credits), seconds: avg((v) => v.seconds), videos: mine.length, ...(since ? { since } : {}) };
+  }
+  return out;
 }
 
 /* ---------- weekly schedule ---------- */

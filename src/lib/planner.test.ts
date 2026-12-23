@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPlanner, creditsPerVideo, DEFAULT_RATES, FIRST_MIN, LAST_MIN, schedule, toCsv } from "./planner.ts";
+import { cleanPlanner, creditsPerVideo, DEFAULT_ALLOT, DEFAULT_RATES, expectedCredits, FIRST_MIN, folderRank, LAST_MIN, postsOn, realCosts, schedule, toCsv } from "./planner.ts";
 
 test("credits: per-15 s rate scaled by length, nothing off Higgsfield", () => {
   const r = DEFAULT_RATES;
@@ -13,7 +13,7 @@ test("credits: per-15 s rate scaled by length, nothing off Higgsfield", () => {
 
 test("cleanPlanner drops bad values and reads the old rate fields", () => {
   const c = cleanPlanner({ rates: { magi: "x" }, folderIds: ["a", 3], allot: { k: { type: "nope", model: "veo", length: 45 } } });
-  assert.deepEqual(c, { rates: DEFAULT_RATES, folderIds: ["a"], allot: { k: { type: "higgsfield", model: "magi", length: 30, perWeek: 7 } } });
+  assert.deepEqual(c, { rates: DEFAULT_RATES, folderIds: ["a"], allot: { k: { type: "higgsfield", model: "magi", length: 30, perWeek: 7 } }, priority: [], onlyDays: {} });
   const old = cleanPlanner({ rate: 80, seedanceRate: 90 }).rates;
   assert.deepEqual([old.magi, old.seedance, old.s25_480], [40, 90, 45]);
   assert.equal(cleanPlanner({ rate: 80, rates: { magi: 30 } }).rates.magi, 30);
@@ -55,4 +55,26 @@ test("schedule: per-key frequency, fewer posts land on the best days", () => {
   assert.equal(cleanPlanner({ allot: { g: { type: "manual", length: 40, perWeek: 99 } } }).allot.g.perWeek, 7);
   assert.equal(cleanPlanner({ allot: { g: { perWeek: 0 } } }).allot.g.perWeek, 0);
   assert.equal(schedule(["a", "b"], (k) => (k === "a" ? 0 : 3)).filter((p) => p.key === "a").length, 0);
+});
+
+test("priority and days kept for some folders; empty means no change", () => {
+  const c = cleanPlanner({ priority: ["toon", "drama", "toon", 4], onlyDays: { "2026-12-24": ["toon", "drama"], "2026-12-25": [], nope: ["toon"] } });
+  assert.deepEqual([c.priority, c.onlyDays], [["toon", "drama"], { "2026-12-24": ["toon", "drama"] }]);
+  assert.deepEqual(["toon", "drama", "people", null].map((f) => folderRank(c, f)), [0, 1, 2, 2]);
+  assert.deepEqual([postsOn(c, "toon", "2026-12-24"), postsOn(c, "people", "2026-12-24"), postsOn(c, null, "2026-12-24"), postsOn(c, "people", "2026-12-25")], [true, false, false, true]);
+  const none = cleanPlanner({});
+  assert.ok(postsOn(none, null, "2026-12-24") && folderRank(none, "a") === folderRank(none, "b"));
+});
+
+test("expected credits: the real average from 3 finished videos on, for the present settings only", () => {
+  const at = new Date("2026-12-20T00:00:00Z");
+  const v = (groupId: string, credits: number, day = at) => ({ groupId, at: day, credits, seconds: credits / 2.5 });
+  const a = DEFAULT_ALLOT, changed = { ...a, since: "2026-12-21T00:00:00.000Z" };
+  const real = realCosts([v("x", 80), v("x", 90), v("x", 100), v("y", 100), v("y", 100)], {});
+  assert.deepEqual(real.x, { credits: 90, seconds: 36, videos: 3 });
+  assert.equal(expectedCredits(a, DEFAULT_RATES, real.x), 90);
+  assert.equal(expectedCredits(a, DEFAULT_RATES, real.y), 75); // only two videos
+  assert.equal(expectedCredits(changed, DEFAULT_RATES, real.x), 75); // settings changed since
+  assert.deepEqual(realCosts([v("x", 80)], { x: changed }), {});
+  assert.equal(expectedCredits({ ...a, type: "manual" }, DEFAULT_RATES, real.x), 0);
 });
