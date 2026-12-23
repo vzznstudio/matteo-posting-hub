@@ -32,7 +32,7 @@ export async function approveReference(referenceId: string, groupIds: string[]) 
     if (await db.job.findFirst({ where: { kind: "generate", referenceId, groupId, status: { notIn: ["cancelled", "failed"] } } })) continue; // already approved for it
     const [jobs, posts] = await Promise.all([
       db.job.findMany({ where: { kind: "generate", groupId, status: { notIn: ["cancelled", "failed"] }, slotAt: { gte: now } }, select: { slotAt: true } }),
-      db.post.findMany({ where: { groupId, scheduledAt: { gte: now } }, select: { scheduledAt: true } }),
+      db.post.findMany({ where: { groupId, scheduledAt: { gte: now }, referenceId: { not: null } }, select: { scheduledAt: true } }), // not the manual ones
     ]);
     const taken = new Set([...jobs.map((j) => j.slotAt!.getTime()), ...posts.map((p) => p.scheduledAt!.getTime())]);
     if (!planned.includes(groupId)) { await log("warn", "pipeline", `"${g.name}" is not in the Planner's posting plan (planned folder, not manual, posts a week above 0), so it has no slots`); continue; }
