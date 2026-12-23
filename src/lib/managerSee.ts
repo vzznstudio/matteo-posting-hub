@@ -8,6 +8,7 @@ import { localDate, localToUtc, plannedGroupIds } from "./pipeline";
 import { cleanPlanner, DEFAULT_ALLOT, expectedCredits } from "./planner";
 import { getPlannerData } from "./queries";
 import { getReelQueue } from "./queueData";
+import { analyse } from "./stats";
 import { getStatistics } from "./statsData";
 import { publicMediaUrl } from "./storage";
 import { byPlatform } from "./types";
@@ -200,13 +201,13 @@ export async function see(what: See, q: Record<string, string | undefined>) {
     }
     case "stats": {
       const g = q.name ? await findProfile(q.name) : null;
-      const st = await getStatistics();
-      const lane = (x: (typeof st.pages)[number]) => ({ name: x.name, platform: x.platform, posts: x.posts, typicalViews: x.typical, best: x.best, total: x.total, verdict: x.verdict });
+      const data = await getStatistics(), st = { ...data, ...analyse(data.posts) };
+      const lane = (x: (typeof st.pages)[number]) => ({ name: x.name, platform: x.platform, uploaded: x.uploaded, withNumbers: x.posts, typicalViews: x.typical, best: x.best, total: x.total, verdict: x.verdict });
       const posts = st.posts.filter((p) => (!g || p.groupId === g.id) && p.views !== null).sort((a, b) => b.views! - a.views!);
       return {
-        lastRead: when(st.lastRead, tz), covers: "Instagram and YouTube",
+        lastRead: when(st.lastRead, tz), covers: "Instagram and YouTube: videos made from research and manual ones",
         pages: st.pages.filter((x) => !g || x.name === g.name).map(lane), ...(g ? {} : { topics: st.topics.map(lane) }),
-        best: posts.slice(0, 15).map((p) => ({ profile: p.profile, platform: p.platform, reel: `#${p.refNum}`, views: p.views, likes: p.likes, live: when(p.liveAt, tz), link: p.url, what: clip(p.summary, 100) })),
+        best: posts.slice(0, 15).map((p) => ({ profile: p.profile, platform: p.platform, made: p.source, ...(p.refNum != null ? { reel: `#${p.refNum}` } : {}), views: p.views, likes: p.likes, live: when(p.liveAt, tz), link: p.url, what: clip(p.summary, 100) })),
       };
     }
     // Reads the folder and works out the times. It keeps a numbered plan for `book-folder`, and books nothing.

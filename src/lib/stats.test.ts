@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyse, isDue, median, type StatPost } from "./stats.ts";
+import { analyse, countUploads, isDue, median, type StatPost } from "./stats.ts";
 
 const NOW = Date.parse("2026-12-22T21:30:00Z");
 let n = 0;
 const post = (profile: string, niche: string, views: number, days = 5, platform = "instagram"): StatPost => ({
-  id: String(n++), platform, groupId: profile, profile, niche, refNum: 1, summary: "", thumbUrl: null, url: null,
+  id: String(n), postId: String(n++), source: "research", missing: null, platform, groupId: profile, profile, niche, refNum: 1, summary: "", thumbUrl: null, url: null,
   liveAt: new Date(NOW - days * 86400_000).toISOString(), readAt: new Date(NOW).toISOString(), views, gained: null, likes: 0, comments: 0, shares: 0, saves: 0,
 });
 const five = (p: string, t: string, views: number, platform?: string) => Array.from({ length: 5 }, () => post(p, t, views, 5, platform));
@@ -44,12 +44,27 @@ test("a page nobody is shown is named itself and doesn't pull its topic down", (
   assert.deepEqual(a.focus.less.map((l) => [l.name, l.verdict]), [["Mickey", "unseen"]]);
 });
 
+test("manual videos count for their page but have no topic", () => {
+  const manual = five("A", "x", 5000).map((p): StatPost => ({ ...p, source: "manual", niche: null, refNum: null }));
+  const a = analyse([...five("A", "x", 1000), ...manual, { ...manual[0], views: null, readAt: null, missing: "waiting" }]);
+  assert.deepEqual(a.topics.map((t) => [t.name, t.uploaded]), [["x", 5]]);
+  assert.deepEqual(a.pages.map((p) => [p.uploaded, p.posts]), [[11, 10]]);
+});
+
+test("a video on several platforms is one video", () => {
+  const up = (postId: string, platform: string) => ({ postId, source: "manual" as const, platform });
+  assert.deepEqual(countUploads([up("1", "instagram"), up("1", "youtube"), up("2", "instagram")]), { videos: 2, on: { instagram: 2, youtube: 1 } });
+});
+
 test("when a post is read again", () => {
-  const now = new Date(NOW), ago = (d: number) => new Date(NOW - d * 86400_000);
-  assert.equal(isDue({ liveAt: ago(0.3), statsAt: null }, now), false);
-  assert.equal(isDue({ liveAt: ago(1), statsAt: null }, now), true);
-  assert.equal(isDue({ liveAt: ago(5), statsAt: ago(0.5) }, now), false);
-  assert.equal(isDue({ liveAt: ago(5), statsAt: ago(1) }, now), true);
-  assert.equal(isDue({ liveAt: ago(30), statsAt: ago(1) }, now), false);
-  assert.equal(isDue({ liveAt: ago(90), statsAt: ago(7) }, now), true);
+  const now = new Date(NOW), ago = (d: number) => new Date(NOW - d * 86400_000), morning = new Date("2026-12-22T05:00:00Z");
+  const due = (live: number, read: number | null) => isDue({ liveAt: ago(live), statsAt: read === null ? null : ago(read) }, now, morning);
+  assert.equal(due(0.3, null), false);
+  assert.equal(due(1, null), true);
+  assert.equal(due(5, 0.5), false); // read this morning
+  assert.equal(due(5, 0.8), true); // last read the evening before
+  assert.equal(due(30, 1), false);
+  assert.equal(due(30, 3), true);
+  assert.equal(due(90, 5), false);
+  assert.equal(due(90, 7), true);
 });
