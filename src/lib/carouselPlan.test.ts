@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkResult, cleanCarousels, dayMinutes, daySlots, nextFree } from "./carouselPlan.ts";
 
-const TZ = "Europe/Rome", c = cleanCarousels({ on: true });
+const TZ = "Europe/Rome", c = cleanCarousels({ on: true, perDay: 6 });
 
 test("6 a day are spread evenly from 9:00 to 21:30", () => {
   assert.deepEqual(dayMinutes(c), [540, 690, 840, 990, 1140, 1290]);
@@ -50,4 +50,9 @@ test("both languages, 8 to 10 slides, with captions", () => {
   assert.throws(() => checkResult({ ...good, slidesIt: slides.slice(1) }, 10), /same number/);
   assert.throws(() => checkResult({ ...good, slidesEn: slides.slice(1), slidesIt: slides.slice(1) }, 10), /8 to 10/);
   assert.throws(() => checkResult({ ...good, captionIt: " " }, 10), /captionIt is missing/);
+});
+
+test("three a day unless the settings say otherwise", () => {
+  assert.equal(cleanCarousels(null).perDay, 3);
+  assert.deepEqual(dayMinutes(cleanCarousels(null)), [9 * 60, 15 * 60 + 15, 21 * 60 + 30]);
 });
