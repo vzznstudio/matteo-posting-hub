@@ -1,8 +1,8 @@
 // Pure rules for the system manager's key (/api/manager): the fixed list of things it can see and do, and how it names times and posts.
 import { localDate, localToUtc } from "./pipeline.ts";
 
-export const SEE = ["today", "queue", "failed", "jobs", "job", "profile", "characters", "reels", "planner", "carousels", "credits", "stats", "log", "folder-plan", "folders"] as const;
-export const DO = ["retry", "pause", "resume", "move", "edit", "cancel-job", "retry-job", "carousel", "add-reel", "add-accounts", "posts-per-week", "videos", "schedule", "log-credits", "book-folder", "stop-folder"] as const;
+export const SEE = ["today", "queue", "failed", "jobs", "job", "profile", "characters", "reels", "planner", "carousels", "credits", "stats", "log", "folder-plan", "folders", "sounds"] as const;
+export const DO = ["retry", "pause", "resume", "move", "edit", "cancel-job", "retry-job", "carousel", "add-reel", "add-accounts", "posts-per-week", "videos", "schedule", "sound", "log-credits", "book-folder", "stop-folder"] as const;
 export type See = (typeof SEE)[number];
 export type Do = (typeof DO)[number];
 export const isSee = (x: string): x is See => (SEE as readonly string[]).includes(x);

@@ -13,12 +13,15 @@ hub see reels [niche]            hub see planner
 hub see carousels                hub see credits
 hub see stats [profile]          hub see log
 hub see folders [plan]           Drive folders that are booked, or one plan
+hub see sounds "<profile>" [--search "song or artist"]      trending on Instagram now, or a search
 hub see folder-plan "<profile>" <Drive folder link> --every 5h [--start "2026-12-24 18:00"] [--only instagram,tiktok] [--caption-file f]
 
 hub do retry <post> <platform>
 hub do pause <post>              hub do resume <post>
 hub do move <post> "2026-12-24 17:30"
 hub do edit <post> [--caption-file f] [--title "t"]
+hub do sound <post> <sound-id> [--music 50] [--original 100]     mixes a sound into a waiting video, volumes in %
+hub do sound <post> none
 hub do cancel-job <id>           hub do retry-job <id>
 hub do carousel <number> approve | remake "what to change" | reject ["why"]
 hub do add-reel <link> "<niche>"
@@ -27,6 +30,7 @@ hub do posts-per-week "<profile>" <number>
 hub do videos on | off
 hub do upload <file>             prints the file's id for schedule
 hub do schedule "<profile>" <file-id>[,<file-id>] "2026-12-24 17:30" --caption-file f --title "t" [--only instagram,tiktok]
+                [--sound <sound-id> --music 50 --original 100]
 hub do book-folder <plan>        hub do stop-folder <plan>
 hub do log-credits "<profile>" <credits> <model> --generation <Higgsfield id> [--kind image] [--seconds 15] [--what "clip 1"] [--url u]
 
@@ -73,6 +77,11 @@ function split(args, allowed) {
 const need = (rest, min, max) => { if (rest.length < min || rest.length > max) throw new Stop(`That command looks different:\n\n${HELP}`); };
 const caption = (f) => (f["caption-file"] ? fs.readFileSync(f["caption-file"], "utf8") : undefined);
 
+// The sounds seen so far with their links, which are too long to print. They work for about a day.
+const SOUNDS = path.join(HOME, "work", ".sounds.json");
+const savedSounds = () => { try { return JSON.parse(fs.readFileSync(SOUNDS, "utf8")); } catch { return {}; } };
+const sound = (id) => { const s = savedSounds()[id]; if (!s) throw new Stop("Look with `hub see sounds` first and use an id from it"); return s; };
+
 async function see([what, ...args]) {
   if (!what) throw new Stop(HELP);
   let q = { name: args.join(" ") };
@@ -81,8 +90,16 @@ async function see([what, ...args]) {
     need(rest, 2, 2);
     q = { name: rest[0], link: rest[1], every: f.every, start: f.start, only: f.only, caption: caption(f) };
   }
+  if (what === "sounds") {
+    const { rest, flags: f } = split(args, ["search"]);
+    q = { name: rest.join(" "), search: f.search };
+  }
   const query = new URLSearchParams(Object.entries(q).filter(([, v]) => v));
   const out = await call("GET", `see/${encodeURIComponent(what)}${query.size ? `?${query}` : ""}`);
+  if (what === "sounds") {
+    fs.writeFileSync(SOUNDS, JSON.stringify({ ...savedSounds(), ...Object.fromEntries(out.sounds.map((s) => [s.id, s])) }));
+    return { ...out, sounds: out.sounds.map(({ id, title, artist }) => ({ id, title, artist })) };
+  }
   if (what !== "characters") return out;
   const dir = path.join(HOME, "work", "characters", out.profile.replace(/[^\w.-]+/g, "-"));
   fs.mkdirSync(dir, { recursive: true });
@@ -98,7 +115,7 @@ async function see([what, ...args]) {
 }
 
 async function act([what, ...args]) {
-  const { rest: a, flags: f } = split(args, { edit: ["caption-file", "title"], schedule: ["caption-file", "title", "only"], "log-credits": ["generation", "kind", "seconds", "what", "url"] }[what] ?? []);
+  const { rest: a, flags: f } = split(args, { edit: ["caption-file", "title"], schedule: ["caption-file", "title", "only", "sound", "music", "original"], sound: ["music", "original"], "log-credits": ["generation", "kind", "seconds", "what", "url"] }[what] ?? []);
   switch (what) {
     case "retry": need(a, 2, 2); return change(what, { post: a[0], platform: a[1] });
     case "pause": case "resume": need(a, 1, 1); return change(what, { post: a[0] });
@@ -117,7 +134,8 @@ async function act([what, ...args]) {
       const r = await call("PUT", `upload?${new URLSearchParams({ name: path.basename(a[0]), type })}`, { headers: { "content-type": type, "content-length": String(fs.statSync(a[0]).size) }, body: fs.createReadStream(a[0]), duplex: "half" });
       return { file: r.id, link: r.url, seconds: r.duration };
     }
-    case "schedule": need(a, 3, 3); return change(what, { profile: a[0], media: a[1].split(","), time: a[2], caption: caption(f), title: f.title, platforms: f.only?.split(",") });
+    case "schedule": need(a, 3, 3); return change(what, { profile: a[0], media: a[1].split(","), time: a[2], caption: caption(f), title: f.title, platforms: f.only?.split(","), ...(f.sound ? { sound: sound(f.sound), music: f.music, original: f.original } : {}) });
+    case "sound": need(a, 2, 2); return change(what, { post: a[0], ...(a[1] === "none" ? {} : { sound: sound(a[1]), music: f.music, original: f.original }) });
     case "book-folder": case "stop-folder": need(a, 1, 1); return change(what, { plan: Number(a[0]) });
     case "log-credits": need(a, 3, 3); return change(what, { profile: a[0], credits: Number(a[1]), model: a[2], ...f });
     default: throw new Stop(`Not on the manager's list. Don't look for another way; pass it to Mohitaksh.\n\n${HELP}`);

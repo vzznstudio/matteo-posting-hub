@@ -1,4 +1,6 @@
 import "server-only";
+import fs from "node:fs";
+import { Prisma } from "@prisma/client";
 // What the system manager can change (POST /api/manager/do/<what>), each after a yes from Matteo in the chat. This list is the
 // limit: no deletes, no "publish now", no settings, no accounts. Every change is written to the Logs page.
 import { addReel, ReelError } from "./addReel";
@@ -13,14 +15,27 @@ import { findJob, findPost, drive, findProfile, getProfiles, jobView, postView, 
 import { parseHandles } from "./pipeline";
 import { setMakeVideos } from "./plan";
 import { cleanPlanner, DEFAULT_ALLOT, expectedCredits, FREQUENCIES } from "./planner";
-import { pushPost, retryFailed, unschedulePost } from "./publish";
-import { PLATFORM_ORDER } from "./types";
+import { bakeReel, pushPost, retryFailed, unschedulePost } from "./publish";
+import { isPreviewHost, volume } from "./sounds";
+import { filePath } from "./storage";
+import { PLATFORM_ORDER, type Track } from "./types";
 
 type Body = Record<string, unknown>;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const MAX_HANDLES = 200;
 
 const note = (message: string, postId?: string) => log("info", "manager", message, postId);
+
+/** The sound to put on a reel, as `see sounds` gave it. Null when none was asked for. */
+function pickedSound(b: Body): Track | null {
+  if (!b.sound) return null;
+  const s = b.sound as Record<string, unknown>;
+  const t = { id: text(s.id, 60), title: text(s.title, 200), artist: text(s.artist, 200), image: text(s.image, 2000), previewUrl: text(s.previewUrl, 4000) };
+  if (!t.id || !isPreviewHost(t.previewUrl)) throw new Refused("Pick a sound from `hub see sounds` first");
+  const music = volume(b.music, 50), original = volume(b.original, 100);
+  if (music === null || original === null) throw new Refused("A volume is a number from 0 to 100");
+  return { ...t, audio_volume: music, video_volume: original };
+}
 
 /** Other posts of the profile close to that time, so the manager can say so. */
 async function nearby(groupId: string | null, at: Date, tz: string, except?: string) {
@@ -82,6 +97,18 @@ export async function act(what: Do, b: Body): Promise<object> {
       if (p.enabled) await pushPost(p.id, "schedule");
       await note(`Changed the ${[caption && "caption", title && "title"].filter(Boolean).join(" and ")} of the post of ${p.group?.name}`, p.id);
       return after(p.id, tz);
+    }
+    case "sound": {
+      const p = await changeable(b.post), music = pickedSound(b);
+      if (p.format !== "reel") throw new Refused("Only a video can have a sound");
+      const blend = (await db.group.findUnique({ where: { id: p.groupId ?? "" }, select: { blendSound: true } }))?.blendSound;
+      let bakedFile: string | null = null;
+      try { if (music && blend) bakedFile = await bakeReel(p.media[0].media, music); } catch (e) { throw new Refused((e as Error).message); }
+      await db.post.update({ where: { id: p.id }, data: { music: music ?? Prisma.DbNull, bakedFile } });
+      if (p.enabled) await pushPost(p.id, "schedule");
+      if (p.bakedFile) fs.rmSync(filePath(p.bakedFile), { force: true });
+      await note(music ? `Put "${music.title}" (${music.artist}) on the post of ${p.group?.name}` : `Took the sound off the post of ${p.group?.name}`, p.id);
+      return { ...(await after(p.id, tz)), ...(music && !blend ? { note: "This profile doesn't mix sounds into the video, so only Instagram gets it" } : {}) };
     }
     case "cancel-job": {
       const j = await findJob(b.job);
@@ -167,11 +194,13 @@ export async function act(what: Do, b: Body): Promise<object> {
       const media = await db.media.findMany({ where: { id: { in: mediaIds }, source: "upload", trashedAt: null }, select: { mime: true } });
       if (!mediaIds.length || media.length !== mediaIds.length) throw new Refused("Upload the files first");
       if (await db.post.count({ where: { groupId: g.id, media: { some: { mediaId: { in: mediaIds } } } } })) throw new Refused(`${g.name} already has a post with this file: look at the queue`);
+      const music = pickedSound(b);
+      if (music && !(media.length === 1 && media[0].mime.startsWith("video/"))) throw new Refused("Only a video can have a sound");
       const near = await nearby(g.id, at, tz);
       let id: string | undefined, problem: string | undefined;
       try {
         id = (await createPost({
-          groupId: g.id, format: media.length === 1 && media[0].mime.startsWith("video/") ? "reel" : "carousel", mode: "schedule", scheduledAt: at, caption, title, mediaIds,
+          groupId: g.id, format: media.length === 1 && media[0].mime.startsWith("video/") ? "reel" : "carousel", mode: "schedule", scheduledAt: at, caption, title, mediaIds, music,
           // Accounts of another system in the same group are never posted to.
           excludedAccountIds: await notThese(g.id, g.accounts.filter((a) => only.includes(a.platform)).map((a) => a.id)),
         }))?.id;

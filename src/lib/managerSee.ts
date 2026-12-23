@@ -8,10 +8,12 @@ import { localDate, localToUtc, plannedGroupIds } from "./pipeline";
 import { cleanPlanner, DEFAULT_ALLOT, expectedCredits } from "./planner";
 import { getPlannerData } from "./queries";
 import { getReelQueue } from "./queueData";
+import { searchSounds, trendingSounds } from "./reelSounds";
 import { analyse } from "./stats";
 import { getStatistics } from "./statsData";
+import { isPreviewHost } from "./sounds";
 import { publicMediaUrl } from "./storage";
-import { byPlatform } from "./types";
+import { byPlatform, type Track } from "./types";
 import { getWeekPlan } from "./week";
 import { cleanShortId, matchProfile, Refused, shortId, type See } from "./managerRules";
 import { isOffPanel } from "./rules";
@@ -63,6 +65,7 @@ export function postView(p: PostRow, tz: string, full = false) {
       platform: t.account.platform, status: t.status, ...(t.url ? { link: t.url } : {}), ...(t.error ? { reason: clip(t.error, 300) } : {}),
       ...(t.account.platform === "tiktok" && p.group?.tiktokDraft ? { note: "arrives as a draft in the TikTok app" } : {}),
     })),
+    ...(p.music ? { sound: `${(p.music as Track).title} (${(p.music as Track).artist})` } : {}),
     ...(full ? { files: p.media.map((m) => publicMediaUrl(m.media.id, m.media.fileName)) } : {}),
   };
 }
@@ -218,6 +221,14 @@ export async function see(what: See, q: Record<string, string | undefined>) {
     case "folders": {
       if (q.name && !/^\d+$/.test(q.name)) throw new Refused("Give the plan's number");
       return { folders: await drive(folderStatus(q.name ? Number(q.name) : undefined)) };
+    }
+    // Instagram's reel sounds: trending now, or a search. Each has a clip, so `sound` and `schedule` can mix it in.
+    case "sounds": {
+      const g = await findProfile(q.name);
+      const account = g.accounts.find((a) => a.platform === "instagram" && a.provider === "postiz" && a.active);
+      if (!account) throw new Refused(`${g.name} has no Instagram account to look for sounds with`);
+      const found = await (q.search ? searchSounds(account, q.search) : trendingSounds(account)).catch((e: Error) => { throw new Refused(e.message); });
+      return { profile: g.name, list: q.search ? `search: ${q.search}` : "trending on Instagram now, most popular first", sounds: found.filter((t) => isPreviewHost(t.previewUrl)).slice(0, 20) };
     }
     case "log": {
       const rows = await db.log.findMany({ orderBy: { at: "desc" }, take: 150 });
