@@ -29,6 +29,7 @@ For this job, do not load `hub-worker` and spend no Higgsfield credits. The play
 
 ## The text
 
+- Speech in a picture is drawn like a real comic, never as plain rounded boxes with a small triangle: inked, slightly uneven balloons, comic lettering in capitals, tails that curve to the speaker's mouth, bold on the word that is stressed, and a different shape for a shout, a thought and a narrator's box. The dialogue tells the story and is short and funny; a fact is something a character says, not a lecture. Read all slides in a row: each one must make you want the next.
 - 8 to 10 slides, the same number in both languages. The last slide has a call to action written for this topic.
 - Write the Italian as an Italian would say it, not as a translation. Check that the longer Italian lines still fit.
 - Every number or health claim goes in `claims` with the link of a page you opened for this carousel and that really says it. The skill's table of safe claims is not a source. No source, no claim. No promises to cure, no advice to stop a medicine, nothing that shames a body.
