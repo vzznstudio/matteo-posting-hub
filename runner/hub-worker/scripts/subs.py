@@ -9,14 +9,14 @@ script.txt holds only the words spoken, in order (Claude's script; no speaker na
 Timing comes from faster-whisper on the render's own audio; the text comes from the script, so names and
 spelling are right. If the render says something else (match under 50%), the subtitles follow what is said.
 Script "-": no subtitles (nobody speaks), only the overlays.
-overlays.json: our rewrite of the source's on-screen text, burned in plain white with the ZT fonts:
+overlays.json: our rewrite of the source's on-screen text, burned in plain white with ZT Nature:
   [{"text": "Pull to your upper chest", "start": 1.2, "end": 3.4, "at": "top"|"center"|"lower", "kind": "title"|"text"}]
 plus, for workout videos, pictures and form lines (x, y, w as a share of the frame width/height, centre point):
   {"kind": "image", "file": "glutes.png", "start": 0.5, "end": 6, "x": 0.5, "y": 0.16, "w": 0.55}   a transparent PNG (muscle map)
   {"kind": "dots", "points": [[0.42, 0.55], [0.47, 0.68], [0.45, 0.82]], "start": 2, "end": 5, "color": "#35E0D0"}   dotted guide line
   {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 3, "end": 5, "color": "#8B5CF6", "thick": 0.003}   solid accent line
 Text placed like the source's (any text event with x and y): {"text", "start", "end", "x", "y" (its centre, shares of the
-frame), "size" (font height / frame height), "font", "color", "spacing" (letter spacing px), "caps", "stroke" (px, 0-5),
+frame), "size" (font height / frame height), "font" (a ZT Nature weight), "color", "spacing" (letter spacing px), "caps", "stroke" (px, 0-5),
 "strokeColor", "shadow", "an" (5 = centred on x,y; 4 = left edge at x)}.
 Subtitle look: --sub-size 0.03 (share of height) --sub-bottom 0.70 (where the line's bottom sits) --stroke 0 (px, max 5) --bold 1.
 Exit 3: nothing to burn (no speech and no overlays): post the render as it is.
@@ -31,8 +31,13 @@ import tempfile
 
 FONT_DIR = "/usr/share/fonts/truetype/zt"
 FONT = "ZT Nature"  # ZT Nature Medium for subtitles
-TITLE_FONT = "ZT Nature"  # bold sans for titles (never the ZT Formom serif unless the source's titles are an elegant serif)
+TITLE_FONT = "ZT Nature"  # titles too, in bold
 MAX_WORDS, MAX_CHARS, GAP = 5, 30, 0.6
+
+
+def house(font):
+    """The only font family on our videos is ZT Nature: any other name becomes its bold weight."""
+    return font if re.fullmatch(r"ZT Nature( (Medium|SemiBold|Bold|ExtraBold|Black))?", str(font)) else "ZT Nature Bold"
 
 
 def norm(w):
@@ -120,6 +125,7 @@ def esc(t):
 
 
 def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, stroke=0, bold=False):
+    font = house(font)
     size = round(h * sub_size)
     stroke = max(0, min(5, float(stroke)))  # a light border at most
     lines = [
@@ -152,7 +158,7 @@ def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, str
         if "x" in o and "y" in o:  # placed like the source: own position, size, font, colour, border
             text = str(o["text"]).upper() if o.get("caps") else str(o["text"])
             tags = f"\\an{int(o.get('an', 5))}\\pos({float(o['x'])*w:.0f},{float(o['y'])*h:.0f})\\fs{float(o.get('size', 0.034))*h:.0f}\\fsp{float(o.get('spacing', 0)):g}"
-            tags += f"\\fn{o.get('font', TITLE_FONT if o.get('kind') == 'title' else 'ZT Nature')}\\1c{rgb(o.get('color', '#FFFFFF'))}"
+            tags += f"\\fn{house(o.get('font') or TITLE_FONT)}\\1c{rgb(o.get('color', '#FFFFFF'))}"
             tags += f"\\bord{max(0, min(5, float(o.get('stroke', 0)))):g}\\3c{rgb(o.get('strokeColor', '#111111'))}\\shad{float(o.get('shadow', 0)):g}\\fad(150,150)"
             lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{{tags}}}{esc(text)}")
             continue
@@ -231,7 +237,8 @@ def selftest():
     assert "\\1c&HD0E035&" in out and "\\p1}m " in out and out.count("Dialogue:") == 1, out
     out = ass([("hi", 0, 0.3)], 1080, 1920, overlays=[{"text": "3x10", "start": 1, "end": 2, "x": 0.5, "y": 0.21, "size": 0.03, "font": "Franie Black", "color": "#A78BFA", "stroke": 9},
                                                     {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 1, "end": 2}], stroke=2)
-    assert "\\pos(540,403)\\fs58" in out and "\\fnFranie Black" in out and "\\bord5" in out and ",2,1,2," in out, out
+    assert "\\pos(540,403)\\fs58" in out and "\\fnZT Nature Bold\\" in out and "Franie" not in out and "\\bord5" in out and ",2,1,2," in out, out
+    assert house("ZT Nature Black") == "ZT Nature Black" and house("ZT Formom") == "ZT Nature Bold"
     print("selftest ok")
 
 

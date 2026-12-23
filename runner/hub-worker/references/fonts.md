@@ -1,20 +1,13 @@
-# House fonts
+# House font
 
-Installed on the VPS in `/usr/share/fonts/truetype/zt/` (use these family names in `font` / `--font`):
+One font for all text on our videos: `ZT Nature` (Mohitaksh, 23 Dec 2026). No other font, whatever the source uses. `scripts/subs.py` sets any other name back to `ZT Nature Bold`.
 
-| Name | Look |
-|---|---|
-| `ZT Nature` (Medium, SemiBold, Bold, ExtraBold, Black) | clean sans, default for subtitles |
-| `Franie Black` | heavy geometric sans, titles that must hit |
-| `Dx Monstral` | bold display sans |
-| `Monigue` | tall condensed bold, numbers and short titles |
-| `Superbusy Activity` | playful, always in caps (needs about 1.3x the size of the others) |
-| `ZT Formom` | elegant serif: only when the source's titles are an elegant serif |
+Installed on the VPS in `/usr/share/fonts/truetype/zt/`. Use these names in `font` / `--font`:
 
-Approved (14 Dec 2026):
-- `Dx Monstral`: big headings and all workout text (exercise names, reps, big numbers).
-- `Franie Black`: single bold words (labels like PHONE, BILLS, IN-LAWS over a cartoon).
-- `ZT Nature` Bold: subtitles and any longer text (`--font "ZT Nature" --bold 1`; in overlays `"font": "ZT Nature Bold"`).
-- `Superbusy Activity` (caps) and `Monigue` are allowed when the source's style calls for them; `ZT Formom` only for an elegant serif source.
+- Subtitles and any longer text: `ZT Nature` Bold (`--font "ZT Nature" --bold 1`; in overlays `"font": "ZT Nature Bold"`).
+- Big headings, workout text (exercise names, reps, big numbers) and single bold words (labels like PHONE, BILLS, IN-LAWS over a cartoon): `"font": "ZT Nature Black"` or `"ZT Nature ExtraBold"`.
+- Lighter text when the source's is light: `ZT Nature Medium` or `ZT Nature SemiBold`.
 
-Borders: none on heavy fonts or workout text; 2-3 px (max 5) only when the source's text has one.
+Match the source with size, weight, case, colour and spacing, not with another font.
+
+Borders: none on heavy weights or workout text; 2-3 px (max 5) only when the source's text has one.
