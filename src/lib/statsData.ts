@@ -1,8 +1,8 @@
 import { db, getSettings } from "./db";
 import { log } from "./log";
-import { localDate } from "./pipeline";
+import { localDate, localToUtc } from "./pipeline";
 import { postiz } from "./postiz";
-import { analyse, isDue, type Analysis, type StatPost } from "./stats";
+import { isDue, type StatPost, type Upload } from "./stats";
 import { mediaUrl } from "./types";
 
 // Facebook and TikTok are left out on purpose for now.
@@ -11,12 +11,13 @@ const PLATFORMS = ["instagram", "youtube"];
 const BATCH = 40, PAUSE_MS = 2000;
 const QUIET = [15 * 60 + 30, 19 * 60]; // posts go out from 16:00: nothing is read then
 
-const mine = { status: "published", remoteId: { not: null }, account: { platform: { in: PLATFORMS }, provider: "postiz" }, post: { referenceId: { not: null } } } as const;
-// Daily carousels are read too; their numbers show on the Carousels page and guide the next ideas.
-const read = { ...mine, post: { OR: [{ referenceId: { not: null } }, { carouselId: { not: null } }] } };
+// Videos made from research reels, and every other one ("manual"). Daily carousels are read too, but their numbers show on the Carousels page.
+const read = { status: "published", remoteId: { not: null }, account: { platform: { in: PLATFORMS }, provider: "postiz" } } as const;
+const videos = { format: "reel", carouselId: null } as const;
+const MORNING = 6 * 60;
 let running = false;
 
-/** Read views and likes of the posts made from research reels and the daily carousels, and save them with the day they were read. */
+/** Read views and likes of our posts, and save them with the day they were read. */
 export async function readStats() {
   if (running) return 0;
   running = true;
@@ -24,8 +25,9 @@ export async function readStats() {
     const tz = (await getSettings()).timezone, now = new Date(), l = localDate(now, tz);
     if (l.minute >= QUIET[0] && l.minute < QUIET[1]) return 0;
     const day = `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
+    const morning = localToUtc(l.y, l.m, l.d - (l.minute < MORNING ? 1 : 0), MORNING, tz);
     // A switched-off account is one that was taken down or disconnected: asking for its numbers only fails.
-    const targets = await db.postTarget.findMany({ where: { ...read, account: { ...mine.account, active: true } }, include: { account: true, post: { select: { scheduledAt: true } } } });
+    const targets = await db.postTarget.findMany({ where: { ...read, account: { ...read.account, active: true } }, include: { account: true, post: { select: { scheduledAt: true } } } });
 
     const undated = targets.filter((t) => !t.liveAt);
     if (undated.length) {
@@ -38,7 +40,7 @@ export async function readStats() {
       }
     }
 
-    const due = targets.filter((t) => isDue({ liveAt: t.liveAt!, statsAt: t.statsAt }, now))
+    const due = targets.filter((t) => isDue({ liveAt: t.liveAt!, statsAt: t.statsAt }, now, morning))
       .sort((a, b) => (a.statsAt?.getTime() ?? 0) - (b.statsAt?.getTime() ?? 0)).slice(0, BATCH);
     const failed: string[] = [];
     for (const [i, t] of due.entries()) {
@@ -69,12 +71,19 @@ export async function readStats() {
   }
 }
 
-export type StatisticsDTO = Analysis & { posts: StatPost[]; lastRead: string | null; waiting: number; unreadable: string[] };
+/** `posts`: videos on Instagram and YouTube, with their numbers. `uploads`: every video on every platform, for the count. */
+export type StatisticsDTO = { posts: StatPost[]; uploads: Upload[]; lastRead: string | null };
 
 export async function getStatistics(): Promise<StatisticsDTO> {
-  const targets = await db.postTarget.findMany({ where: mine, include: { account: true, post: { select: { scheduledAt: true, referenceId: true, groupId: true, group: { select: { name: true } } } } } });
+  const [targets, all] = await Promise.all([
+    db.postTarget.findMany({
+      where: { ...read, post: videos },
+      include: { account: true, post: { select: { scheduledAt: true, referenceId: true, groupId: true, title: true, caption: true, group: { select: { name: true } } } } },
+    }),
+    db.postTarget.findMany({ where: { status: "published", post: videos }, select: { postId: true, account: { select: { platform: true } }, post: { select: { referenceId: true } } } }),
+  ]);
   const refs = new Map((await db.reference.findMany({
-    where: { id: { in: [...new Set(targets.map((t) => t.post.referenceId!))] } }, select: { id: true, num: true, niche: true, summary: true, caption: true, thumbMediaId: true },
+    where: { id: { in: [...new Set(targets.map((t) => t.post.referenceId).filter((x): x is string => !!x))] } }, select: { id: true, num: true, niche: true, summary: true, caption: true, thumbMediaId: true },
   })).map((r) => [r.id, r]));
   const thumbs = new Map((await db.media.findMany({
     where: { id: { in: [...refs.values()].map((r) => r.thumbMediaId).filter((x): x is string => !!x) } }, select: { id: true, fileName: true },
@@ -85,21 +94,20 @@ export async function getStatistics(): Promise<StatisticsDTO> {
   const latest = new Map(readings.filter((r) => Number(r.n) === 1).map((r) => [r.targetId, r]));
   const before = new Map(readings.filter((r) => Number(r.n) === 2).map((r) => [r.targetId, r]));
 
-  const posts = targets.flatMap((t): StatPost[] => {
-    const ref = refs.get(t.post.referenceId!), r = latest.get(t.id), prev = before.get(t.id);
-    if (!ref || !t.post.groupId || !t.post.group) return [];
-    return [{
-      id: t.id, platform: t.account.platform, groupId: t.post.groupId, profile: t.post.group.name, niche: ref.niche, refNum: ref.num, summary: ref.summary || ref.caption,
-      thumbUrl: ref.thumbMediaId ? thumbs.get(ref.thumbMediaId) ?? null : null, url: t.url, liveAt: (t.liveAt ?? t.postedAt ?? t.post.scheduledAt ?? new Date()).toISOString(),
+  const posts = targets.map((t): StatPost => {
+    const ref = t.post.referenceId ? refs.get(t.post.referenceId) : undefined, r = latest.get(t.id), prev = before.get(t.id);
+    return {
+      id: t.id, postId: t.postId, source: t.post.referenceId ? "research" : "manual", platform: t.account.platform,
+      groupId: t.post.groupId ?? t.accountId, profile: t.post.group?.name ?? t.account.name, niche: ref?.niche ?? null, refNum: ref?.num ?? null,
+      summary: ref ? ref.summary || ref.caption : t.post.title || t.post.caption,
+      thumbUrl: ref?.thumbMediaId ? thumbs.get(ref.thumbMediaId) ?? null : null, url: t.url, liveAt: (t.liveAt ?? t.postedAt ?? t.post.scheduledAt ?? new Date()).toISOString(),
       readAt: r?.at.toISOString() ?? null, views: r?.views ?? null, gained: r && prev ? r.views - prev.views : null,
       likes: r?.likes ?? null, comments: r?.comments ?? null, shares: r?.shares ?? null, saves: r?.saves ?? null,
-    }];
+      missing: r ? null : t.account.active && !t.statsError ? "waiting" : "never",
+    };
   });
-  const unread = targets.filter((t) => !latest.has(t.id));
   return {
-    ...analyse(posts), posts,
-    lastRead: [...latest.values()].map((r) => r.at.toISOString()).sort().at(-1) ?? null,
-    waiting: unread.filter((t) => t.account.active && !t.statsError).length,
-    unreadable: [...new Set(unread.filter((t) => !t.account.active || t.statsError).map((t) => `${t.post.group?.name ?? t.account.name} on ${t.account.platform === "youtube" ? "YouTube" : "Instagram"}`))].sort(),
+    posts, uploads: all.map((t) => ({ postId: t.postId, source: t.post.referenceId ? "research" : "manual", platform: t.account.platform })),
+    lastRead: posts.map((p) => p.readAt ?? "").sort().at(-1) || null,
   };
 }
