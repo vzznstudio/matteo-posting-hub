@@ -14,6 +14,7 @@ export const POSTS_PER_WEEK = 7;
  * "magi" and "seedance" keep their ids from before the list grew, so saved choices still load.
  */
 export const MODELS = [
+  { id: "muse", label: "Muse Video 2.0 · 720p", per15: 15 }, // launch price, 1 credit a second; about 2.75 was reported as the regular one
   { id: "magi", label: "Magi 2.0 · 1080p", per15: 37.5 },
   { id: "s25_480", label: "Seedance 2.5 · 480p", per15: 45 },
   { id: "seedance", label: "Seedance 2.5 · 720p", per15: 105 },
@@ -27,7 +28,7 @@ export const DEFAULT_RATES = Object.fromEntries(MODELS.map((m) => [m.id, m.per15
 
 export const FREQUENCIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]; // posts a week; 0 = paused, 14 = 2 a day, the most the plan allows
 export type Allot = { type: ContentType; model: ModelId; length: number; perWeek: number; since?: string }; // since: when the type, model or length last changed; real costs count from then
-export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "magi", length: 30, perWeek: POSTS_PER_WEEK };
+export const DEFAULT_ALLOT: Allot = { type: "higgsfield", model: "muse", length: 30, perWeek: POSTS_PER_WEEK };
 
 /**
  * Saved in Settings.planner. Keys of `allot`: group id. `priority`: folder ids, the first one's videos are made first.

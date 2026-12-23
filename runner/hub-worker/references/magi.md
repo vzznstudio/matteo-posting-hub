@@ -1,10 +1,12 @@
 # Rendering with Higgsfield MAGI-2
 
+Only when the Planner names Magi for the group. Every other video: `references/muse.md`.
+
 From the cartoon-reel-engine skill's tested settings (Higgsfield connector).
 
 | Param | Value |
 |---|---|
-| `model` | `magi_2` (or the group's `plan.model` when it names another) |
+| `model` | `magi_2` |
 | `duration` | the source's length, 4-30 s per clip |
 | `resolution` | `1080p` |
 | `aspect_ratio` | `9:16` |

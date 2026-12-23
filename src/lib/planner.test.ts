@@ -4,6 +4,7 @@ import { cleanPlanner, creditsPerVideo, DEFAULT_ALLOT, DEFAULT_RATES, expectedCr
 
 test("credits: per-15 s rate scaled by length, nothing off Higgsfield", () => {
   const r = DEFAULT_RATES;
+  assert.equal(creditsPerVideo({ type: "higgsfield", model: "muse", length: 30 }, r), 30);
   assert.equal(creditsPerVideo({ type: "higgsfield", model: "magi", length: 30 }, r), 75);
   assert.equal(creditsPerVideo({ type: "higgsfield", model: "magi", length: 60 }, r), 150);
   assert.equal(creditsPerVideo({ type: "higgsfield", model: "seedance", length: 30 }, r), 210);
@@ -13,7 +14,7 @@ test("credits: per-15 s rate scaled by length, nothing off Higgsfield", () => {
 
 test("cleanPlanner drops bad values and reads the old rate fields", () => {
   const c = cleanPlanner({ rates: { magi: "x" }, folderIds: ["a", 3], allot: { k: { type: "nope", model: "veo", length: 45 } } });
-  assert.deepEqual(c, { rates: DEFAULT_RATES, folderIds: ["a"], allot: { k: { type: "higgsfield", model: "magi", length: 30, perWeek: 7 } }, priority: [], onlyDays: {} });
+  assert.deepEqual(c, { rates: DEFAULT_RATES, folderIds: ["a"], allot: { k: { type: "higgsfield", model: "muse", length: 30, perWeek: 7 } }, priority: [], onlyDays: {} });
   const old = cleanPlanner({ rate: 80, seedanceRate: 90 }).rates;
   assert.deepEqual([old.magi, old.seedance, old.s25_480], [40, 90, 45]);
   assert.equal(cleanPlanner({ rate: 80, rates: { magi: 30 } }).rates.magi, 30);
@@ -73,8 +74,8 @@ test("expected credits: the real average from 3 finished videos on, for the pres
   const real = realCosts([v("x", 80), v("x", 90), v("x", 100), v("y", 100), v("y", 100)], {});
   assert.deepEqual(real.x, { credits: 90, seconds: 36, videos: 3 });
   assert.equal(expectedCredits(a, DEFAULT_RATES, real.x), 90);
-  assert.equal(expectedCredits(a, DEFAULT_RATES, real.y), 75); // only two videos
-  assert.equal(expectedCredits(changed, DEFAULT_RATES, real.x), 75); // settings changed since
+  assert.equal(expectedCredits(a, DEFAULT_RATES, real.y), 30); // only two videos
+  assert.equal(expectedCredits(changed, DEFAULT_RATES, real.x), 30); // settings changed since
   assert.deepEqual(realCosts([v("x", 80)], { x: changed }), {});
   assert.equal(expectedCredits({ ...a, type: "manual" }, DEFAULT_RATES, real.x), 0);
 });

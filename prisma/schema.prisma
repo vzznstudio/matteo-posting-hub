@@ -178,7 +178,7 @@ model CreditUse {
   jobId   String? // the hub job it was spent for
   groupId String? // the character / account
   kind    String // video | image
-  model   String // magi_2, seedream_5_5, nano_banana_3...
+  model   String // muse_video_2_0, seedream_5_5, nano_banana_3...
   seconds Float? // video length asked for
   credits Float
   what    String   @default("") // e.g. "clip 1 of 2", "outfit from Pinterest"
