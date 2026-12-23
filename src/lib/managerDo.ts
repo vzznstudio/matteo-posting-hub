@@ -6,9 +6,10 @@ import { approveCarousel, rejectCarousel, remakeCarousel } from "./carousels";
 import { getRealCosts } from "./costs";
 import { createPost, PostError } from "./createPost";
 import { db, getSettings } from "./db";
+import { bookFolder, stopFolder } from "./driveBatch";
 import { log } from "./log";
 import { cleanShortId, matchProfile, parseTime, Refused, shortId, whyFixed, type Do } from "./managerRules";
-import { findJob, findPost, findProfile, getProfiles, jobView, postView, when } from "./managerSee";
+import { findJob, findPost, drive, findProfile, getProfiles, jobView, postView, when } from "./managerSee";
 import { parseHandles } from "./pipeline";
 import { setMakeVideos } from "./plan";
 import { cleanPlanner, DEFAULT_ALLOT, expectedCredits, FREQUENCIES } from "./planner";
@@ -181,6 +182,13 @@ export async function act(what: Do, b: Body): Promise<object> {
       }
       await note(`Scheduled a post for ${g.name} at ${when(at, tz)}`, id);
       return { ...(id ? await after(id, tz) : {}), ...near, ...(problem ? { problem } : {}) };
+    }
+    case "book-folder": case "stop-folder": {
+      const num = Number(b.plan), book = what === "book-folder";
+      if (!Number.isSafeInteger(num) || num < 1) throw new Refused("Give the plan's number");
+      const folders = await drive(book ? bookFolder(num) : stopFolder(num));
+      await note(`Drive folder plan ${num}: ${book ? "booked" : "stopped"}`);
+      return { folders };
     }
     case "log-credits": {
       const g = matchProfile(b.profile, await getProfiles()), credits = Number(b.credits), model = text(b.model, 60), hfJobId = text(b.generation, 80);

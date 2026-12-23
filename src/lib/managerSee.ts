@@ -1,6 +1,7 @@
 import "server-only";
 // What the system manager can look at (GET /api/manager/see/<what>). Reads only. Accounts another system posts to (GTA) never show.
 import { db, getSettings } from "./db";
+import { folderStatus, planFolder } from "./driveBatch";
 import { getCarousels } from "./carousels";
 import { getCreditWeeks } from "./credits";
 import { localDate, localToUtc, plannedGroupIds } from "./pipeline";
@@ -93,7 +94,10 @@ const balances = (s: object, tz: string) => {
   return b && Object.keys(b).length ? Object.entries(b).map(([account, x]) => ({ account: Number(account), credits: x.credits, read: when(x.at, tz) })) : "not kept by the panel yet: read it in Higgsfield";
 };
 
-export async function see(what: See, q: { name?: string }) {
+/** The Drive functions explain a refusal in a plain Error: hand it on as one. */
+export const drive = <T,>(p: Promise<T>) => p.catch((e: Error) => { throw new Refused(e.message); });
+
+export async function see(what: See, q: Record<string, string | undefined>) {
   const s = await getSettings(), tz = s.timezone, now = new Date();
   switch (what) {
     case "today": {
@@ -204,6 +208,15 @@ export async function see(what: See, q: { name?: string }) {
         pages: st.pages.filter((x) => !g || x.name === g.name).map(lane), ...(g ? {} : { topics: st.topics.map(lane) }),
         best: posts.slice(0, 15).map((p) => ({ profile: p.profile, platform: p.platform, reel: `#${p.refNum}`, views: p.views, likes: p.likes, live: when(p.liveAt, tz), link: p.url, what: clip(p.summary, 100) })),
       };
+    }
+    // Reads the folder and works out the times. It keeps a numbered plan for `book-folder`, and books nothing.
+    case "folder-plan": {
+      const g = await findProfile(q.name);
+      return drive(planFolder({ profile: g.name, link: q.link, every: q.every, start: q.start, only: q.only?.split(","), caption: q.caption }));
+    }
+    case "folders": {
+      if (q.name && !/^\d+$/.test(q.name)) throw new Refused("Give the plan's number");
+      return { folders: await drive(folderStatus(q.name ? Number(q.name) : undefined)) };
     }
     case "log": {
       const rows = await db.log.findMany({ orderBy: { at: "desc" }, take: 150 });

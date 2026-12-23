@@ -12,6 +12,8 @@ hub see profile [name]           hub see characters <name>     (saves the images
 hub see reels [niche]            hub see planner
 hub see carousels                hub see credits
 hub see stats [profile]          hub see log
+hub see folders [plan]           Drive folders that are booked, or one plan
+hub see folder-plan "<profile>" <Drive folder link> --every 5h [--start "2026-12-24 18:00"] [--only instagram,tiktok] [--caption-file f]
 
 hub do retry <post> <platform>
 hub do pause <post>              hub do resume <post>
@@ -25,6 +27,7 @@ hub do posts-per-week "<profile>" <number>
 hub do videos on | off
 hub do upload <file>             prints the file's id for schedule
 hub do schedule "<profile>" <file-id>[,<file-id>] "2026-12-24 17:30" --caption-file f --title "t" [--only instagram,tiktok]
+hub do book-folder <plan>        hub do stop-folder <plan>
 hub do log-credits "<profile>" <credits> <model> --generation <Higgsfield id> [--kind image] [--seconds 15] [--what "clip 1"] [--url u]
 
 Times are Italian time. Ids are the short ones that \`hub see\` prints.`;
@@ -72,8 +75,14 @@ const caption = (f) => (f["caption-file"] ? fs.readFileSync(f["caption-file"], "
 
 async function see([what, ...args]) {
   if (!what) throw new Stop(HELP);
-  const name = args.join(" ");
-  const out = await call("GET", `see/${encodeURIComponent(what)}${name ? `?${new URLSearchParams({ name })}` : ""}`);
+  let q = { name: args.join(" ") };
+  if (what === "folder-plan") {
+    const { rest, flags: f } = split(args, ["every", "start", "only", "caption-file"]);
+    need(rest, 2, 2);
+    q = { name: rest[0], link: rest[1], every: f.every, start: f.start, only: f.only, caption: caption(f) };
+  }
+  const query = new URLSearchParams(Object.entries(q).filter(([, v]) => v));
+  const out = await call("GET", `see/${encodeURIComponent(what)}${query.size ? `?${query}` : ""}`);
   if (what !== "characters") return out;
   const dir = path.join(HOME, "work", "characters", out.profile.replace(/[^\w.-]+/g, "-"));
   fs.mkdirSync(dir, { recursive: true });
@@ -109,6 +118,7 @@ async function act([what, ...args]) {
       return { file: r.id, link: r.url, seconds: r.duration };
     }
     case "schedule": need(a, 3, 3); return change(what, { profile: a[0], media: a[1].split(","), time: a[2], caption: caption(f), title: f.title, platforms: f.only?.split(",") });
+    case "book-folder": case "stop-folder": need(a, 1, 1); return change(what, { plan: Number(a[0]) });
     case "log-credits": need(a, 3, 3); return change(what, { profile: a[0], credits: Number(a[1]), model: a[2], ...f });
     default: throw new Stop(`Not on the manager's list. Don't look for another way; pass it to Mohitaksh.\n\n${HELP}`);
   }
