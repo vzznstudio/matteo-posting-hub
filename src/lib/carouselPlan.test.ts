@@ -51,3 +51,8 @@ test("both languages, 8 to 10 slides, with captions", () => {
   assert.throws(() => checkResult({ ...good, slidesEn: slides.slice(1), slidesIt: slides.slice(1) }, 10), /8 to 10/);
   assert.throws(() => checkResult({ ...good, captionIt: " " }, 10), /captionIt is missing/);
 });
+
+test("three a day unless the settings say otherwise", () => {
+  assert.equal(cleanCarousels(null).perDay, 3);
+  assert.deepEqual(dayMinutes(cleanCarousels(null)), [9 * 60, 15 * 60 + 15, 21 * 60 + 30]);
+});
