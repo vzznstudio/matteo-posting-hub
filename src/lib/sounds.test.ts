@@ -1,16 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isPreviewHost, sameSound, volume } from "./sounds.ts";
+import { isPreviewHost, namedFirst, volume } from "./sounds.ts";
 
 test("clips come from Instagram's file servers only", () => {
   assert.ok(isPreviewHost("https://scontent-fra3-1.cdninstagram.com/o1/a.m4a?x=1") && isPreviewHost("https://video.fhan5-1.fna.fbcdn.net/a.mp4"));
   for (const bad of [undefined, "", "http://scontent.cdninstagram.com/a", "https://cdninstagram.com.evil.io/a", "https://evilfbcdn.net/a", "https://127.0.0.1/a", "file:///etc/passwd"]) assert.equal(isPreviewHost(bad), false);
 });
 
-test("a song is recognised under another id", () => {
-  assert.ok(sameSound({ title: "One Dance!", artist: "Drake" }, { title: "one dance", artist: "DRAKE" }));
-  assert.ok(!sameSound({ title: "One Dance", artist: "Drake" }, { title: "One Dance", artist: "Someone" }));
-  assert.ok(!sameSound({ title: "", artist: "" }, { title: "", artist: "" }));
+test("sounds with a real name come before unnamed ones", () => {
+  assert.deepEqual(namedFirst([{ title: "Original audio" }, { title: "Summer Place" }, { title: "Audio originale" }, { title: "Original Audio Remix" }]).map((t) => t.title), ["Summer Place", "Original Audio Remix", "Original audio", "Audio originale"]);
 });
 
 test("volumes are 0 to 100, with a default", () => {

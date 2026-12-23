@@ -1,14 +1,15 @@
 import "server-only";
-// Instagram reel sounds through Postiz (other creators' reel audio), for the Create page and the system manager.
+// Instagram sounds through Postiz, for the Create page and the system manager.
 import { postiz } from "./postiz";
-import { isPreviewHost, sameSound } from "./sounds";
+import { isPreviewHost, namedFirst } from "./sounds";
 import type { Track } from "./types";
 
 type Account = { externalId: string; name: string };
+/** original_sound = other creators' reel audio. music = songs, of which only lesser-known ones come with a clip. */
+type Kind = "original_sound" | "music";
 
-async function ask(account: Account, q: string): Promise<Track[]> {
-  // Reel sounds only: Instagram's "music" search barely covers popular songs.
-  const res = await postiz.audioSearch(account.externalId, q, "original_sound").catch((e: Error) => ({ msg: e.message, output: undefined }));
+async function ask(account: Account, q: string, kind: Kind): Promise<Track[]> {
+  const res = await postiz.audioSearch(account.externalId, q, kind).catch((e: Error) => ({ msg: e.message, output: undefined }));
   if (res.msg) {
     throw new Error(/expired token|disconnected/i.test(res.msg)
       ? `${account.name}'s Instagram connection has expired. Reconnect it in Postiz, then press Refresh in Setup.`
@@ -26,17 +27,18 @@ async function ask(account: Account, q: string): Promise<Track[]> {
     .filter((t) => t.id);
 }
 
-/** Sounds with a clip to play and mix. An empty search is Instagram's trending list, which comes without clips. */
-export const searchSounds = async (account: Account, q: string) => (await ask(account, q)).filter((t) => t.previewUrl);
+/** Reel sounds with a clip to play and mix; an empty search is Instagram's trending list. Popular songs are barely in "music", so reels only. */
+export const searchSounds = async (account: Account, q: string) => (await ask(account, q, "original_sound")).filter((t) => t.previewUrl);
 
-const TRENDING = 12;
-/** What is trending now, most popular first, each with its clip: Instagram gives those for searches only, so each one is searched by name. */
-export async function trendingSounds(account: Account) {
-  const list = (await ask(account, "")).slice(0, TRENDING);
-  const found = await Promise.all(list.map(async (t) => {
-    if (t.previewUrl) return t;
-    const hits = await searchSounds(account, `${t.title} ${t.artist}`.trim()).catch(() => []);
-    return hits.find((h) => h.id === t.id) ?? hits.find((h) => sameSound(h, t)) ?? null;
-  }));
-  return found.filter((t): t is Track => !!t && isPreviewHost(t.previewUrl));
+/**
+ * What the manager picks from: sounds that can be mixed in (`usable`) and, without a search, the names of the songs trending now.
+ * Instagram gives no clip for those songs, but creators' reels often carry one: search the name.
+ */
+export async function soundChoices(account: Account, q: string) {
+  const [reels, songs] = await Promise.all([ask(account, q, "original_sound"), ask(account, q, "music").catch(() => [])]);
+  const withClip = (t: Track) => isPreviewHost(t.previewUrl);
+  return {
+    usable: [...namedFirst(reels.filter(withClip)), ...songs.filter(withClip)],
+    trendingSongs: q ? [] : songs.map((t) => `${t.title} (${t.artist})`),
+  };
 }

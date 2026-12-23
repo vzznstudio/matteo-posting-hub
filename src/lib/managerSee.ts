@@ -8,10 +8,9 @@ import { localDate, localToUtc, plannedGroupIds } from "./pipeline";
 import { cleanPlanner, DEFAULT_ALLOT, expectedCredits } from "./planner";
 import { getPlannerData } from "./queries";
 import { getReelQueue } from "./queueData";
-import { searchSounds, trendingSounds } from "./reelSounds";
+import { soundChoices } from "./reelSounds";
 import { analyse } from "./stats";
 import { getStatistics } from "./statsData";
-import { isPreviewHost } from "./sounds";
 import { publicMediaUrl } from "./storage";
 import { byPlatform, type Track } from "./types";
 import { getWeekPlan } from "./week";
@@ -227,8 +226,8 @@ export async function see(what: See, q: Record<string, string | undefined>) {
       const g = await findProfile(q.name);
       const account = g.accounts.find((a) => a.platform === "instagram" && a.provider === "postiz" && a.active);
       if (!account) throw new Refused(`${g.name} has no Instagram account to look for sounds with`);
-      const found = await (q.search ? searchSounds(account, q.search) : trendingSounds(account)).catch((e: Error) => { throw new Refused(e.message); });
-      return { profile: g.name, list: q.search ? `search: ${q.search}` : "trending on Instagram now, most popular first", sounds: found.filter((t) => isPreviewHost(t.previewUrl)).slice(0, 20) };
+      const { usable, trendingSongs } = await soundChoices(account, q.search ?? "").catch((e: Error) => { throw new Refused(e.message); });
+      return { profile: g.name, list: q.search ? `search: ${q.search}` : "trending on Instagram now", sounds: usable.slice(0, 30), ...(q.search ? {} : { trendingSongs, note: "The songs have no clip here: search a name to find a reel that uses it" }) };
     }
     case "log": {
       const rows = await db.log.findMany({ orderBy: { at: "desc" }, take: 150 });

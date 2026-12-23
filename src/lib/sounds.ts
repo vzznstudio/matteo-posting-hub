@@ -1,8 +1,7 @@
 // Pure rules for reel sounds.
-const words = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-/** The same song under another id: equal title and artist. */
-export const sameSound = (a: { title: string; artist: string }, b: { title: string; artist: string }) => !!words(a.title) && words(a.title) === words(b.title) && words(a.artist) === words(b.artist);
+/** "Original audio" is a sound nobody named, often someone talking: those go last. */
+const unnamed = (title: string) => !title.trim() || /^(original (audio|sound)|audio originale|untitled)$/i.test(title.trim());
+export const namedFirst = <T extends { title: string }>(all: T[]) => [...all.filter((t) => !unnamed(t.title)), ...all.filter((t) => unnamed(t.title))];
 
 /** Clips are only fetched from Instagram's own file servers. */
 export function isPreviewHost(url: string | undefined) {
