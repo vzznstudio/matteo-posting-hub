@@ -30,6 +30,10 @@ Posts on top of the weekly plan (a one-off, a series) are generate jobs, with th
 
 `/statistics` shows how those posts do on Instagram and YouTube and where to focus. `src/lib/statsData.ts` reads views and likes through Postiz every morning (`PostStat`, one row per post and day); `src/lib/stats.ts` compares topics and pages by their median post.
 
+## Drive folders
+
+"Post this Drive folder on Stella every 5 hours", asked for in chat: `hub.mjs folder-plan` reads a folder shared as "Anyone with the link" and returns the times, `book-folder` books them after a yes, `stop-folder` takes back what hasn't gone out. The hub copies one reel every 3 minutes (Postiz takes 90 new posts an hour) and books each as a normal post, so they are in the Queue. Missing captions are written a day before each reel. Code: `src/lib/driveBatch.ts`; how Claude uses it: `runner/schedule-folder/SKILL.md`.
+
 ## Deploy on Easypanel
 
 1. **Postgres service**: create one, then copy its *internal* connection URL.

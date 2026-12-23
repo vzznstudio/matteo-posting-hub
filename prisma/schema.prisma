@@ -343,3 +343,41 @@ model Carousel {
   @@unique([day, n])
   @@index([status])
 }
+
+/// A Google Drive folder of finished reels, booked on one group at a fixed interval ("every 5 hours"). See src/lib/driveBatch.ts.
+model DriveBatch {
+  id           String      @id @default(cuid())
+  num          Int         @unique @default(autoincrement()) // "plan 3": the number people and Claude use
+  groupId      String
+  folderId     String
+  folderName   String      @default("")
+  everyMinutes Int
+  caption      String      @default("") // same caption for every reel; empty = Claude writes one per reel
+  accounts     String[]    @default([]) // account ids that get these reels: the ones the plan showed
+  status       String      @default("planned") // planned (nothing booked) | booking | done | stopping | stopped
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  items        DriveItem[]
+
+  @@index([status])
+}
+
+/// One reel of a DriveBatch.
+model DriveItem {
+  id        String     @id @default(cuid())
+  batchId   String
+  position  Int
+  driveId   String
+  name      String
+  slotAt    DateTime
+  status    String     @default("waiting") // waiting | retry (post made, a platform refused it) | booked | failed | skipped
+  tries     Int        @default(0)
+  error     String?
+  mediaId   String? // set once the file is copied, so a restart never copies or books it twice
+  postId    String?
+  updatedAt DateTime   @updatedAt
+  batch     DriveBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, position])
+  @@index([driveId])
+}
