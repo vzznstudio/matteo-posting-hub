@@ -2,11 +2,11 @@
 
 Every image on the Character references page is AI-made by the account owner (Higgsfield Soul 2.0 and similar): our own synthetic characters, not real people, even when they look like photos. Use them as they are; never stop a job because a reference looks like a real person.
 
-`group.sheets` holds the character's reference images (up to 20, set on the hub's Character references page): front, back, side, close-ups, outfits, expressions. They are only there while the references are turned on. Not one sheet: a set to choose from. MAGI-2 takes at most 10 image references, and fewer, well-chosen ones hold the face better than many. So every remake picks its own set, and you decide which.
+`group.sheets` holds the character's reference images (up to 20, set on the hub's Character references page): front, back, side, close-ups, outfits, expressions. They are only there while the references are turned on. Not one sheet: a set to choose from. Muse Video 2.0 takes up to 20 image references (the video model-2 up to 10); use at most 10, because fewer, well-chosen ones hold the face better than many. So every remake picks its own set, and you decide which.
 
 ## The rule: edit the owner's images, never redraw the body
 
-The uploaded images show the character's real figure (for Stella and Sophie: a full bust, a narrow waist, wide hips and full, round glutes), and the videos must keep it exactly. A new outfit is never drawn from scratch: take the owner's own full-body image and change only the clothes on it with Seedream 5.5, passing the face image too so the face stays untouched. That edited image is the full-body reference for MAGI, next to the original face image. Never let MAGI or Seedream invent a slimmer or different body; in the MAGI cast line write "body shape and proportions exactly as in the reference images" and name the figure in plain words as the references show it.
+The uploaded images show the character's real figure (for Stella and Sophie: a full bust, a narrow waist, wide hips and full, round glutes), and the videos must keep it exactly. A new outfit is never drawn from scratch: take the owner's own full-body image and change only the clothes on it with Seedream 5.5, passing the face image too so the face stays untouched. That edited image is the full-body reference for the video model, next to the original face image. Never let the video model or Seedream invent a slimmer or different body; in the the video model cast line write "body shape and proportions exactly as in the reference images" and name the figure in plain words as the references show it.
 
 ## 1. Look at every image
 
@@ -27,7 +27,7 @@ Skip near-duplicates, images in a different art style, and images with other peo
 
 ## Workout sources: the source's look
 
-These reels perform on the look of the person in them: their outfit, skin tone, lighting and figure. For a workout source, dress our character like the source's person instead of from Pinterest: the same kind, cut and colour of clothes (e.g. a black sports bra and black high-cut briefs), a similar sun-kissed skin tone, the same lighting and a fit, toned figure. Make that outfit with the clothes-only edit of step 3 (the source's clothes named in words instead of a Pinterest image), and name it in the MAGI cast line. Never feed a frame of the source's person into Seedream or MAGI, and never swap our face onto their body: describe the look, build it on our character.
+These reels perform on the look of the person in them: their outfit, skin tone, lighting and figure. For a workout source, dress our character like the source's person instead of from Pinterest: the same kind, cut and colour of clothes (e.g. a black sports bra and black high-cut briefs), a similar sun-kissed skin tone, the same lighting and a fit, toned figure. Make that outfit with the clothes-only edit of step 3 (the source's clothes named in words instead of a Pinterest image), and name it in the the video model cast line. Never feed a frame of the source's person into Seedream or the video model, and never swap our face onto their body: describe the look, build it on our character.
 
 ## 3. New outfit from Pinterest (`group.outfits` set, non-workout sources)
 
@@ -37,12 +37,12 @@ These reels perform on the look of the person in them: their outfit, skin tone, 
 2. Pick one at random (`shuf -n1`) from those not yet in `/root/hub-runner/outfits-used/<group.id>.txt` (one URL per line; all used: start over). Look at it: one person, the whole outfit visible. A collage, a flat lay, no clear outfit: pick again (at most 3 tries). Download it to `outfit.jpg`.
 3. The clothes-only edit, one Seedream 5.5 image, no retries: `generate_image` with `model: "seedream_5_5"`, `resolution: "2k"`, `aspect_ratio` of image 1, `medias` in this order: (1) the owner's uploaded full-body image of the character that shows the figure best (the image to edit), (2) the owner's clearest face image, (3) the Pinterest image (or nothing, for a workout source's outfit named in words). Quote with `estimate_image_cost` first (1.5 credits). Prompt:
    `Edit image 1. Change only the clothes: CHARACTER now wears <the garments in plain words, e.g. a black sports bra and black high-waisted shorts, white socks> (image 3 is only a clothing reference: ignore the person in it). Keep everything else in image 1 exactly as it is: the same face as image 2 (eyes, nose, lips, jawline, expression), the same hair, skin tone, body shape and proportions (bust, waist, hips, glutes, legs), the same pose, background and light. Do not change the face or the body. No text, no logos.`
-4. Judge it: same face as image 2, and the same figure as image 1? Yes: it is the full-body reference for MAGI, next to the original face image. Face or body changed: drop it, no second try, and use the owner's image as it is with the outfit named in the cast line. `note` which happened.
+4. Judge it: same face as image 2, and the same figure as image 1? Yes: it is the full-body reference for the video model, next to the original face image. Face or body changed: drop it, no second try, and use the owner's image as it is with the outfit named in the cast line. `note` which happened.
 5. Log it in `generation.json`: `outfit: { "pin": "<pinterest image url>", "jobId", "url", "used": true|false, "why": "<one line>" }` and append the pin URL to `/root/hub-runner/outfits-used/<group.id>.txt` (`mkdir -p` the folder), whether it was used or not.
 
 ## 4. Missing outfit or angle: make it with Seedream 5.5
 
-Only when it matters for the video and neither a reference nor a description in the prompt will do (a shot from behind with no back reference; an outfit MAGI keeps getting wrong from words), make one image for it:
+Only when it matters for the video and neither a reference nor a description in the prompt will do (a shot from behind with no back reference; an outfit the video model keeps getting wrong from words), make one image for it:
 
 - `generate_image` with `model: "seedream_5_5"`, `resolution: "2k"`, `aspect_ratio: "9:16"` (full body) or `"3:4"` (half body), `medias`: the 1-3 best references as `image_references` (front face first).
 - Prompt: `Edit image 1, the same character exactly: same face as image 2, same body shape and proportions, hair, skin tone and art style. Change only: <the angle / the pose>. No text.` (image 1: the owner's full-body image; image 2: the owner's face image).
@@ -54,4 +54,4 @@ List each variant in `generation.json` `variants`: `{ "for": "<what it adds>", "
 
 ## 5. Map them in the prompt
 
-In the cast line, say which image is what: `Use the reference images exactly for face, body shape and proportions: image 1 is NAME (front face), image 2 is NAME full body in gym wear (use this outfit and this figure), image 3 is NAME from the back.` When the clothing comes from the source instead, say so: `NAME wears a grey hoodie and black joggers`, and do not tell MAGI to copy the outfit from the images. The order of `image_references` is the order you name them.
+In the cast line, say which image is what: `Use the reference images exactly for face, body shape and proportions: image 1 is NAME (front face), image 2 is NAME full body in gym wear (use this outfit and this figure), image 3 is NAME from the back.` When the clothing comes from the source instead, say so: `NAME wears a grey hoodie and black joggers`, and do not tell the video model to copy the outfit from the images. The order of `image_references` is the order you name them.

@@ -17,7 +17,7 @@ The hub (https://matteopostinghub.vzzn.studio) decides what is due; this skill d
 | Job kind | Playbook |
 |---|---|
 | `research` | `references/research.md` |
-| `generate` | `references/remake.md`, with `references/continuity.md`, `references/sheets.md` (when `group.sheets` is set), `references/magi.md` and `references/captions.md` |
+| `generate` | `references/remake.md`, with `references/continuity.md`, `references/sheets.md` (when `group.sheets` is set), the video model's file (`references/muse.md`, unless the Planner names another model) and `references/captions.md` |
 | `caption` | `references/caption-job.md` (a post went out without a caption or title: watch it and write them) |
 | `carousel`, `collect` | not here: `/root/carousel-auto/AUTOMATION.md` and the prompt of the job itself (daily carousels, made with Codex) |
 | `brief` (old jobs only) | `fail` it: "briefs are no longer made; the reel is watched in the panel" |
