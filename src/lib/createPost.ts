@@ -6,6 +6,7 @@ import { CAROUSEL_MAX } from "./rules";
 export type NewPost = {
   groupId: string; format: string; caption?: string; title?: string; music?: Track | null; mediaIds: string[];
   scheduledAt?: string | Date | null; mode?: "schedule" | "now" | "draft"; excludedAccountIds?: string[]; referenceId?: string | null; carouselId?: string | null;
+  captionDueAt?: Date; // when Claude writes a missing caption; default: before everything else
 };
 
 export class PostError extends Error { constructor(msg: string, public id?: string) { super(msg); } }
@@ -51,7 +52,7 @@ export async function createPost(b: NewPost) {
 
   // No caption or title: Claude watches the video and writes them (a caption job, ahead of the long video jobs).
   if (b.mode !== "draft" && (!post.caption.trim() || !post.title.trim())) {
-    await db.job.create({ data: { kind: "caption", postId: post.id, groupId: group.id, dueAt: new Date(Date.now() - 86400_000), note: "Waiting to write a caption" } });
+    await db.job.create({ data: { kind: "caption", postId: post.id, groupId: group.id, dueAt: b.captionDueAt ?? new Date(Date.now() - 86400_000), note: "Waiting to write a caption" } });
   }
   if (b.mode === "draft") return post;
   try {

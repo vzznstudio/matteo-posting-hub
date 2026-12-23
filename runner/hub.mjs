@@ -12,6 +12,11 @@
 //   node hub.mjs tracker-url                         the read-only tracker connector's URL, to add in claude.ai (keep it private)
 //   node hub.mjs post <jobId> <mediaId> [--caption-file f] [--title "t"]   send a generate job's video for approval
 //   node hub.mjs carousel <jobId> <result.json>      a finished daily carousel: slides, captions, sources
+//   node hub.mjs folder-plan <profile> <drive link> --every 5h [--start "2026-12-24 18:00"] [--only instagram,tiktok] [--caption-file f]
+//                                                    a Drive folder of reels at a fixed interval: the plan only, books nothing
+//   node hub.mjs book-folder <plan>                  book that plan, once a person said yes to it
+//   node hub.mjs stop-folder <plan>                  stop it and take back the posts that haven't gone out
+//   node hub.mjs folders                             every booked folder and how far it is
 //   node hub.mjs done <jobId> ["<note>"]
 //   node hub.mjs fail <jobId> "<reason>"
 //   node hub.mjs defer <jobId> <minutes> "<reason>"
@@ -103,11 +108,19 @@ async function main() {
     case "replace-media": out = await call("POST", `/api/agent/posts/${a[0]}/media`, { mediaId: a[1] }); break;
     // retry <postId> <accountId>: send one failed channel of a post again (the Queue's Retry button)
     case "retry": out = await call("POST", `/api/agent/posts/${a[0]}/retry`, { accountId: a[1] }); break;
+    case "folder-plan": {
+      const capFile = flag(a, "--caption-file");
+      out = await call("POST", "/api/agent/batches", { profile: a[0], link: a[1], every: flag(a, "--every"), start: flag(a, "--start"), only: flag(a, "--only")?.split(","), caption: capFile ? fs.readFileSync(capFile, "utf8") : "" });
+      break;
+    }
+    case "book-folder": out = await call("POST", `/api/agent/batches/${Number(a[0])}`, { action: "book" }); break;
+    case "stop-folder": out = await call("POST", `/api/agent/batches/${Number(a[0])}`, { action: "stop" }); break;
+    case "folders": out = await call("GET", "/api/agent/batches"); break;
     case "done": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "done", ...(a[1] ? { note: a.slice(1).join(" ") } : {}) }); break;
     case "fail": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "failed", error: a.slice(1).join(" ") || "failed" }); break;
     case "defer": out = await call("POST", `/api/agent/jobs/${a[0]}`, { status: "deferred", retryInMinutes: Number(a[1]) || 60, error: a.slice(2).join(" ") }); break;
     default:
-      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|retry|done|fail|defer ...");
+      console.error("usage: hub.mjs job|note|upload|reference|post|render|credits|caption|replace-media|retry|folder-plan|book-folder|stop-folder|folders|done|fail|defer ...");
       process.exit(1);
   }
   console.log(JSON.stringify(out));
