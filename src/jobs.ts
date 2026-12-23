@@ -2,6 +2,7 @@
 // and the weekly research job for Claude on the VPS.
 import { runCleanup } from "./lib/cleanup";
 import { syncStatuses } from "./lib/publish";
+import { runStories } from "./lib/stories";
 import { ensureWeeklyResearch } from "./lib/jobs-db";
 import { ensureWeeklyPlan, releaseJobs, runDaily } from "./lib/plan";
 import { runCarousels } from "./lib/carousels";
@@ -14,6 +15,7 @@ const safe = (fn: () => Promise<unknown>, label: string) => () =>
 if (process.env.DATABASE_URL) {
   setInterval(safe(runCleanup, "cleanup"), 60 * 60 * 1000);
   setInterval(safe(syncStatuses, "status-sync"), 5 * 60 * 1000);
+  setInterval(safe(runStories, "stories"), 2 * 60 * 1000); // a story after every Instagram post
   setTimeout(safe(runCleanup, "cleanup"), 30_000);
   setInterval(safe(readStats, "stats"), 15 * 60 * 1000); // every morning: views and likes of our posts, a batch at a time
   setTimeout(safe(readStats, "stats"), 120_000);

@@ -19,6 +19,7 @@ One composer that publishes to every channel in a group: Instagram, Facebook Pag
 - Editing a time: Postiz copies are deleted and recreated; Postforme copies are updated in place.
 - Platform rules (`src/lib/rules.ts`): a reel is one video; a carousel is 2–10 items. YouTube skips carousels; Facebook and TikTok skip carousels that contain video.
 - Statuses are checked every 5 minutes, and whenever the Queue opens.
+- Stories (`src/lib/stories.ts`): when a post goes live on Instagram, a story follows on the same account a few minutes later, with the same video (its first minute) or a carousel's first picture. Switch: Settings, "Instagram story after every post". Posts published while it is off get none. Instagram doesn't let outside tools link a story to the post.
 
 ## Viral pipeline
 

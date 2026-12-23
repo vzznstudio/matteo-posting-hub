@@ -73,7 +73,7 @@ export async function getPosts(): Promise<PostDTO[]> {
     include: {
       group: true,
       media: { include: { media: true }, orderBy: { position: "asc" } },
-      targets: { include: { account: true } },
+      targets: { include: { account: true, story: { select: { status: true, error: true } } } },
     },
   });
   const tz = (await getSettings()).timezone;
@@ -92,7 +92,7 @@ export async function getPosts(): Promise<PostDTO[]> {
     status: p.status,
     media: p.media.map((pm) => toMedia(pm.media)),
     targets: p.targets
-      .map((t) => ({ accountId: t.accountId, enabled: t.enabled, status: t.status, error: t.error, url: t.url, account: toAccount(t.account) }))
+      .map((t) => ({ accountId: t.accountId, enabled: t.enabled, status: t.status, error: t.error, url: t.url, story: t.story, account: toAccount(t.account) }))
       .sort((a, b) => byPlatform(a.account, b.account)),
   }));
 }

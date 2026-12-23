@@ -14,6 +14,8 @@ import { api, Avatar, Button, formatWhen, Modal, PageHeader, STATUS_STYLE, Toggl
 import { PhonePreview } from "./PhonePreview";
 import { MediaTile } from "./MediaTile";
 
+const STORY_LABEL: Record<string, string> = { waiting: "Story coming up", sending: "Story being posted", posted: "Story posted", failed: "Story failed", skipped: "No story" };
+
 export function QueueClient({ posts: initial, groups, folders }: { posts: PostDTO[]; groups: GroupDTO[]; folders: FolderDTO[] }) {
   const router = useRouter();
   const toast = useToast();
@@ -409,6 +411,11 @@ function Detail({ post, onClose, onRemove }: { post: PostDTO; onClose: () => voi
                         <span className={`size-1.5 rounded-full ${st.dot}`} /> {st.label} · <span className="text-muted">{PLATFORM_LABEL[t.account.platform]}</span>
                       </div>
                       {t.error && <p className={`mt-1 text-[12px] break-words ${isSwitchedOff(t) ? "text-faint" : "text-warn"}`}>{t.error}</p>}
+                      {t.story && (
+                        <p className={`mt-1 text-[12px] break-words ${t.story.status === "failed" ? "text-warn" : "text-muted"}`}>
+                          {STORY_LABEL[t.story.status] ?? "Story"}{t.story.error ? `: ${t.story.error}` : ""}
+                        </p>
+                      )}
                       {/* Skipped while its account was off, and the account is on again: send it now if its time has passed. */}
                       {isSwitchedOff(t) && t.enabled && t.account.active && (
                         <Button

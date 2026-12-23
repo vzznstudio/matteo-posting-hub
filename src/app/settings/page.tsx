@@ -20,6 +20,7 @@ export default async function SettingsPage() {
           purgeDays: s.purgeDays,
           youtubePrivacy: s.youtubePrivacy,
           tiktokPrivacy: s.tiktokPrivacy,
+          stories: s.stories,
           defaultPostTime: s.defaultPostTime,
         }}
         stats={{ accounts, groups, media, posts }}

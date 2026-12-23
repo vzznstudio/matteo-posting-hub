@@ -62,6 +62,7 @@ export type TargetDTO = {
   status: string;
   error: string | null;
   url: string | null;
+  story: { status: string; error: string | null } | null; // the Instagram story that follows the post
   account: AccountDTO;
 };
 

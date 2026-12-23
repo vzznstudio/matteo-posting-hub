@@ -133,6 +133,7 @@ model PostTarget {
   statsAt   DateTime? // last time its numbers were asked for
   statsError String? // why the last reading gave none
   stats     PostStat[]
+  story     Story?
   post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -162,6 +163,7 @@ model Settings {
   purgeDays       Int     @default(30)
   youtubePrivacy  String  @default("public")
   tiktokPrivacy   String  @default("public")
+  stories         Boolean @default(false) // while on, every Instagram post is followed by a story of it; see src/lib/stories.ts
   defaultPostTime String  @default("18:00")
   timezone        String  @default("Europe/Rome")
   planner         Json? // credits + posting planner, see src/lib/planner.ts
@@ -380,4 +382,20 @@ model DriveItem {
 
   @@unique([batchId, position])
   @@index([driveId])
+}
+
+/// The story that follows an Instagram post. Added when the post goes live, while Settings.stories is on.
+model Story {
+  id        String     @id @default(cuid())
+  targetId  String     @unique
+  status    String     @default("waiting") // waiting | sending | posted | failed | skipped
+  remoteId  String? // Postiz post id
+  url       String?
+  error     String?
+  tries     Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  target    PostTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([status])
 }

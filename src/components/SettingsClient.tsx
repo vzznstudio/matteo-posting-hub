@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ScrollText } from "lucide-react";
-import { api, Button, PageHeader, useToast } from "./ui";
+import { api, Button, PageHeader, Toggle, useToast } from "./ui";
 
-type S = { autoTrashDays: number; purgeDays: number; youtubePrivacy: string; tiktokPrivacy: string; defaultPostTime: string };
+type S = { autoTrashDays: number; purgeDays: number; youtubePrivacy: string; tiktokPrivacy: string; stories: boolean; defaultPostTime: string };
 
 export function SettingsClient({ settings, stats }: { settings: S; stats: { accounts: number; groups: number; media: number; posts: number } }) {
   const router = useRouter();
@@ -75,6 +75,9 @@ export function SettingsClient({ settings, stats }: { settings: S; stats: { acco
         </Row>
         <Row label="TikTok visibility">
           <Select value={s.tiktokPrivacy} onChange={(v) => set("tiktokPrivacy", v)} options={["public", "followers", "friends", "private"]} label="TikTok visibility" />
+        </Row>
+        <Row label="Instagram story after every post" hint="The same video, or a carousel's first picture, a few minutes after the post">
+          <Toggle label="Instagram story after every post" checked={s.stories} onChange={(v) => set("stories", v)} />
         </Row>
       </Block>
 

@@ -362,16 +362,19 @@ async function refreshAggregate(postId: string, publishedAt?: Date) {
   });
 }
 
-/** Marks a target published and gives it its posted ID (nth post on that account). Returns the ID. */
+/** Marks a target published and gives it its posted ID (nth post on that account). On Instagram its story is queued with it. Returns the ID. */
 async function markPublished(t: { id: string; accountId: string; account: { handle: string | null; name: string; platform: string }; post: { scheduledAt: Date | null; referenceId: string | null } }, url: string | null) {
   const at = t.post.scheduledAt ?? new Date();
   const [n, ref, s] = await Promise.all([
     db.postTarget.count({ where: { accountId: t.accountId, postedId: { not: null } } }),
     t.post.referenceId ? db.reference.findUnique({ where: { id: t.post.referenceId }, select: { num: true } }) : null,
-    db.settings.findUnique({ where: { id: 1 }, select: { timezone: true } }),
+    db.settings.findUnique({ where: { id: 1 }, select: { timezone: true, stories: true } }),
   ]);
   const pid = postedId(t.account, n + 1, ref?.num ?? null, at, s?.timezone || "Europe/Rome");
-  await db.postTarget.update({ where: { id: t.id }, data: { status: "published", url, postedId: pid, postedAt: at } });
+  await db.postTarget.update({ where: { id: t.id }, data: {
+    status: "published", url, postedId: pid, postedAt: at,
+    ...(t.account.platform === "instagram" && s?.stories ? { story: { connectOrCreate: { where: { targetId: t.id }, create: {} } } } : {}),
+  } });
   return pid;
 }
 

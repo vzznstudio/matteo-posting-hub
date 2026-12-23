@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bakeArgs, cleanSegments, editGraph } from "./video.ts";
+import { bakeArgs, cleanSegments, editGraph, fitsStory, storyArgs } from "./video.ts";
 
 test("cleanSegments clamps to the clip and drops slivers, keeping order", () => {
   const s = cleanSegments([{ start: 20, end: 99 }, { start: -3, end: 5 }, { start: 7, end: 7.1 }], 30);
@@ -36,4 +36,22 @@ test("bakeArgs mixes the looped sound with the original audio, or uses the sound
   assert.match(alone, /-filter_complex \[1:a\]volume=1\.00\[a\] /);
   assert.match(alone, /-c:v copy/);
   assert.equal(bakeArgs("v.mp4", "s", "o", { music: 1, original: 1, hasAudio: false, h264: true }).join(" ").includes("[0:a]"), false);
+});
+
+test("fitsStory: upright 9:16, up to a minute and 100 MB, goes up unchanged", () => {
+  const p = { width: 1080, height: 1920, duration: 30 };
+  assert.ok(fitsStory(p, 5e6));
+  assert.ok(!fitsStory({ ...p, duration: 75 }, 5e6));
+  assert.ok(!fitsStory({ ...p, height: 1350 }, 5e6));
+  assert.ok(!fitsStory(p, 2e8));
+  assert.ok(!fitsStory({ ...p, duration: null }, 5e6));
+});
+
+test("storyArgs: pictures give one frame, videos stop before a minute and keep their sound", () => {
+  const pic = storyArgs("a.png", "b.jpg", { video: false, hasAudio: false });
+  assert.ok(pic.includes("-frames:v") && !pic.includes("-t"));
+  const vid = storyArgs("a.mp4", "b.mp4", { video: true, hasAudio: true });
+  assert.equal(vid[vid.indexOf("-t") + 1], "59.5");
+  assert.ok(vid.includes("0:a:0"));
+  assert.ok(!storyArgs("a.mp4", "b.mp4", { video: true, hasAudio: false }).includes("0:a:0"));
 });

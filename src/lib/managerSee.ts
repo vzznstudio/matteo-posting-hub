@@ -36,7 +36,7 @@ export async function getProfiles() {
 export type Profile = Awaited<ReturnType<typeof getProfiles>>[number];
 export const findProfile = async (name: unknown) => matchProfile(name, await getProfiles());
 
-const POST = { group: { select: { name: true, tiktokDraft: true } }, media: { include: { media: true }, orderBy: { position: "asc" as const } }, targets: { include: { account: true } } };
+const POST = { group: { select: { name: true, tiktokDraft: true } }, media: { include: { media: true }, orderBy: { position: "asc" as const } }, targets: { include: { account: true, story: { select: { status: true, error: true } } } } };
 const oursOnly = { account: { offPanel: false } };
 
 /** The one post a short id means. A post with a channel of another system isn't the manager's. */
@@ -62,6 +62,7 @@ export function postView(p: PostRow, tz: string, full = false) {
     title: p.title || null, caption: full ? p.caption : clip(p.caption, 90),
     platforms: [...p.targets].sort((a, b) => byPlatform(a.account, b.account)).filter((t) => t.enabled).map((t) => ({
       platform: t.account.platform, status: t.status, ...(t.url ? { link: t.url } : {}), ...(t.error ? { reason: clip(t.error, 300) } : {}),
+      ...(t.story ? { story: t.story.status, ...(t.story.error ? { storyReason: clip(t.story.error, 300) } : {}) } : {}),
       ...(t.account.platform === "tiktok" && p.group?.tiktokDraft ? { note: "arrives as a draft in the TikTok app" } : {}),
     })),
     ...(p.music ? { sound: `${(p.music as Track).title} (${(p.music as Track).artist})` } : {}),

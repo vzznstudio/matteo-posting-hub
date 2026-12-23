@@ -159,3 +159,22 @@ export function makePreview(input: string, output: string) {
   }
   return p;
 }
+
+const STORY_MAX_S = 60, STORY_MAX_BYTES = 100 * 1024 * 1024; // Instagram's limits for a story video
+
+/** Can this video go up as a story unchanged: upright 9:16, at most a minute, not too big? */
+export const fitsStory = (p: Pick<Probe, "width" | "height" | "duration">, bytes: number) =>
+  !!p.width && !!p.height && Math.abs(p.width / p.height - 9 / 16) < 0.01 && p.duration != null && p.duration <= STORY_MAX_S && bytes <= STORY_MAX_BYTES;
+
+/** ffmpeg args for a 1080x1920 story: the whole picture or video, on a blurred copy of itself. Videos stop at a minute. */
+export function storyArgs(input: string, output: string, o: { video: boolean; hasAudio: boolean }) {
+  const graph = "[0:v]split[a][b];[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=12,scale=1080:1920,setsar=1[bg];"
+    + "[b]scale=1080:1920:force_original_aspect_ratio=decrease,setsar=1[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]";
+  const head = ["-y", "-v", "error", "-i", input, "-filter_complex", graph, "-map", "[v]"];
+  if (!o.video) return [...head, "-frames:v", "1", "-q:v", "2", output];
+  return [...head, ...(o.hasAudio ? ["-map", "0:a:0", ...AUDIO_OUT] : []), "-t", String(STORY_MAX_S - 0.5), "-r", "30",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "10M", "-bufsize", "20M", "-movflags", "+faststart", output];
+}
+
+export const makeStory = (input: string, output: string, o: { video: boolean; hasAudio: boolean }) =>
+  run("ffmpeg", storyArgs(input, output, o), { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
