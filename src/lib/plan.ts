@@ -110,7 +110,7 @@ export async function planWeek(offset = 1, now = new Date(), opts: { day?: { y: 
     const all = groupSlots(g.id, planned, planner, tz, now, offset + 1).filter((t) => t >= start && t < end);
     const [mine, posts] = await Promise.all([
       db.assignment.findMany({ where: { groupId: g.id, status: { in: ["planned", "made"] }, slotAt: { gte: windowStart, lt: end } } }),
-      db.post.findMany({ where: { groupId: g.id, scheduledAt: { gte: start, lt: end } }, select: { scheduledAt: true } }),
+      db.post.findMany({ where: { groupId: g.id, scheduledAt: { gte: start, lt: end }, referenceId: { not: null } }, select: { scheduledAt: true } }), // posts made by hand or from a Drive folder have their own plan: they never take a research slot
     ]);
     const taken = new Set([...mine.filter((a) => a.slotAt! >= start).map((a) => a.slotAt!.getTime()), ...posts.map((p) => p.scheduledAt!.getTime())]);
     const free = all.filter((t) => postsOn(planner, g.folderId, dayKey(localDate(t, tz))) && !taken.has(t.getTime()) && t.getTime() >= now.getTime() + lead && (!dayStart || (t >= dayStart && t < dayEnd!)));
