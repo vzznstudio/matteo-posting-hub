@@ -65,13 +65,13 @@ export function PlannerClient({ view, groups, folders, planner, extras, held, re
     <div className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:pt-12">
       <PageHeader
         title="Planner"
-        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits, at what its videos really cost over the last 30 days." : "Each group posts its weekly videos to all its platforms, 16:00 to 18:00, heavier on Friday to Sunday."}
+        sub={view === "credits" ? "One video per group, posted to all its platforms. What each group costs in Higgsfield credits, at what its videos really cost over the last 30 days." : "The research system's plan: each group posts its weekly videos to all its platforms, 16:00 to 18:00, heavier on Friday to Sunday. Posts you add yourself are under Manual."}
         actions={
           <PlannerTabs view={view} />
         }
       />
       {view === "credits" ? (
-        <Credits cfg={{ ...cfg, priority: planner.priority, onlyDays: planner.onlyDays }} setCfg={setCfg} folders={folders} planFolders={planFolders} slots={slots} allotOf={allotOf} setAllot={setAllot} extras={extras.filter((e) => e.generated)} held={held} real={real} spent={spent} today={today} />
+        <Credits cfg={{ ...cfg, priority: planner.priority, onlyDays: planner.onlyDays }} setCfg={setCfg} folders={folders} planFolders={planFolders} slots={slots} allotOf={allotOf} setAllot={setAllot} extras={extras} held={held} real={real} spent={spent} today={today} />
       ) : (
         <Posts planFolders={planFolders} slots={slots} allotOf={allotOf} extras={extras} held={held} today={today} />
       )}

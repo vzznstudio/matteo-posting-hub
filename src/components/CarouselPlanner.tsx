@@ -23,8 +23,8 @@ const STATE: Record<string, { label: string; dot: string; text: string }> = {
   open: { label: "Not made yet", dot: "bg-line-strong", text: "text-faint" },
   off: { label: "Not planned", dot: "bg-line-strong", text: "text-faint" },
 };
-const shift = (iso: string, n: number) => { const [y, m, d] = iso.split("-").map(Number); return isoDay(y, m, d + n); };
-const nice = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+export const shiftDay = (iso: string, n: number) => { const [y, m, d] = iso.split("-").map(Number); return isoDay(y, m, d + n); };
+export const niceDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 
 /** The carousels' own week, apart from the videos: read only, settings and approval are on the Carousels page. */
 export function CarouselPlanner({ config: c, timezone: tz, list, now, today }: Props) {
@@ -35,7 +35,7 @@ export function CarouselPlanner({ config: c, timezone: tz, list, now, today }: P
     return { x, date: isoDay(l.y, l.m, l.d), minute: l.minute };
   });
   const days = DAYS.map((name, i) => {
-    const date = shift(monday, i);
+    const date = shiftDay(monday, i);
     const made = items.filter((r) => r.date === date).map((r) => ({
       id: r.x.id, minute: r.minute, state: r.x.status === "scheduled" ? r.x.postStatus ?? "scheduled" : r.x.status, hook: r.x.hookEn || r.x.topic,
     }));
@@ -57,15 +57,15 @@ export function CarouselPlanner({ config: c, timezone: tz, list, now, today }: P
         {!c.on && <span className="text-warn">Carousels are switched off, so nothing is made or posted.</span>}
         <Link href="/carousels" className="text-accent">Settings and approval</Link>
         <span className="ml-auto flex items-center gap-1">
-          <button aria-label="Previous week" onClick={() => setMonday(shift(monday, -7))} className={nav}><ChevronLeft className="size-4" /></button>
-          <span className="tabular min-w-[130px] text-center text-[13.5px] font-semibold text-ink">{nice(monday)} – {nice(shift(monday, 6))}</span>
-          <button aria-label="Next week" onClick={() => setMonday(shift(monday, 7))} className={nav}><ChevronRight className="size-4" /></button>
+          <button aria-label="Previous week" onClick={() => setMonday(shiftDay(monday, -7))} className={nav}><ChevronLeft className="size-4" /></button>
+          <span className="tabular min-w-[130px] text-center text-[13.5px] font-semibold text-ink">{niceDay(monday)} – {niceDay(shiftDay(monday, 6))}</span>
+          <button aria-label="Next week" onClick={() => setMonday(shiftDay(monday, 7))} className={nav}><ChevronRight className="size-4" /></button>
         </span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 xl:gap-2">
         {days.map((d) => (
           <section key={d.date} className={`min-w-0 rounded-2xl border bg-surface p-3 ${d.date === today ? "border-accent/50" : "border-line"}`}>
-            <h2 className="mb-2 text-[13px] font-semibold">{d.name} <span className="font-normal text-muted">{nice(d.date)}</span></h2>
+            <h2 className="mb-2 text-[13px] font-semibold">{d.name} <span className="font-normal text-muted">{niceDay(d.date)}</span></h2>
             {!d.rows.length && <p className="text-[12px] text-faint">{d.date < today ? "Nothing was planned" : "Nothing left today"}</p>}
             <ul className="space-y-2.5">
               {d.rows.map((r) => {

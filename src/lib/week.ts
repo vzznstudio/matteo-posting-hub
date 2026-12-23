@@ -83,7 +83,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
   const name = new Map(groups.map((g) => [g.id, g.name]));
   const cells: WeekCellDTO[] = [];
   // What belongs to each slot: first what sits exactly on it, then the account's other work of that day (a post moved
-  // by hand, one that went out late, or a day planned before the posting hours changed).
+  // by hand, one that went out late, or a day planned before the posting hours changed). Manual posts (no reel) never fill one: see manualPosts.ts.
   const slots = plan.filter((p) => shown.includes(p.key)).map((p) => ({ p, at: localToUtc(y, m, d + p.day, p.minute, tz) }));
   const onSlot = (key: string, t: Date) => slots.some((s) => s.p.key === key && s.at.getTime() === t.getTime());
   const spareA = assigns.filter((a) => !onSlot(a.groupId, a.slotAt!));
@@ -92,7 +92,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
   const take = <T,>(list: T[], hit: (x: T) => boolean) => { const i = list.findIndex(hit); return i < 0 ? undefined : list.splice(i, 1)[0]; };
   for (const { p, at } of slots) {
     let a = assigns.find((x) => x.groupId === p.key && x.slotAt!.getTime() === at.getTime());
-    let post = a?.postId ? postById.get(a.postId) : posts.find((x) => x.groupId === p.key && !linked.has(x.id) && x.scheduledAt!.getTime() === at.getTime());
+    let post = a?.postId ? postById.get(a.postId) : posts.find((x) => x.referenceId && x.groupId === p.key && !linked.has(x.id) && x.scheduledAt!.getTime() === at.getTime());
     if (!a && !post) {
       a = take(spareA, (x) => x.groupId === p.key && localDate(x.slotAt!, tz).weekday === p.day);
       post = a?.postId ? postById.get(a.postId) : a ? undefined : take(spareP, (x) => x.groupId === p.key && localDate(x.scheduledAt!, tz).weekday === p.day);
@@ -107,7 +107,7 @@ export async function getWeekPlan(id: string | undefined, now = new Date()): Pro
     const what: Record<SlotState, string> = {
       posted: "posted", scheduled: "scheduled", approval: "made, waiting for your approval (Output approval)", making: "being made now",
       waiting: s.makeVideos ? "planned, video not made yet" : "planned; making videos is off", failed: post ? "sending failed (retry it in the Queue)" : "making it failed (see Pipeline)",
-      missing: at < now ? "nothing was posted" : "no approved reel for this slot",
+      missing: at < now ? "no research video was posted" : "no approved reel for this slot",
     };
     cells.push({ groupId: p.key, day: p.day, minute: row, state, open: state === "missing" && at > now, title: `${name.get(p.key)} · ${DAYS[p.day]} ${String(Math.floor(real / 60)).padStart(2, "0")}:${String(real % 60).padStart(2, "0")} · ${what[state]}` });
   }

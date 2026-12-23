@@ -39,7 +39,7 @@ export async function getCreditWeeks(weeks = 8): Promise<CreditWeekDTO[]> {
   const from = localToUtc(first.y, first.m, first.d, 0, tz);
   const rows = await db.creditUse.findMany({ where: { at: { gte: from } }, orderBy: { at: "asc" } });
 
-  const extras = (await getExtras(from, plan, planner, real, tz, now)).filter((e) => e.generated);
+  const extras = await getExtras(from, plan, planner, real, tz, now);
 
   const out: CreditWeekDTO[] = [];
   for (let w = 0; w > -weeks; w--) {
