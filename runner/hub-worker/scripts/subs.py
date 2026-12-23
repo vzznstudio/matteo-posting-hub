@@ -36,8 +36,12 @@ MAX_WORDS, MAX_CHARS, GAP = 5, 30, 0.6
 
 
 def house(font):
-    """The only font family on our videos is ZT Nature: any other name becomes its bold weight."""
-    return font if re.fullmatch(r"ZT Nature( (Medium|SemiBold|Bold|ExtraBold|Black))?", str(font)) else "ZT Nature Bold"
+    """The only font on our videos is ZT Nature: any other name becomes its bold weight.
+    A weight becomes the font file's own name (ZTNature-Bold): libass doesn't find "ZT Nature Bold" and draws DejaVu Sans."""
+    if font == "ZT Nature":
+        return font
+    m = re.fullmatch(r"ZT ?Nature[ -](Medium|SemiBold|Bold|ExtraBold|Black)", str(font))
+    return f"ZTNature-{m[1] if m else 'Bold'}"
 
 
 def norm(w):
@@ -126,6 +130,7 @@ def esc(t):
 
 def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, stroke=0, bold=False):
     font = house(font)
+    bold = bold and font == "ZT Nature"  # a named weight is already that heavy
     size = round(h * sub_size)
     stroke = max(0, min(5, float(stroke)))  # a light border at most
     lines = [
@@ -158,7 +163,7 @@ def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, str
         if "x" in o and "y" in o:  # placed like the source: own position, size, font, colour, border
             text = str(o["text"]).upper() if o.get("caps") else str(o["text"])
             tags = f"\\an{int(o.get('an', 5))}\\pos({float(o['x'])*w:.0f},{float(o['y'])*h:.0f})\\fs{float(o.get('size', 0.034))*h:.0f}\\fsp{float(o.get('spacing', 0)):g}"
-            tags += f"\\fn{house(o.get('font') or TITLE_FONT)}\\1c{rgb(o.get('color', '#FFFFFF'))}"
+            tags += f"\\fn{house(o.get('font') or ('ZT Nature Bold' if o.get('kind') == 'title' else 'ZT Nature'))}\\1c{rgb(o.get('color', '#FFFFFF'))}"
             tags += f"\\bord{max(0, min(5, float(o.get('stroke', 0)))):g}\\3c{rgb(o.get('strokeColor', '#111111'))}\\shad{float(o.get('shadow', 0)):g}\\fad(150,150)"
             lines.append(f"Dialogue: 1,{ts(float(o['start']))},{ts(float(o['end']))},Text,,0,0,0,,{{{tags}}}{esc(text)}")
             continue
@@ -237,8 +242,9 @@ def selftest():
     assert "\\1c&HD0E035&" in out and "\\p1}m " in out and out.count("Dialogue:") == 1, out
     out = ass([("hi", 0, 0.3)], 1080, 1920, overlays=[{"text": "3x10", "start": 1, "end": 2, "x": 0.5, "y": 0.21, "size": 0.03, "font": "Franie Black", "color": "#A78BFA", "stroke": 9},
                                                     {"kind": "line", "points": [[0.36, 0.185], [0.64, 0.185]], "start": 1, "end": 2}], stroke=2)
-    assert "\\pos(540,403)\\fs58" in out and "\\fnZT Nature Bold\\" in out and "Franie" not in out and "\\bord5" in out and ",2,1,2," in out, out
-    assert house("ZT Nature Black") == "ZT Nature Black" and house("ZT Formom") == "ZT Nature Bold"
+    assert "\\pos(540,403)\\fs58" in out and "\\fnZTNature-Bold\\" in out and "Franie" not in out and "\\bord5" in out and ",2,1,2," in out, out
+    assert [house(f) for f in ("ZT Nature", "ZT Nature Black", "ZTNature-Medium", "ZT Formom")] == ["ZT Nature", "ZTNature-Black", "ZTNature-Medium", "ZTNature-Bold"]
+    assert "Style: Sub,ZTNature-Black,58,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0," in ass([], 1080, 1920, "ZT Nature Black", bold=True)
     print("selftest ok")
 
 
