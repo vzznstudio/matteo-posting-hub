@@ -142,10 +142,17 @@ async function act([what, ...args]) {
   }
 }
 
+/** An open chat read CLAUDE.md when it began. This is how it hears of a change without a restart. */
+function manualNews() {
+  const file = path.join(HOME, "CLAUDE.md"), at = fs.existsSync(file) ? fs.statSync(file).mtime : null;
+  if (at && Date.now() - at.getTime() < 86400_000) console.log(`(${file} changed at ${at.toLocaleString("en-GB", { timeZone: "Europe/Rome" })} Italian time. If you last read it before that, read it again now, before you answer.)`);
+}
+
 const [verb, ...args] = process.argv.slice(2);
 try {
   if (verb !== "see" && verb !== "do") throw new Stop(HELP);
   console.log(JSON.stringify(await (verb === "see" ? see(args) : act(args)), null, 1));
+  manualNews();
 } catch (e) {
   console.error(e.message);
   process.exit(1);
