@@ -17,6 +17,8 @@ For this job, do not load `hub-worker` and spend no Higgsfield credits. The play
 ## The look
 
 - New and original every time, in the trained style and close to b.i.g.noah: Matteo on almost every slide, full-screen scenes, few words.
+- Bold colour on every slide: strong saturated backgrounds, coloured light on Matteo, and Matteo popping out of the slide. Never plain, white, grey or dull, however tidy that looks: it has to catch the eye in the feed. The palettes and the way to do it are in the style section of the playbook.
+- The day's first carousel (the earliest `slotAt` of its `day`) is made just like Matteo's own published ones. The others are unique ideas with their own structure. All of a day's carousels share the same strong colour look.
 - Never a yellow or yellowish look overall, whatever the reference looks like.
 - The drawn style of menuntold is allowed for at most two carousels a calendar month (check `coverStyle` and `inspiredBy` in `carousels`), with Matteo's character photos attached like always. Put "menuntold style" in `coverStyle`.
 
