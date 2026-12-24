@@ -14,7 +14,7 @@ Download each URL to `sheets/01.png`, `sheets/02.png` ... and look at all of the
 
 ## 2. Pick for this video
 
-Read the shot list (`beats.md`, `continuity.md`) and what the person in the source wears. Pick 2-6 images, never more than 10 in total with any other references:
+Read the shot list (`beats.md`, `plan.json`) and what the person in the source wears. Pick 2-6 images, never more than 10 in total with any other references:
 
 1. Always one clear front face of the character (the identity anchor). Two if the face is small in most shots.
 2. Clothing, one of two ways:
