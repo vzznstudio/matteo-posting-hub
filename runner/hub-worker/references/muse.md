@@ -24,6 +24,14 @@ Concrete and plain. Say what is seen and heard, not how good it should look: wor
    Props: count each prop that moves and say where it is in every shot, also where it no longer is: `There is only ONE phone. Shot 2: she picks it up from the table; the table now has no phone on it.` Putting it down is its own timed action. Cuts: write `Hard cuts only, no fades, no fade to black.` When the source fades, we add the fade with ffmpeg.
 4. **Audio:** always written, because sound is always made. Tie each effect to what makes it ("the door clicks as it shuts"), then a little music: `soft <mood> background music, low under the voice` (or the source's kind of music when it has its own). Without speech: `No spoken words.` When the source has speech: every line of `script.txt` word for word, in quotes, once, each with who says it, its exact start and end time, and the delivery from `beats.md`: `0.0-2.1s: STELLA says fast and punchy, stressing PROTEIN and GUAVA: "The fruit with the most protein is guava."` Write the pauses too. Write the prompt's descriptions in English and name the language of the lines when it isn't English. Spoken only, never shown as text. Say how many lines there are: `Exactly 9 spoken lines, each said once, by the named speaker only.` Check that they fit, read at the source's speed plus the pauses; if they don't fit in 30 s, use two clips.
 
+   **Who speaks.** The model puts a line in the wrong mouth or voice when the prompt leaves it open. For every line:
+   - Give each speaker one voice in the cast (`MAYA: a woman's voice, mid-20s, clear and dry`; `JAKE: a man's voice, low and calm`) and repeat it at each line: `13.0-14.0s: JAKE, in JAKE's low male voice: "Guy friend?"`.
+   - Put the speaker on screen in that line's shot, face visible, and say what both mouths do: `MAYA is speaking on camera, her lips move with every word; JAKE listens with his mouth closed.` The line starts and ends inside that shot: no cut to the listener halfway through a line.
+   - A shot of someone who only listens or reacts has no line in it: `MAYA only stares at him, mouth closed, says nothing.`
+   - Only when the source itself plays a line over another picture: write `JAKE is heard off screen, in JAKE's voice; MAYA's mouth stays closed.`
+   - Words that two people say (he says "Guy friend", she asks "Guy friend?") are two lines, each with its own speaker, voice, time and shot. When only one of them says it in the source, add `MAYA never says these words.`
+   Before you submit, read the prompt once per line: who says it, in whose voice, in which shot, is that face on screen, and are all other mouths closed. Any line without all five answers: fix the prompt first.
+
 ## Longer than 30 seconds
 
 Two clips, one after the other, cut at a scene change. Start the second only when the first is finished and its file is good.
@@ -35,7 +43,7 @@ Only our own render may go in as a video reference, never the source reel.
 
 ## What breaks renders
 
-- Seen on the first one (#249): a second phone appeared, one line was missing, one was said twice, and it faded to black before the last shot. After the render, compare its transcript with `script.txt` line by line and note each missing or doubled line.
+- Seen on the first one (#249): a second phone appeared, one line was missing, one was said twice, and it faded to black before the last shot. She also said his line in his male voice, and one of her lines was heard while she only stared at him. After the render, compare its transcript with `script.txt` line by line, and for each line look at three frames inside its time: the right face is on screen and its mouth moves. Note each missing, doubled or wrongly placed line.
 - Too many actions: it drops some and invents others. Up to about 6 shots in 15 s, 17 in 30 s; more than that: two clips.
 - Hands using objects, fast action, faces and bodies that drift: keep the grip and the contact in plain words, and name every defining feature in every shot.
 - Any sign, banner, label, screen or book title: leave them out.
