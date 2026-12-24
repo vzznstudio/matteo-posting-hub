@@ -25,6 +25,7 @@ const HANDS_OFF = /\b(looks?|stares?|glances?|points?|nods?) (at|to|toward)\b|\b
 const MOUTH_BUSY = /\b(drinks?|sips?|eats?|chews?|bites?|kiss(?:es)?|covers?|covering|turns? (?:away|her back|his back|their back))\b/i;
 const UP_DOWN = /\b(stand(?!ing)|stood|gets? (?:up|off|to (?:her|his|their) feet)|rises?|sits?\b|sat\b|jumps? up|kneels?|lies?\b)/i;
 const SPEAKS = /\b(says?|saying|argues?|arguing|chats?|chatting|replies|reply|explains?|explaining|begs?|begging|speaks?|speaking|talks?|talking|whispers?|whispering|shouts?|shouting|asks?|answers?|repeats?|mutters?|yells?|tells?|sings?|singing|voices?|vocals?|lyrics|narrat\w+)\b|["“”]/i;
+const YOUNG = /\b(girl|boy|teen\w*|child\w*|kid|petite|tiny|doll\w*|(?:big|large|huge|oversized)(?: \w+)? eyes)\b/i;
 const NO_FACE = /\b(back of|only (?:her|his|their)|(?:her|his|their) back|from behind|hands? (?:only|in the)|facing away|face (?:hidden|turned away))\b/i; // in the picture, but no mouth to keep closed
 const HIDDEN_FACE = /\b(her|his|their|its) back to (the )?camera|from behind|face (hidden|turned away|not visible)|facing away\b/i;
 const WAYS = /\b(left|right|toward|towards|away|into|out of|up|down|behind|forward|backward|closer|through|past|off|onto|over)\b/i;
@@ -66,6 +67,7 @@ export function check(plan, script) {
   for (const k of ["style", "place", "light", "music", "ending"]) if (!said(plan[k])) E("plan", `"${k}" is empty`);
   if (!["cartoon", "real"].includes(plan.look)) E("plan", '"look" is "cartoon" or "real"');
   if (plan.look === "real" && /\b(animated|3d|cartoon|illustrated|cgi)\b/i.test(plan.style ?? "")) E("plan", 'a "real" video never has animated, 3D, cartoon or illustrated in its style');
+  if (YOUNG.test(plan.style ?? "") && Object.values(cast).some((c) => c.age >= 18)) E("plan", `style: "${plan.style.match(YOUNG)[0]}" draws the adults as children; leave it out`);
   if (STYLE_BAN.test(plan.style ?? "")) E("plan", `style: leave out "${plan.style.match(STYLE_BAN)[0]}", say what is seen`);
   if (!shots.length) E("plan", "no shots");
   if (typeof plan.speech !== "boolean") E("plan", '"speech" is true when anyone speaks in the source, false when nobody does');
@@ -78,6 +80,9 @@ export function check(plan, script) {
   for (const [n, c] of Object.entries(cast)) {
     if (n !== n.toUpperCase()) E(n, "write cast names in capitals");
     if (!c.unseen && words(c.look).length < 6) E(n, "describe hair, build and clothes in one sentence (look)");
+    if (!c.unseen && !(num(c.age) && c.age > 0) && c.age !== "not a person") E(n, 'give the age in years: "age": 28 ("not a person" for an animal or a thing)');
+    if (!c.unseen && c.age >= 18 && YOUNG.test(c.look ?? "")) E(n, `"${c.look.match(YOUNG)[0]}" makes the model draw a child; describe a grown person of ${c.age}`);
+    if (!c.unseen && num(c.age) && !said(c.height) && names.filter((m) => num(cast[m].age) && !cast[m].unseen).length > 1) E(n, 'give the height next to the others: "height": "half a head shorter than ETHAN"');
   }
   for (const n of names) if (cast[n].unseen && shots.some((s) => s.who?.[n])) E(n, "is marked unseen but stands in a shot");
   for (const [n, p] of Object.entries(props)) {
@@ -239,7 +244,7 @@ export function prompt(plan, clip = 1) {
   out.push(`STYLE: ${dot(plan.style)} Vertical 9:16. Light: ${dot(plan.light)} Hard cuts only between shots, no fades, no fade to black. No on-screen text, subtitles, captions, logos, watermarks or brand names.`);
   out.push(`PLACE: ${dot(home)}`);
   if (plan.references) out.push(`REFERENCES: ${dot(plan.references)}`);
-  out.push(`CAST:\n${cast.map(([n, c]) => `${n}: ${c.unseen ? "never seen, only heard." : dot(c.look)}${speaks.has(n) ? ` ${n}'s voice: ${dot(c.voice)}` : ""}`).join("\n")}`);
+  out.push(`CAST:\n${cast.map(([n, c]) => `${n}: ${c.unseen ? "never seen, only heard." : `${dot(c.look)}${num(c.age) ? ` ${c.age} years old${c.age >= 18 ? ", a grown adult with an adult's face, height and body in every shot" : ""}${said(c.height) ? `, ${said(c.height)}` : ""}.` : ""}`}${speaks.has(n) ? ` ${n}'s voice: ${dot(c.voice)}` : ""}`).join("\n")}`);
   if (props.length) out.push(`PROPS: ${props.map(([n, p]) => `${p.count === "many" ? "many" : p.count === 1 ? "only ONE" : `exactly ${p.count}`} ${n} in the whole video (${said(p.look)})`).join("; ")}.`);
   let here = home;
   const body = shots.map((s, i) => {
@@ -277,25 +282,27 @@ export function prompt(plan, clip = 1) {
 /** The same plan as a checklist for the finished clip. */
 export function review(plan, clip = 1) {
   const shots = plan.shots.filter((s) => clipOf(s) === clip), rows = [], lines = [];
+  const row = (x) => rows.push(`- [ ] ${x} -> `);
   for (const [i, s] of shots.entries()) {
-    rows.push(`\n## Shot ${i + 1} (${t(s.start)}-${t(s.end)} s)`, `- [ ] picture: ${s.camera}${s.shows ? `; ${s.shows}` : ""}`);
-    for (const [n, w] of Object.entries(s.who ?? {})) rows.push(`- [ ] ${n}: ${w}; same face, hair and clothes as in the other shots`);
-    for (const a of s.action ?? []) rows.push(`- [ ] ${t(a.at)} s: ${a.do}`);
-    for (const [p, w] of Object.entries(s.props ?? {})) rows.push(NOT_SHOWN.test(w) ? `- [ ] no ${p} in the picture` : `- [ ] ${p}: ${w}; ${plan.props[p].count === "many" ? "as many as planned" : `${plan.props[p].count} in all, not more`}`);
+    rows.push(`\n## Shot ${i + 1} (${t(s.start)}-${t(s.end)} s)`);
+    const shown = Object.entries(s.props ?? {}).filter(([, w]) => !NOT_SHOWN.test(w));
+    row(`picture: ${s.camera}${s.shows ? `; ${s.shows}` : ""}${shown.length ? `. Props: ${shown.map(([p, w]) => `${p} ${w}`).join("; ")}; no others` : ""}`);
+    for (const [n, w] of Object.entries(s.who ?? {})) row(`${n}: ${w}; same face, hair and clothes as before; looks ${num(plan.cast[n].age) ? `${plan.cast[n].age} years old` : "as described"}${plan.cast[n].height ? `, ${plan.cast[n].height}` : ""}; the face fits what happens at every moment`);
+    if (s.action?.length) row(`action: ${s.action.map((a) => `${t(a.at)} s ${a.do}`).join("; ")}`);
     for (const l of s.lines ?? []) {
       lines.push({ start: l.start, end: l.end, speaker: l.who, voice: plan.cast[l.who].pitch, text: l.say });
-      rows.push(`- [ ] ${t(l.start)} s: "${l.say}" heard once, in ${l.who}'s voice, ${l.mouth === "seen" ? `${l.who}'s lips move, nobody else's` : "nobody else's lips move"}; in the source it really is ${l.who} (${l.proof})`);
+      row(`${t(l.start)} s: "${l.say}" heard once, in ${l.who}'s voice, ${l.mouth === "seen" ? `${l.who}'s lips move, nobody else's` : "nobody else's lips move"}`);
     }
-    if (!(s.lines ?? []).length) rows.push("- [ ] no voice, no moving lips");
+    if (!(s.lines ?? []).length) row("no voice, no moving lips");
   }
-  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. [x] is right. [!] is wrong: write what, and its time, after the row. The video can't be posted while a row is still [ ].\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `all ${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"}\n- [ ] no letters, logos or signs anywhere, first and last second included\n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one\n- [ ] no extra limbs, no melted faces, nothing doubled\n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
+  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. Shot by shot: open that shot's frames, then fill in its rows. [x] is right, [!] is wrong. After the arrow, what you SEE or hear and at which second ("1.4 s: she still smiles while he shouts"). The video can't be posted while a row has no mark or nothing after its arrow, and filling them all in at once with a script isn't a review.\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `all ${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"} -> \n- [ ] no letters, logos or signs anywhere, first and last second included -> \n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one -> \n- [ ] no extra limbs, no melted faces, nothing doubled -> \n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
   return { md, lines };
 }
 
 function selftest() {
   const plan = () => ({
     look: "cartoon", speech: true, seconds: 6, style: "Soft 3D animated film look, natural motion", place: "A small restaurant at night", light: "warm lamp on the table", music: "soft piano", ending: "MAYA's face, still", language: "English",
-    cast: { MAYA: { look: "a woman of 25 with a brown bob, green dress, slim", voice: "a woman's voice, light and clear", pitch: "high" }, ETHAN: { look: "a man of 28 with short black hair, white shirt, tall", voice: "a man's voice, low and calm", pitch: "low" } },
+    cast: { MAYA: { age: 25, height: "half a head shorter than ETHAN", look: "a woman of 25 with a brown bob, green dress, slim", voice: "a woman's voice, light and clear", pitch: "high" }, ETHAN: { age: 28, height: "half a head taller than MAYA", look: "a man of 28 with short black hair, white shirt, tall", voice: "a man's voice, low and calm", pitch: "low" } },
     props: { phone: { look: "a black phone", count: 1 } },
     shots: [
       { n: 1, start: 0, end: 3, follows: "start", camera: "Medium shot from the side, still", who: { MAYA: "at frame left, facing ETHAN", ETHAN: "at frame right, facing MAYA" }, props: { phone: "in MAYA's right hand" }, action: [{ at: 0, do: "MAYA lowers the phone onto the table" }], lines: [{ who: "MAYA", start: 0.5, end: 2, say: "That was my guy friend.", how: "casual", mouth: "seen", proof: "her lips move from 0.5 s" }], sound: ["the phone clicks on the wood"] },
@@ -335,6 +342,10 @@ function selftest() {
   bad((x) => { x.shots[1].props.phone = "on the table"; x.shots[2].props.phone = "in ETHAN's left hand"; }, /without an action that moves it/);
   bad((x) => { x.shots[0].action.push({ at: 1, do: "ETHAN, still seated, waves both arms" }); }, /forgets the speaker/);
   bad((x) => { x.shots[0].action.push({ at: 1, do: "A waiter beside MAYA drops a tray" }); }, /forgets the speaker/);
+  bad((x) => { delete x.cast.MAYA.age; }, /give the age/);
+  bad((x) => { delete x.cast.MAYA.height; }, /give the height/);
+  bad((x) => { x.cast.MAYA.look = "a petite woman with a brown bob and a green dress"; }, /draw a child/);
+  bad((x) => { x.style = "3D animated look, characters with large expressive eyes"; }, /draws the adults as children/);
   bad((x) => { x.shots[0].lines[0].proof = ""; }, /shows who speaks/);
   bad((x) => { x.shots[0].props.phone = "one in MAYA's hand and one on the table"; }, /two places/);
   bad((x) => { x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; x.shots[2].props.phone = "in ETHAN's left hand"; }, /without an action that moves it/);
@@ -354,7 +365,7 @@ function selftest() {
   const street = good((x) => { x.shots[1].follows = "new place"; x.shots[1].place = "A dark street outside"; });
   assert.match(street, /Same place as the shot before: A dark street outside/);
   const r = review(plan());
-  assert.equal(r.lines.length, 2); assert.equal(r.lines[1].voice, "low"); assert.match(r.md, /no phone in the picture/);
+  assert.equal(r.lines.length, 2); assert.equal(r.lines[1].voice, "low"); assert.match(r.md, /no others/);
   const two = plan(); two.seconds = [4, 6]; two.shots = [{ ...two.shots[1], n: 0, start: 0, end: 4, action: [{ at: 0, do: "ETHAN raises one eyebrow" }], follows: "start", lines: [] }, ...plan().shots.map((s, i) => ({ ...s, clip: 2, follows: i ? s.follows : "later" }))];
   assert.deepEqual(check(two, script).errors, []); assert.match(prompt(two, 2), /^SHOTS:\nShot 1 \(0-3s\)/m); assert.match(prompt(two, 1), /No spoken words/);
   console.log("ok");

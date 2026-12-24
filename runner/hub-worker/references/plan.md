@@ -24,8 +24,8 @@ Never render from a prompt that this script didn't write, and never edit `prompt
   "music": "soft piano",
   "ending": "MAYA's face in close-up, still",
   "cast": {
-    "MAYA": { "look": "a woman of 25 with a brown bob, green dress, slim", "voice": "a young woman's voice, light and clear", "pitch": "high" },
-    "ETHAN": { "look": "a man of 28 with short black hair, white shirt, tall", "voice": "a man's voice, low and calm", "pitch": "low" }
+    "MAYA": { "age": 25, "height": "half a head shorter than ETHAN", "look": "a woman of 25 with a brown bob, green dress, slim", "voice": "a young woman's voice, light and clear", "pitch": "high" },
+    "ETHAN": { "age": 28, "height": "half a head taller than MAYA", "look": "a man of 28 with short black hair, white shirt, tall", "voice": "a man's voice, low and calm", "pitch": "low" }
   },
   "props": { "phone": { "look": "a black phone", "count": 1 } },
   "shots": [
@@ -44,12 +44,12 @@ Never render from a prompt that this script didn't write, and never edit `prompt
 
 - `look`: `cartoon` for cartoon reference groups, `real` for every other one. `seconds`: whole seconds, 4-30. Two clips: `"seconds": [28, 27]`, `"clip": 2` on the second clip's shots, and each clip's times start at 0. The plan covers the whole video, so both clips share one cast, one place and one set of props.
 - `speech`: `false` only when nobody says a word in the whole source. Then there are no lines and no `script.txt`. A yell, laugh or sob without words is an action or a sound, called "wordless": "RICK gives a wordless yell".
-- `cast`: everyone seen or heard. Someone only heard, like a voice on a phone, gets `"unseen": true` and a voice, no look.
+- `cast`: everyone seen or heard. Someone only heard, like a voice on a phone, gets `"unseen": true` and a voice, no look. `age` in years and `height` next to the others: cartoon women easily turn into children beside a man. A wife, girlfriend or mother is a grown woman, so nothing like "petite" or "large eyes" goes into `look` or `style`.
 - `references`, only with character sheets: the sentence that maps the images to the names (see the model's file).
 - `follows`: `start`, `continues` (same place, no time gap), `new place` (then with its own `place`) or `later`.
 - `camera`: framing, position, movement. `shows`: what is in the picture when nobody is.
 - `who`: only the people visible in that shot. Where in the frame (left, right, centre, near, far), standing or seated, and which way they face, relative to a person or a landmark.
-- `action`: a short chain, one thing each, in order, each with its second. Name who does it. A movement has a direction in the frame AND toward a landmark: "HUSBAND walks from left to right TOWARD the door". A hold is an action: "they HOLD the hug, still". Feelings show in the body: "her shoulders drop, she looks away".
+- `action`: a short chain, one thing each, in order, each with its second. Name who does it. A movement has a direction in the frame AND toward a landmark: "HUSBAND walks from left to right TOWARD the door". A hold is an action: "they HOLD the hug, still". Feelings show in the body: "her shoulders drop, she looks away". When someone does something to another person who is in the picture, say what that person's face does: "MAYA's smile drops, eyes down".
 - `props`: every object that is held, moved or matters to the story, with how many exist (a number, or `"many"` for a pile or a set). In every shot: where each one is, or "not in the picture". It changes place only through an action that names it.
 - `lines`: in the shot where they are spoken, with the words of `script.txt`. `mouth`: `seen` when the source shows the speaker's face, `turned away` when the speaker is in the picture with the face hidden, `off screen` when someone or something else is shown. `proof`: what in the source shows who speaks. `how`: the delivery.
 - `sound`: effects tied to what makes them. `[]` when there are none.

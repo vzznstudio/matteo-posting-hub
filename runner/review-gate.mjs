@@ -17,6 +17,12 @@ export function openReview(dir) {
     if (!fs.existsSync(md)) { out.push(`clip ${c}: no review/clip${c}.md (plan.mjs review plan.json --clip ${c}), then go through it`); continue; }
     const text = fs.readFileSync(md, "utf8"), open = text.match(/^- \[ \]/gm)?.length ?? 0, wrong = text.match(/^- \[!\]/gm)?.length ?? 0;
     if (open) out.push(`clip ${c}: ${open} rows in review/clip${c}.md not looked at: [x] is right, [!] is wrong`);
+    const rows = [...text.matchAll(/^- \[[x!]\] .*$/gm)].map((m) => m[0]), saw = rows.map((r) => r.split(/ -> ?/).slice(1).join(" ").trim().toLowerCase());
+    const blank = saw.filter((x) => x.split(/\s+/).filter(Boolean).length < 3).length;
+    if (blank) out.push(`clip ${c}: ${blank} rows in review/clip${c}.md don't say after the arrow what is seen or heard, and when`);
+    const same = saw.length - new Set(saw.map((x) => x.replace(/[\d.,:-]+/g, ""))).size;
+    if (!blank && same > saw.length / 4) out.push(`clip ${c}: ${same} rows say the same as another one; look at each shot and write what is there`);
+    if (!rows.length && !open) out.push(`clip ${c}: review/clip${c}.md has no rows; write it again with plan.mjs review`);
     const faults = (text.split(/^## Faults/m)[1] ?? "").split("\n").slice(2).filter((l) => l.includes("|")).length;
     if (wrong && !faults) out.push(`clip ${c}: ${wrong} rows are wrong, but nothing stands under "Faults"`);
     const lines = plan.shots.filter((s) => (s.clip ?? 1) === c).flatMap((s) => s.lines ?? []).length;
