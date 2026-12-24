@@ -5,7 +5,7 @@ The video model fills every gap with a guess: who speaks, whose voice, where a p
 ```
 node <skill_dir>/scripts/plan.mjs check plan.json script.txt      # lists what is open or contradicts; fix the plan until it says "plan ok"
 node <skill_dir>/scripts/plan.mjs prompt plan.json script.txt > prompt.txt      # with two clips: --clip 1, --clip 2
-node <skill_dir>/scripts/plan.mjs review plan.json --out review      # the checklist for the render
+node <skill_dir>/scripts/plan.mjs review plan.json --clip 1      # review/clip1.md: the checklist for the render
 ```
 
 Never render from a prompt that this script didn't write, and never edit `prompt.txt` by hand: change the plan and write it again. A video without speech has no `script.txt`: leave it out. "look again" lines are not errors, but act on them unless the source shows otherwise.
@@ -65,5 +65,7 @@ Look, don't assume: every value comes from the 10 fps sheets, the shot frames an
 5. The same words twice are refused, because the model likes to echo a line. When the source really has them twice, `"again": true` on the second one, each with its own speaker, voice and shot.
 6. More than 6 shots in 15 s or 17 in 30 s, more than 12 spoken lines in one clip, or lines that don't fit their time: two clips, divided at a cut where nobody is speaking. They cost the same as one.
 7. A line that is too fast for its time starts a little earlier or runs into the pause after it. `"fast": true` only when the source really rattles it off and has no pause to use.
+8. A spoken line needs at least 0.8 s of picture after it at the end of a clip, or the model leaves it out. When the source ends right on the last word, make the last shot and `seconds` one second longer, and cut that second off the render afterwards.
+9. A face bent over a phone or turned down hides whether the mouth moves, and the model then keeps it closed. For such a line, write in `action` that the speaker looks up or that the lips are visible, as far as the source allows it.
 
 What the check can't see: whether the plan is true. Before you write the prompt, go through the source's 10 fps sheets once more with the plan beside them, shot by shot, and correct what differs.

@@ -173,6 +173,22 @@ def ass(words, w, h, font=FONT, overlays=(), sub_size=0.03, sub_bottom=0.70, str
     return "\n".join(lines) + "\n"
 
 
+def onset(audio, start, end, sr=16000):
+    """Where a word's sound really begins. Whisper likes to start a word right after the one before, across a pause, and the
+    subtitle then sits over the wrong face."""
+    import numpy as np
+    x, n = audio[int(start * sr):int(end * sr)], sr // 50  # 20 ms steps
+    if end - start < 0.6 or len(x) < n * 20:
+        return start
+    rms = np.sqrt((x[:len(x) // n * n].reshape(-1, n).astype(np.float64) ** 2).mean(1))
+    rms = np.convolve(rms, np.ones(3) / 3, "same")
+    low, high = np.percentile(rms, 10), rms.max()
+    if high < 2 * low + 1e-6:  # no clear pause: loud music, or one long word
+        return start
+    at = float(np.argmax(rms > low + 0.35 * (high - low))) * 0.02
+    return round(start + at - 0.05, 2) if at > 0.35 else start
+
+
 def hear(video, lang=None, model="small"):
     """Spoken words of a video with their times, and the detected language."""
     from faster_whisper import WhisperModel
@@ -183,7 +199,7 @@ def hear(video, lang=None, model="small"):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-ac", "1", "-ar", "16000", "-f", "f32le", raw], check=True)
         audio = np.fromfile(raw, dtype=np.float32)
         segs, info = WhisperModel(model, device="cpu", compute_type="int8").transcribe(audio, language=lang, word_timestamps=True, vad_filter=True)
-        heard = [(x.word.strip(), x.start, x.end) for s in segs for x in (s.words or []) if x.word.strip()]
+        heard = [(x.word.strip(), onset(audio, x.start, x.end), x.end) for s in segs for x in (s.words or []) if x.word.strip()]
     return heard, info.language
 
 
@@ -245,6 +261,12 @@ def selftest():
     assert "\\pos(540,403)\\fs58" in out and "\\fnZTNature-Bold\\" in out and "Franie" not in out and "\\bord5" in out and ",2,1,2," in out, out
     assert [house(f) for f in ("ZT Nature", "ZT Nature Black", "ZTNature-Medium", "ZT Formom")] == ["ZT Nature", "ZTNature-Black", "ZTNature-Medium", "ZTNature-Bold"]
     assert "Style: Sub,ZTNature-Black,58,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0," in ass([], 1080, 1920, "ZT Nature Black", bold=True)
+    import numpy as np
+    sr = 16000
+    late = np.random.default_rng(1).normal(0, 0.01, sr * 2)  # quiet room, the word at 1.4 s
+    late[int(1.4 * sr):int(1.8 * sr)] += 0.3 * np.sin(np.arange(int(1.8 * sr) - int(1.4 * sr)) / 12)
+    assert abs(onset(late, 0.0, 1.9) - 1.35) < 0.06, onset(late, 0.0, 1.9)
+    assert onset(late, 1.4, 1.8) == 1.4 and onset(np.full(sr * 2, 0.1), 0, 1.5) == 0
     print("selftest ok")
 
 

@@ -6,7 +6,7 @@
 lines.json: [{"start": 13.1, "end": 13.7, "speaker": "ETHAN", "voice": "low", "text": "Guy friend?"}, ...], times as heard in the RENDER
 (subs.py --transcribe render.mp4). voice: "low" (a man), "high" (a woman or a child).
 Prints one JSON row per line: the pitch in Hz and "ok", "WRONG VOICE?" or "unclear" (music, whispering, too short, or between a man's and a
-woman's range). Writes <out>/line_01.jpg...: 10 frames a second over the line, in reading order. A hint, not proof: look at every sheet too.
+woman's range). Writes <out>/speech.json (the rows) and <out>/line_01.jpg...: 10 frames a second over the line, in reading order. A hint, not proof: look at every sheet too.
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -35,8 +35,9 @@ def pitch(x):
         if best < 0.6:
             continue
         # the shortest lag that is nearly as good: avoids reading a high voice one octave too low
-        k = next(j for j in range(lo + 1, hi) if r[j] >= 0.9 * best and r[j] >= r[j - 1] and r[j] >= r[j + 1])
-        out.append(SR / k)
+        k = next((j for j in range(lo + 1, hi) if r[j] >= 0.9 * best and r[j] >= r[j - 1] and r[j] >= r[j + 1]), None)
+        if k:  # no peak inside the range: not a voice we can measure
+            out.append(SR / k)
     return (float(np.median(out)) if out else None), len(out)
 
 
@@ -50,6 +51,7 @@ def main(video, lines, out):
     raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", str(SR), "-af", "highpass=f=70,lowpass=f=1000", "-f", "f32le", "-"])
     x = np.frombuffer(raw, np.float32).astype(np.float64)
     Path(out).mkdir(parents=True, exist_ok=True)
+    rows = []
     for i, l in enumerate(json.loads(Path(lines).read_text()), 1):
         a, b = float(l["start"]), float(l["end"])
         hz, n = pitch(x[int(a * SR):int(b * SR)])
@@ -57,7 +59,9 @@ def main(video, lines, out):
         count = max(1, min(40, round((b - a) * 10)))
         cols = min(count, 8)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a), "-t", str(max(b - a, 0.1)), "-i", video, "-vf", f"fps=10,scale=360:-2,tile={cols}x{-(-count // cols)}", "-frames:v", "1", sheet], check=True)
-        print(json.dumps({"line": i, "speaker": l["speaker"], "text": l.get("text", ""), "start": a, "end": b, "hz": hz and round(hz), "voice": verdict(hz, n, l.get("voice")), "sheet": sheet}, ensure_ascii=False))
+        rows.append({"line": i, "speaker": l["speaker"], "text": l.get("text", ""), "start": a, "end": b, "hz": hz and round(hz), "voice": verdict(hz, n, l.get("voice")), "sheet": sheet})
+        print(json.dumps(rows[-1], ensure_ascii=False))
+    Path(out, "speech.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
 
 
 def selftest():
@@ -67,6 +71,8 @@ def selftest():
         got, n = pitch(x)
         assert abs(got - hz) < 5, (hz, got)
         assert verdict(got, n, "low" if hz < 160 else "high") == "ok" and verdict(got, n, "high" if hz < 160 else "low") == "WRONG VOICE?"
+    slide = np.sin(2 * np.pi * np.cumsum(np.linspace(30, 75, SR)) / SR)  # below the range: no peak, no crash
+    pitch(slide)
     assert pitch(np.zeros(SR))[0] is None and verdict(None, 0, "low") == "unclear"
     print("ok")
 

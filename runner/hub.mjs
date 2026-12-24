@@ -95,6 +95,13 @@ async function main() {
       break;
     }
     case "post": {
+      // In a runner job: no posting before the render was reviewed against its plan.
+      const work = process.env.WORK_DIR || path.join(path.dirname(ENV), "work");
+      const dir = process.env.JOB_ID === a[0] && fs.existsSync(work) ? fs.readdirSync(work).find((d) => d.endsWith(`-${a[0]}`)) : undefined;
+      if (dir) {
+        const open = (await import("./review-gate.mjs")).openReview(path.join(work, dir));
+        if (open.length) throw new Error(`not posted, the review isn't finished:\n${open.join("\n")}`);
+      }
       const capFile = flag(a, "--caption-file");
       out = await call("POST", `/api/agent/jobs/${a[0]}/post`, { mediaId: a[1], caption: capFile ? fs.readFileSync(capFile, "utf8") : "", title: flag(a, "--title") ?? "" });
       break;

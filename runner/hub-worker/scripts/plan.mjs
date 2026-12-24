@@ -4,7 +4,7 @@
 //
 //   node plan.mjs check plan.json [script.txt]              lists every gap; exit 1 while there is one
 //   node plan.mjs prompt plan.json [script.txt] [--clip 1]  the prompt, only from a plan that passes the check
-//   node plan.mjs review plan.json --out review [--clip 1]  review.md (one row per thing to see or hear) and lines.json for speech_check.py
+//   node plan.mjs review plan.json [--clip 1]  review/clip1.md (one row per thing to see or hear) and review/clip1/lines.json for speech_check.py
 //   node plan.mjs selftest
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +15,7 @@ const MAX_CLIP = 30, MIN_CLIP = 4; // seconds the model makes in one go
 const FAST = 5.5; // words a second: faster lines are the ones the model drops
 const MANY_LINES = 12; // spoken lines in one clip
 const GAP = 0.05;
+const TAIL = 0.8; // seconds of picture after the last spoken line, or the model leaves the line out
 const SLOW = 0.5; // fewer than this: the times aren't when the words are heard
 const AROUND = 0.7; // seconds before a line in which someone else's action is still going on
 const MOVES = /\b(walk|run|step|enter|leave|exit|cross|climb|crawl|drive|ride|approach|carr(?:y|ie))(?:s|es|ing|ped)?\b/i;
@@ -102,6 +103,8 @@ export function check(plan, script) {
     const count = shots.filter((x) => clipOf(x) === c).length;
     if (count > Math.max(6, want * 0.57)) W(`clip ${c}`, `${count} shots in ${want} s: the model drops some; two clips when a scene change allows it`);
     const talk = shots.filter((x) => clipOf(x) === c).flatMap((x) => (x.lines ?? []).filter((l) => !l.runs_on)).length;
+    const end = Math.max(0, ...shots.filter((x) => clipOf(x) === c).flatMap((x) => (x.lines ?? []).map((l) => l.end)).filter(num));
+    if (end && want - end < TAIL - GAP) (want < MAX_CLIP ? E : W)(`clip ${c}`, `the last line ends ${t(want - end)} s before the clip does: the model leaves it out. Make the last shot and the clip a second longer and cut the extra picture off afterwards`);
     if (talk > MANY_LINES) W(`clip ${c}`, `${talk} spoken lines in one clip: lines go missing or are echoed. Two clips, divided at a cut where nobody is speaking, cost the same`);
   }
 
@@ -184,6 +187,7 @@ export function check(plan, script) {
       }
       const same = all.at(-1);
       if (same && clipOf(same.shot) === clipOf(s) && l.start < same.end - GAP && !l.together) E(lw, `starts before "${same.say}" ends; "together": true when the source really overlaps`);
+      if (alike(same, l)) W(lw, `follows "${same.say}" with the same first word: the model runs the two into one sentence. Keep the source's whole pause between them, or give it 0.2 s more`);
       const twin = all.find((x) => bare(x.say) === bare(l.say));
       if (twin && !l.again) E(lw, `the same words as in shot ${twin.shot.n}. Said once in the source: take one out. Really said twice: "again": true`);
       all.push({ ...l, shot: s });
@@ -217,6 +221,8 @@ export function check(plan, script) {
   return { errors, warnings };
 }
 
+/** Two sentences of one speaker in a row that open with the same word: "You're not the title. You're the man." */
+const alike = (a, b) => Boolean(a && a.who === b.who && !b.runs_on && words(a.say)[0] === words(b.say)[0] && b.start - a.end < 1);
 const list = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
 const dot = (s) => (/[.!?]$/.test(said(s)) ? said(s) : `${said(s)}.`);
 
@@ -252,7 +258,7 @@ export function prompt(plan, clip = 1) {
       if (a) { parts.push(dot(`${t(a.at)}s: ${a.quiet ? "meanwhile, calmly, " : a.while_speaking && (s.lines ?? []).some((l) => l.start <= a.at && a.at < l.end && actor(Object.keys(plan.cast), a.do) === l.who) ? "while still speaking, " : ""}${said(a.do)}`)); continue; }
       const others = seen.filter((n) => n !== l.who && !NO_FACE.test(s.who[n]) && !(s.lines ?? []).some((x) => x.together && x.who === n));
       const quiet = others.length ? ` ${list(others)} ${others.length > 1 ? "listen, mouths" : "listens, mouth"} closed.` : "";
-      const how = `${l.who}'s own voice (${said(plan.cast[l.who].voice).split(",")[0].trim()}), ${said(l.how)}`, does = l.runs_on ? "goes on with the same sentence" : "speaks";
+      const how = `${l.who}'s own voice (${said(plan.cast[l.who].voice).split(",")[0].trim()}), ${said(l.how)}${alike(lines[lines.indexOf(l) - 1], l) ? ", a new sentence after a clear pause" : ""}`, does = l.runs_on ? "goes on with the same sentence" : "speaks";
       parts.push(`${t(l.start)}-${t(l.end)}s: ${l.who} ${l.mouth === "seen" ? `${does} on camera, lips moving, ${how}` : l.mouth === "turned away" ? `${does}, face turned away, ${how}` : `${does} from off screen, ${how}`}: "${said(l.say)}"${quiet}`);
       if (l === last) parts.push(next ? "The sentence runs on over the cut." : "Then nobody speaks until the cut.");
     }
@@ -282,7 +288,7 @@ export function review(plan, clip = 1) {
     }
     if (!(s.lines ?? []).length) rows.push("- [ ] no voice, no moving lips");
   }
-  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. Tick what is right; write what is wrong after the row, with its time and how it was repaired.\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `all ${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"}\n- [ ] no letters, logos or signs anywhere, first and last second included\n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one\n- [ ] no extra limbs, no melted faces, nothing doubled\n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
+  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. [x] is right. [!] is wrong: write what, and its time, after the row. The video can't be posted while a row is still [ ].\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `all ${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"}\n- [ ] no letters, logos or signs anywhere, first and last second included\n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one\n- [ ] no extra limbs, no melted faces, nothing doubled\n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
   return { md, lines };
 }
 
@@ -366,11 +372,12 @@ function main([cmd, file, ...rest]) {
   if (!plan.shots.some((s) => clipOf(s) === clip)) { console.error(`no clip ${clip} in the plan`); process.exit(2); }
   if (cmd === "check") return console.log(`plan ok: ${plan.shots.length} shots, ${plan.shots.flatMap((s) => s.lines ?? []).length} lines, ${Object.keys(plan.props ?? {}).length} props`);
   if (cmd === "prompt") return process.stdout.write(prompt(plan, clip));
-  const out = flag("out") ?? "review", r = review(plan, clip);
+  const out = path.join(flag("out") ?? "review", `clip${clip}`), r = review(plan, clip);
+  if (fs.existsSync(`${out}.md`)) { console.error(`${out}.md is already there; go on with it`); process.exit(1); }
   fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, "review.md"), r.md);
+  fs.writeFileSync(`${out}.md`, r.md);
   fs.writeFileSync(path.join(out, "lines.json"), JSON.stringify(r.lines, null, 1));
-  console.log(`${path.join(out, "review.md")}, ${path.join(out, "lines.json")} (${r.lines.length} lines, planned times)`);
+  console.log(`${out}.md, ${path.join(out, "lines.json")} (${r.lines.length} lines, planned times)`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
