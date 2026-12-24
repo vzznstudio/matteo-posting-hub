@@ -12,14 +12,23 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 
 const MAX_CLIP = 30, MIN_CLIP = 4; // seconds the model makes in one go
-const FAST = 5.5; // words a second: more than this can't be spoken
+const FAST = 5.5; // words a second: faster lines are the ones the model drops
+const MANY_LINES = 12; // spoken lines in one clip
 const GAP = 0.05;
-const MOVES = /\b(walk|run|step|enter|leave|exit|cross|climb|jump|crawl|drive|ride|fall|push|pull|carr(?:y|ie)|approach|back|stand|sit)(?:s|es|ing|ped|ting)?\b/i;
+const SLOW = 0.5; // fewer than this: the times aren't when the words are heard
+const AROUND = 0.7; // seconds before a line in which someone else's action is still going on
+const MOVES = /\b(walk|run|step|enter|leave|exit|cross|climb|crawl|drive|ride|approach|carr(?:y|ie))(?:s|es|ing|ped)?\b/i;
+const STILL = /\b(still|holds?|holding|listens?|looks?|looking|watches|watching|stares?|staring|waits?)\b/i;
+const HANDS_OFF = /\b(looks?|stares?|glances?|points?|nods?) (at|to|toward)\b|\b(sees|watches|notices)\b/i;
+const MOUTH_BUSY = /\b(drinks?|sips?|eats?|chews?|bites?|kiss(?:es)?|covers?|covering|turns? (?:away|her back|his back|their back))\b/i;
+const UP_DOWN = /\b(stand(?!ing)|stood|gets? up|rises?|sits?\b|sat\b|jumps? up|kneels?|lies?\b)/i;
+const SPEAKS = /\b(says?|saying|speaks?|speaking|talks?|talking|whispers?|whispering|shouts?|shouting|asks?|answers?|repeats?|mutters?|yells?|tells?|sings?|singing|voices?|vocals?|lyrics|narrat\w+)\b|["“”]/i;
+const HIDDEN_FACE = /\b(her|his|their|its) back to (the )?camera|from behind|face (hidden|turned away|not visible)|facing away\b/i;
 const WAYS = /\b(left|right|toward|towards|away|into|out of|up|down|behind|forward|backward|closer|through|past|off|onto|over)\b/i;
 const VAGUE = /\b(maybe|perhaps|somehow|something|someone|somebody|etc|and so on|tbd|not visible|unclear)\b|\?\?|\.\.\.$/i;
 const STYLE_BAN = /\b(cinematic|film grain|8k|4k|\d+mm lens|masterpiece|hyper-?realistic)\b/i;
-const TEXT_BAN = /\b(subtitles?|captions?|watermarks?|logos?|on-screen text|text overlay|banner|signboard)\b/i;
-const NOT_SHOWN = /^not (in the picture|there yet|there any ?more|in this shot)/i;
+const TEXT_BAN = /\b(subtitles?|captions?|watermarks?|logos?|on-screen text|text overlay|banner|signage|sign|lettering|letters|messages?|headline|poster|labels?)\b/i;
+const NOT_SHOWN = /^(not (in the picture|there yet|there any ?more|in this shot)|out of (frame|the picture))/i;
 
 const words = (s) => String(s ?? "").toLowerCase().replace(/[’`]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
 const has = (text, name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(text ?? "");
@@ -27,6 +36,12 @@ const num = (v) => typeof v === "number" && Number.isFinite(v);
 const t = (v) => String(+(+v).toFixed(2));
 const said = (s) => (typeof s === "string" ? s.trim() : "");
 const clipOf = (s) => s.clip ?? 1;
+const bare = (x) => words(x).filter((w) => !["a", "an", "the", "and", "so", "oh", "but", "well"].includes(w)).join(" ");
+const place = (x) => words(x).join(" ");
+const samePlace = (a, b) => place(a).startsWith(place(b)) || place(b).startsWith(place(a));
+/** Who does it: the first cast member an action names. */
+const actor = (names, doing) => names.map((n) => [n, String(doing ?? "").search(new RegExp(`(^|[^\\p{L}])${n}(?![\\p{L}])`, "u"))]).filter((x) => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
+const posture = (x) => (/\b(seated|sits|sitting)\b/i.test(x) ? "seated" : /\b(standing|stands)\b/i.test(x) ? "standing" : null);
 
 /** Everything the plan leaves open or contradicts. `errors` stop the job; `warnings` are for a second look. */
 export function check(plan, script) {
@@ -38,19 +53,27 @@ export function check(plan, script) {
   if (plan.look === "real" && /\b(animated|3d|cartoon|illustrated|cgi)\b/i.test(plan.style ?? "")) E("plan", 'a "real" video never has animated, 3D, cartoon or illustrated in its style');
   if (STYLE_BAN.test(plan.style ?? "")) E("plan", `style: leave out "${plan.style.match(STYLE_BAN)[0]}", say what is seen`);
   if (!shots.length) E("plan", "no shots");
+  if (typeof plan.speech !== "boolean") E("plan", '"speech" is true when anyone speaks in the source, false when nobody does');
+  if (/\b(fades?|fading|dissolves?|black screen|to black)\b/i.test(plan.ending ?? "")) E("plan", "ending: name the last picture; a fade or an end card is added with ffmpeg afterwards");
+  if (SPEAKS.test(plan.music ?? "")) E("plan", "music: no voices or vocals, the model turns them into speech");
+  const lastWho = Object.keys(shots.at(-1)?.who ?? {});
+  for (const n of Object.keys(cast)) if (has(plan.ending, n) && !lastWho.includes(n)) E("plan", `ending names ${n}, who isn't in the last shot`);
 
   const names = Object.keys(cast);
   for (const [n, c] of Object.entries(cast)) {
     if (n !== n.toUpperCase()) E(n, "write cast names in capitals");
-    if (words(c.look).length < 6) E(n, "describe hair, build and clothes in one sentence (look)");
+    if (!c.unseen && words(c.look).length < 6) E(n, "describe hair, build and clothes in one sentence (look)");
   }
+  for (const n of names) if (cast[n].unseen && shots.some((s) => s.who?.[n])) E(n, "is marked unseen but stands in a shot");
   for (const [n, p] of Object.entries(props)) {
     if (!said(p.look)) E(`prop ${n}`, "say what it looks like (look)");
-    if (!Number.isInteger(p.count) || p.count < 1) E(`prop ${n}`, "say how many there are in the whole video (count)");
+    if (p.count !== "many" && !(Number.isInteger(p.count) && p.count > 0)) E(`prop ${n}`, 'say how many there are in the whole video (count): a number, or "many"');
   }
 
   // Time: the shots of each clip follow each other without a gap, from 0 to the clip's end.
   const clips = [...new Set(shots.map(clipOf))];
+  const lengths = Array.isArray(plan.seconds) ? plan.seconds : [plan.seconds];
+  if (lengths.length !== clips.length) E("plan", `"seconds" gives ${lengths.length} clip(s), the shots have ${clips.length}`);
   for (const c of clips) {
     let at = 0;
     for (const s of shots.filter((x) => clipOf(x) === c)) {
@@ -58,20 +81,28 @@ export function check(plan, script) {
       if (Math.abs(s.start - at) > GAP) E(`shot ${s.n}`, `starts at ${t(s.start)} but the shot before ends at ${t(at)}${clips.length > 1 ? ` (clip ${c}; every clip counts from 0)` : ""}`);
       at = s.end;
     }
-    const want = Array.isArray(plan.seconds) ? plan.seconds[clips.indexOf(c)] : plan.seconds;
+    const want = lengths[clips.indexOf(c)];
+    for (const s of shots.filter((x) => clipOf(x) === c)) for (const l of s.lines ?? []) if (l.end > want) E(`shot ${s.n}, "${l.say}"`, `ends at ${t(l.end)}, after the clip's ${want} s`);
     if (!Number.isInteger(want) || want < MIN_CLIP || want > MAX_CLIP) E(`clip ${c}`, `"seconds" is a whole number from ${MIN_CLIP} to ${MAX_CLIP} per clip; longer: two clips, cut at a scene change`);
     else if (Math.abs(at - want) > 0.5) E(`clip ${c}`, `the shots end at ${t(at)}, the clip lasts ${want} s`);
     const count = shots.filter((x) => clipOf(x) === c).length;
     if (count > Math.max(6, want * 0.57)) W(`clip ${c}`, `${count} shots in ${want} s: the model drops some; two clips when a scene change allows it`);
+    const talk = shots.filter((x) => clipOf(x) === c).flatMap((x) => (x.lines ?? []).filter((l) => !l.runs_on)).length;
+    if (talk > MANY_LINES) W(`clip ${c}`, `${talk} spoken lines in one clip: lines go missing or are echoed. Two clips, divided at a cut where nobody is speaking, cost the same`);
   }
 
   // Each shot: who, where, what, props, speech, sound, and how it follows the one before.
   const all = []; // every line in order
-  let prev = null;
+  let prev = null, moves = [];
+  const where = {}, stands = {}; // the last known place of each prop and posture of each person
   for (const s of shots) {
     const w = `shot ${s.n}`, who = s.who ?? {}, seen = Object.keys(who), actions = Array.isArray(s.action) ? s.action : [], lines = Array.isArray(s.lines) ? s.lines : [];
     if (!said(s.camera)) E(w, "no framing and camera position (camera)");
     if (!["start", "continues", "new place", "later"].includes(s.follows)) E(w, '"follows" is "start", "continues", "new place" or "later"');
+    if ((s.follows === "start") !== (s === shots[0])) E(w, '"start" is for the first shot of the video, and only for it');
+    if (s.follows !== "continues") { for (const k of Object.keys(where)) delete where[k]; for (const k of Object.keys(stands)) delete stands[k]; moves = []; }
+    moves = [...moves, ...actions];
+    if (actions.length > Math.max(2, (s.end - s.start) * 1.5 + 1)) E(w, `${actions.length} actions in ${t(s.end - s.start)} s: keep the ones that matter`);
     if (s.follows === "new place" && !said(s.place)) E(w, 'a new place needs its own "place"');
     if (!seen.length && !said(s.shows)) E(w, 'nobody in the picture: say what it shows ("shows")');
     for (const n of seen) {
@@ -87,20 +118,28 @@ export function check(plan, script) {
       if (words(a.do).length < 2) E(w, "an action is empty");
       const subject = names.some((n) => has(a.do, n)) || Object.keys(props).some((p) => has(a.do, p)) || /\bcamera\b/i.test(a.do) || !seen.length;
       if (!subject) E(w, `action "${a.do}": name who or what does it`);
+      if (SPEAKS.test(a.do) && !/\bwordless/i.test(a.do)) E(w, `action "${a.do}": speech only goes into "lines", with words, speaker and voice`);
       if (MOVES.test(a.do) && !WAYS.test(a.do)) E(w, `action "${a.do}": give the movement a direction (toward the door, to frame left)`);
     }
-    for (const n of names) if (!who[n] && actions.some((a) => new RegExp(`^${n}\\b`).test(a.do ?? ""))) E(w, `${n} acts but isn't in "who"`);
+    for (const a of actions) { const n = actor(names, a.do); if (n && !who[n]) E(w, `action "${a.do}": ${n} isn't in "who"`); }
+    for (const n of seen) {
+      const now = posture(who[n]);
+      if (now && stands[n] && now !== stands[n] && !moves.some((a) => actor(names, a.do) === n && UP_DOWN.test(a.do))) E(w, `${n} was ${stands[n]} and is now ${now}, without an action that does it`);
+      if (now) stands[n] = now;
+    }
 
     // Props: every one of them has a place in every shot, and only an action moves it.
     for (const p of Object.keys(props)) {
       const now = said(s.props?.[p]);
       if (!now) { E(w, `prop ${p}: say where it is, or "not in the picture"`); continue; }
-      const before = said(prev?.props?.[p]);
-      const moved = before && !NOT_SHOWN.test(now) && !NOT_SHOWN.test(before) && now.toLowerCase() !== before.toLowerCase();
-      if (moved && s.follows === "continues" && ![...actions, ...(prev.action ?? [])].some((a) => has(a.do, p))) E(w, `prop ${p} went from "${before}" to "${now}" without an action that moves it`);
+      if (NOT_SHOWN.test(now)) continue;
+      if (props[p].count === 1 && /\b(one|another)\b.*\b(one|another)\b/i.test(now)) E(w, `prop ${p}: there is one, so it can't be in two places ("${now}")`);
+      if (where[p] && !samePlace(where[p], now) && !moves.some((a) => has(a.do, p) && !HANDS_OFF.test(a.do))) E(w, `prop ${p} went from "${where[p]}" to "${now}" without an action that moves it`);
+      where[p] = now;
     }
     for (const p of Object.keys(s.props ?? {})) if (!props[p]) E(w, `prop ${p} is not in the plan's props`);
     if (!Array.isArray(s.sound)) E(w, '"sound" is a list; [] when nothing is heard but the music');
+    else for (const x of s.sound) if (SPEAKS.test(x) && !/\bwordless/i.test(x)) E(w, `sound "${x}": voices only go into "lines"; a yell, laugh or sob without words is "wordless"`);
 
     for (const l of lines) {
       const lw = `${w}, "${l.say}"`;
@@ -108,15 +147,27 @@ export function check(plan, script) {
       if (!words(l.say).length) E(lw, "no words");
       if (!num(l.start) || !num(l.end) || l.end <= l.start) { E(lw, "needs a start and a later end"); continue; }
       if (l.start < s.start - GAP || l.end > s.end + GAP) E(lw, `${t(l.start)}-${t(l.end)} is outside the shot (${t(s.start)}-${t(s.end)}): split the line where the picture cuts`);
-      if (words(l.say).length / (l.end - l.start) > FAST) E(lw, `${words(l.say).length} words in ${t(l.end - l.start)} s can't be spoken`);
+      if (!l.fast && words(l.say).length / (l.end - l.start) > FAST) E(lw, `${words(l.say).length} words in ${t(l.end - l.start)} s: the model drops lines this fast. Start it earlier or let it run into the pause around it; no pause to use: "fast": true`);
+      if (l.end - l.start > 1.5 && words(l.say).length / (l.end - l.start) < SLOW) E(lw, `${words(l.say).length} word(s) in ${t(l.end - l.start)} s: give the time the words are really heard`);
+      if (words(l.proof).length < 3) E(lw, 'say what in the source shows who speaks (proof): "her lips move at 13.1 s", "his voice, he is off screen"');
       if (!said(l.how)) E(lw, 'no delivery (how): "quiet, surprised"');
-      if (!["seen", "off screen"].includes(l.mouth)) E(lw, '"mouth" is "seen" (the speaker\'s face is in the picture) or "off screen"');
-      if (l.mouth === "seen" && !who[l.who]) E(lw, `${l.who} speaks with a visible mouth but isn't in the picture`);
-      const busy = actions.find((a) => !a.quiet && !new RegExp(`^${l.who}\\b`).test(a.do ?? "") && MOVES.test(a.do ?? "") && a.at > l.start - 0.3 && a.at < l.end);
-      if (busy) E(lw, `"${busy.do}" happens at the same moment: the model then forgets the speaker. Give it its own moment; when the source really overlaps, "quiet": true on the action makes it the smaller thing`);
+      if (!["seen", "turned away", "off screen"].includes(l.mouth)) E(lw, '"mouth" is "seen" (their lips are in the picture), "turned away" (in the picture, lips not visible) or "off screen"');
+      if (l.mouth !== "off screen" && !who[l.who]) E(lw, `${l.who} speaks in the picture but isn't in "who"`);
+      if (l.mouth === "off screen" && who[l.who]) E(lw, `${l.who} is in the picture, so "seen" or "turned away"`);
+      if (l.mouth === "seen" && (HIDDEN_FACE.test(who[l.who] ?? "") || (seen.length === 1 && HIDDEN_FACE.test(s.camera ?? "")))) E(lw, `${l.who}'s face can't be seen in this shot`);
+      for (const a of actions.filter((x) => x.at < l.end)) {
+        const n = actor(names, a.do), during = a.at > l.start - AROUND;
+        if (n && n !== l.who && during && !a.quiet && !STILL.test(a.do) && !lines.some((x) => x.together && x.who === n)) E(lw, `"${a.do}" happens at the same moment: the model then forgets the speaker. Give it its own moment; when the source really overlaps, "quiet": true on the action makes it the smaller thing`);
+        if (n === l.who && during && !a.while_speaking && (MOVES.test(a.do) || UP_DOWN.test(a.do))) E(lw, `${n} says this during "${a.do}": the model drops the line. Finish the line first; when the source really shows both at once, "while_speaking": true on the action`);
+        if (n === l.who && a.at >= l.start && l.mouth === "seen" && MOUTH_BUSY.test(a.do)) E(lw, `"${a.do}" hides or stops the speaker's mouth during the line`);
+      }
+      if (l.runs_on) {
+        const from = all.at(-1);
+        if (!from || from.who !== l.who || from.shot !== prev || Math.abs(from.end - prev.end) > 0.15 || Math.abs(l.start - s.start) > 0.15 || s.follows !== "continues") E(lw, '"runs_on" is for the second half of a line that the cut divides: same speaker, up to the cut and on from it');
+      }
       const same = all.at(-1);
       if (same && clipOf(same.shot) === clipOf(s) && l.start < same.end - GAP && !l.together) E(lw, `starts before "${same.say}" ends; "together": true when the source really overlaps`);
-      const twin = all.find((x) => words(x.say).join(" ") === words(l.say).join(" "));
+      const twin = all.find((x) => bare(x.say) === bare(l.say));
       if (twin && !l.again) E(lw, `the same words as in shot ${twin.shot.n}. Said once in the source: take one out. Really said twice: "again": true`);
       all.push({ ...l, shot: s });
     }
@@ -129,6 +180,8 @@ export function check(plan, script) {
     if (!["low", "high"].includes(cast[n].pitch)) E(n, '"pitch" is "low" (a man) or "high" (a woman or a child)');
     for (const m of speakers) if (n < m && words(cast[n].voice).join(" ") === words(cast[m].voice).join(" ")) E(n, `has the same voice as ${m}: make them clearly different`);
   }
+  if (plan.speech === true && !all.length) E("plan", "the source has speech but the plan has no lines");
+  if (plan.speech === false && (all.length || words(script).length)) E("plan", '"speech" is false but there are lines or a script.txt');
   if (script != null) {
     const a = words(script), b = all.flatMap((l) => words(l.say));
     const i = a.findIndex((x, k) => x !== b[k]);
@@ -153,40 +206,46 @@ const dot = (s) => (/[.!?]$/.test(said(s)) ? said(s) : `${said(s)}.`);
 /** The prompt of one clip. Every fact of the plan once, each line inside the shot it is spoken in. */
 export function prompt(plan, clip = 1) {
   const shots = plan.shots.filter((s) => clipOf(s) === clip), lines = shots.flatMap((s) => s.lines ?? []);
+  const spoken = lines.filter((l) => !l.runs_on);
+  const at = plan.shots.indexOf(shots[0]), home = plan.shots.slice(0, at + 1).findLast((s) => s.place)?.place ?? plan.place;
   const inClip = (n) => shots.some((s) => s.who?.[n] || (s.lines ?? []).some((l) => l.who === n) || (s.action ?? []).some((a) => has(a.do, n)));
   const cast = Object.entries(plan.cast ?? {}).filter(([n]) => inClip(n));
   const props = Object.entries(plan.props ?? {}).filter(([p]) => shots.some((s) => !NOT_SHOWN.test(s.props?.[p] ?? "")));
   const speaks = new Set(lines.map((l) => l.who));
   const out = [];
   out.push(`STYLE: ${dot(plan.style)} Vertical 9:16. Light: ${dot(plan.light)} Hard cuts only between shots, no fades, no fade to black. No on-screen text, subtitles, captions, logos, watermarks or brand names.`);
-  out.push(`PLACE: ${dot(plan.place)}`);
+  out.push(`PLACE: ${dot(home)}`);
   if (plan.references) out.push(`REFERENCES: ${dot(plan.references)}`);
-  out.push(`CAST:\n${cast.map(([n, c]) => `${n}: ${dot(c.look)}${speaks.has(n) ? ` ${n}'s voice: ${dot(c.voice)}` : ""}`).join("\n")}`);
-  if (props.length) out.push(`PROPS: ${props.map(([n, p]) => `${p.count === 1 ? "only ONE" : `exactly ${p.count}`} ${n} in the whole video (${said(p.look)})`).join("; ")}.`);
+  out.push(`CAST:\n${cast.map(([n, c]) => `${n}: ${c.unseen ? "never seen, only heard." : dot(c.look)}${speaks.has(n) ? ` ${n}'s voice: ${dot(c.voice)}` : ""}`).join("\n")}`);
+  if (props.length) out.push(`PROPS: ${props.map(([n, p]) => `${p.count === "many" ? "many" : p.count === 1 ? "only ONE" : `exactly ${p.count}`} ${n} in the whole video (${said(p.look)})`).join("; ")}.`);
+  let here = home;
   const body = shots.map((s, i) => {
     const seen = Object.keys(s.who ?? {}), parts = [`Shot ${i + 1} (${t(s.start)}-${t(s.end)}s): ${dot(s.camera)}`];
     if (i && s.follows !== "continues") parts.push(s.follows === "later" ? "Later." : "A new place.");
-    if (s.place) parts.push(dot(s.place));
+    if (s.place && (i || s.place !== home)) parts.push(dot(s.place));
+    else if (i && here !== home) parts.push(`Same place as the shot before: ${dot(here)}`);
+    if (s.place) here = s.place;
     if (s.shows) parts.push(dot(s.shows));
     for (const n of seen) parts.push(dot(`${n} is ${said(s.who[n])}`));
-    for (const [p] of props) if (!NOT_SHOWN.test(s.props[p])) parts.push(dot(`The ${p} is ${said(s.props[p])}`));
+    for (const [p] of props) if (!NOT_SHOWN.test(s.props[p])) parts.push(dot(`${/'s /.test(p) ? "" : "The "}${p} ${plan.props[p]?.count === "many" ? "are" : "is"} ${said(s.props[p])}`));
     // Actions and lines together, in the order they happen; at the same moment the speaker comes first.
     const events = [...(s.lines ?? []).map((l) => ({ at: l.start, k: 0, l })), ...s.action.map((a) => ({ at: a.at, k: 1, a }))].sort((x, y) => x.at - y.at || x.k - y.k);
+    const last = events.filter((e) => e.l).at(-1)?.l, next = shots[i + 1]?.lines?.[0]?.runs_on;
     for (const { l, a } of events) {
-      if (a) { parts.push(dot(`${t(a.at)}s: ${a.quiet ? "meanwhile, small and in the background, " : ""}${said(a.do)}`)); continue; }
-      const others = seen.filter((n) => n !== l.who && !(s.lines ?? []).some((x) => x.together && x.who === n)), quiet = others.length ? ` ${list(others)} ${others.length > 1 ? "keep their mouths" : "keeps the mouth"} closed and ${others.length > 1 ? "listen" : "listens"}.` : "";
-      parts.push(l.mouth === "seen"
-        ? `${t(l.start)}-${t(l.end)}s: ${l.who} speaks, face visible, lips moving with every word, in ${l.who}'s own voice (${said(plan.cast[l.who].voice)}), ${said(l.how)}: "${said(l.say)}"${quiet}`
-        : `${t(l.start)}-${t(l.end)}s: ${l.who} is heard from off screen, in ${l.who}'s own voice (${said(plan.cast[l.who].voice)}), ${said(l.how)}: "${said(l.say)}" Nobody in the picture moves their lips.`);
+      if (a) { parts.push(dot(`${t(a.at)}s: ${a.quiet ? "meanwhile, small and in the background, " : a.while_speaking ? "while still speaking, " : ""}${said(a.do)}`)); continue; }
+      const others = seen.filter((n) => n !== l.who && !(s.lines ?? []).some((x) => x.together && x.who === n));
+      const quiet = others.length ? ` ${list(others)} ${others.length > 1 ? "listen, mouths" : "listens, mouth"} closed.` : "";
+      const how = `${l.who}'s own voice (${said(plan.cast[l.who].voice).split(",")[0].trim()}), ${said(l.how)}`, does = l.runs_on ? "goes on with the same sentence" : "speaks";
+      parts.push(`${t(l.start)}-${t(l.end)}s: ${l.who} ${l.mouth === "seen" ? `${does} on camera, lips moving, ${how}` : l.mouth === "turned away" ? `${does}, face turned away, ${how}` : `${does} from off screen, ${how}`}: "${said(l.say)}"${quiet}`);
+      if (l === last) parts.push(next ? "The sentence runs on over the cut." : "Then nobody speaks until the cut.");
     }
-    if ((s.lines ?? []).length) parts.push(`After ${s.lines.length > 1 ? "these lines" : "this line"} nobody speaks until the cut.`);
     if (lines.length && !(s.lines ?? []).length && seen.length) parts.push(`Nobody speaks in this shot; ${seen.length > 1 ? "all mouths stay" : `${seen[0]}'s mouth stays`} closed.`);
     if (s.sound.length) parts.push(`Sound: ${s.sound.join("; ")}.`);
     return parts.join(" ");
   });
   const more = plan.shots.some((s) => clipOf(s) > clip);
   out.push(`SHOTS:\n${body.join("\n")}\n${more ? "The clip ends inside its last shot, picture running, no fade." : `The video ends on: ${dot(plan.ending)} The picture holds to the last frame, no fade, no extra shot.`}`);
-  const speech = lines.length ? `Exactly ${lines.length} spoken ${lines.length > 1 ? "lines, each" : "line,"} said once, only by the person named, only at its time${plan.language ? `, in ${plan.language}` : ""}. No other words, no echo, no repeated line, no narrator.` : "No spoken words, no voices.";
+  const speech = lines.length ? `Exactly ${spoken.length} spoken ${spoken.length > 1 ? "lines, each" : "line,"} said once, only by the person named, only at its time${plan.language ? `, in ${plan.language}` : ""}. No other words, no echo, no repeated line, no narrator.` : "No spoken words, no narrator.";
   out.push(`AUDIO: ${speech} Music: ${dot(plan.music)}${lines.length ? " Low under the voices." : ""}`);
   return out.join("\n\n") + "\n";
 }
@@ -198,38 +257,38 @@ export function review(plan, clip = 1) {
     rows.push(`\n## Shot ${i + 1} (${t(s.start)}-${t(s.end)} s)`, `- [ ] picture: ${s.camera}${s.shows ? `; ${s.shows}` : ""}`);
     for (const [n, w] of Object.entries(s.who ?? {})) rows.push(`- [ ] ${n}: ${w}; same face, hair and clothes as in the other shots`);
     for (const a of s.action ?? []) rows.push(`- [ ] ${t(a.at)} s: ${a.do}`);
-    for (const [p, w] of Object.entries(s.props ?? {})) rows.push(NOT_SHOWN.test(w) ? `- [ ] no ${p} in the picture` : `- [ ] ${p}: ${w}; ${plan.props[p].count} in all, not more`);
+    for (const [p, w] of Object.entries(s.props ?? {})) rows.push(NOT_SHOWN.test(w) ? `- [ ] no ${p} in the picture` : `- [ ] ${p}: ${w}; ${plan.props[p].count === "many" ? "as many as planned" : `${plan.props[p].count} in all, not more`}`);
     for (const l of s.lines ?? []) {
       lines.push({ start: l.start, end: l.end, speaker: l.who, voice: plan.cast[l.who].pitch, text: l.say });
-      rows.push(`- [ ] ${t(l.start)} s: "${l.say}" heard once, in ${l.who}'s voice, ${l.mouth === "seen" ? `${l.who}'s lips move, nobody else's` : "nobody's lips move"}`);
+      rows.push(`- [ ] ${t(l.start)} s: "${l.say}" heard once, in ${l.who}'s voice, ${l.mouth === "seen" ? `${l.who}'s lips move, nobody else's` : "nobody else's lips move"}; in the source it really is ${l.who} (${l.proof})`);
     }
     if (!(s.lines ?? []).length) rows.push("- [ ] no voice, no moving lips");
   }
-  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. Tick what is right; write what is wrong after the row, with its time and how it was repaired.\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"}\n- [ ] no letters, logos or signs anywhere, first and last second included\n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one\n- [ ] no extra limbs, no melted faces, nothing doubled\n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
+  const md = `# Review of clip ${clip}\n\nGo through every row with the frames and the transcript. Tick what is right; write what is wrong after the row, with its time and how it was repaired.\n${rows.join("\n")}\n\n## The whole clip\n- [ ] ${lines.length ? `all ${lines.length} lines heard, none missing, none twice, no extra words` : "no spoken words at all"}\n- [ ] no letters, logos or signs anywhere, first and last second included\n- [ ] hard cuts as planned: no fades, no leftover flash of another shot, the last shot is the planned one\n- [ ] no extra limbs, no melted faces, nothing doubled\n\n## Faults\nOne line each, also when repaired: kind | time | what | repaired how, or "stays". Kinds: story, cast, props, place, direction, speech, sound, cuts, text.\n`;
   return { md, lines };
 }
 
 function selftest() {
   const plan = () => ({
-    look: "cartoon", seconds: 6, style: "Soft 3D animated film look, natural motion", place: "A small restaurant at night", light: "warm lamp on the table", music: "soft piano", ending: "MAYA's face, still", language: "English",
+    look: "cartoon", speech: true, seconds: 6, style: "Soft 3D animated film look, natural motion", place: "A small restaurant at night", light: "warm lamp on the table", music: "soft piano", ending: "MAYA's face, still", language: "English",
     cast: { MAYA: { look: "a woman of 25 with a brown bob, green dress, slim", voice: "a woman's voice, light and clear", pitch: "high" }, ETHAN: { look: "a man of 28 with short black hair, white shirt, tall", voice: "a man's voice, low and calm", pitch: "low" } },
     props: { phone: { look: "a black phone", count: 1 } },
     shots: [
-      { n: 1, start: 0, end: 3, follows: "start", camera: "Medium shot from the side, still", who: { MAYA: "at frame left, facing ETHAN", ETHAN: "at frame right, facing MAYA" }, props: { phone: "in MAYA's right hand" }, action: [{ at: 0, do: "MAYA lowers the phone onto the table" }], lines: [{ who: "MAYA", start: 0.5, end: 2, say: "That was my guy friend.", how: "casual", mouth: "seen" }], sound: ["the phone clicks on the wood"] },
-      { n: 2, start: 3, end: 4.5, follows: "continues", camera: "Close-up of ETHAN, still", who: { ETHAN: "in the centre, facing the camera" }, props: { phone: "not in the picture" }, action: [{ at: 3, do: "ETHAN raises one eyebrow" }], lines: [{ who: "ETHAN", start: 3.3, end: 4.1, say: "Guy friend?", how: "quiet, surprised", mouth: "seen" }], sound: [] },
+      { n: 1, start: 0, end: 3, follows: "start", camera: "Medium shot from the side, still", who: { MAYA: "at frame left, facing ETHAN", ETHAN: "at frame right, facing MAYA" }, props: { phone: "in MAYA's right hand" }, action: [{ at: 0, do: "MAYA lowers the phone onto the table" }], lines: [{ who: "MAYA", start: 0.5, end: 2, say: "That was my guy friend.", how: "casual", mouth: "seen", proof: "her lips move from 0.5 s" }], sound: ["the phone clicks on the wood"] },
+      { n: 2, start: 3, end: 4.5, follows: "continues", camera: "Close-up of ETHAN, still", who: { ETHAN: "in the centre, facing the camera" }, props: { phone: "not in the picture" }, action: [{ at: 3, do: "ETHAN raises one eyebrow" }], lines: [{ who: "ETHAN", start: 3.3, end: 4.1, say: "Guy friend?", how: "quiet, surprised", mouth: "seen", proof: "his lips move at 3.3 s" }], sound: [] },
       { n: 3, start: 4.5, end: 6, follows: "continues", camera: "Close-up of MAYA, still", who: { MAYA: "in the centre, facing the camera" }, props: { phone: "not in the picture" }, action: [{ at: 4.5, do: "MAYA HOLDS his look, still" }], lines: [], sound: [] },
     ],
   });
   const script = "That was my guy friend. Guy friend?";
   assert.deepEqual(check(plan(), script), { errors: [], warnings: [] });
   const p = prompt(plan());
-  for (const [re, n] of [[/"Guy friend\?"/g, 1], [/only ONE phone/g, 1], [/Nobody speaks in this shot; MAYA's mouth stays closed/g, 1], [/Exactly 2 spoken lines/g, 1], [/ETHAN keeps the mouth closed and listens/g, 1], [/The phone is/g, 1]]) assert.equal((p.match(re) ?? []).length, n, String(re));
+  for (const [re, n] of [[/"Guy friend\?"/g, 1], [/only ONE phone/g, 1], [/Nobody speaks in this shot; MAYA's mouth stays closed/g, 1], [/Exactly 2 spoken lines/g, 1], [/ETHAN listens, mouth closed/g, 1], [/The phone is/g, 1]]) assert.equal((p.match(re) ?? []).length, n, String(re));
   const bad = (change, re, sc = script) => { const x = plan(); change(x); const e = check(x, sc).errors; assert.ok(e.some((m) => re.test(m)), `${re} not in ${JSON.stringify(e)}`); };
   bad((x) => { x.shots[2].lines = [{ who: "MAYA", start: 4.6, end: 5.4, say: "Guy friend?", how: "surprised", mouth: "seen" }]; }, /same words as in shot 2/);
   bad((x) => { x.shots[1].start = 3.4; }, /starts at 3.4 but the shot before ends at 3/);
   bad((x) => { x.shots[1].lines[0].end = 5; }, /outside the shot/);
-  bad((x) => { x.shots[0].lines[0].end = 0.7; }, /can't be spoken/);
-  bad((x) => { x.shots[1].lines[0].who = "MAYA"; }, /isn't in the picture/);
+  bad((x) => { x.shots[0].lines[0].end = 0.7; }, /drops lines this fast/);
+  bad((x) => { x.shots[1].lines[0].who = "MAYA"; }, /isn't in "who"/);
   bad((x) => { x.shots[1].lines = []; }, /differ from script.txt at word 6/);
   bad((x) => { delete x.shots[1].props.phone; }, /say where it is/);
   bad((x) => { x.shots[1].props.phone = "in ETHAN's hand"; x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; }, /without an action that moves it/);
@@ -241,9 +300,32 @@ function selftest() {
   bad((x) => { x.look = "real"; }, /never has animated/);
   bad((x) => { x.shots[0].camera = "Medium shot, a banner behind them"; }, /never go into the picture/);
   bad((x) => { x.seconds = 40; }, /whole number from 4 to 30/);
+  bad((x) => { x.shots[0].action.push({ at: 1, do: "ETHAN folds his napkin" }); }, /forgets the speaker/);
+  bad((x) => { x.shots[0].action.push({ at: 1, do: "MAYA drinks from her glass" }); }, /speaker's mouth/);
+  bad((x) => { x.shots[2].action = [{ at: 4.5, do: "MAYA talks to the waiter" }]; }, /only goes into "lines"/);
+  bad((x) => { x.shots[2].sound = ["ETHAN's voice echoes"]; }, /only go into "lines"/);
+  bad((x) => { x.shots[0].lines[0].mouth = "off screen"; }, /is in the picture/);
+  bad((x) => { x.shots[0].who.MAYA = "at frame left, her back to the camera"; }, /can't be seen/);
+  bad((x) => { x.shots[1].action.push({ at: 3.5, do: "ETHAN starts to stand up" }); }, /during "ETHAN starts to stand up"/);
+  bad((x) => { x.shots[0].lines[0].proof = ""; }, /shows who speaks/);
+  bad((x) => { x.shots[0].props.phone = "one in MAYA's hand and one on the table"; }, /two places/);
+  bad((x) => { x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; x.shots[2].props.phone = "in ETHAN's left hand"; }, /without an action that moves it/);
+  bad((x) => { x.shots[0].who.MAYA = "at frame left, seated, facing ETHAN"; x.shots[2].who.MAYA = "standing by the door, facing left"; }, /without an action that does it/);
+  bad((x) => { x.shots[1].follows = "start"; }, /only for it/);
+  bad((x) => { x.ending = "fade to black on MAYA"; }, /last picture/);
+  bad((x) => { x.ending = "ETHAN at the door"; }, /isn't in the last shot/);
+  bad((x) => { x.seconds = [6, 27]; }, /gives 2 clip/);
+  bad((x) => { for (const y of x.shots) y.lines = []; }, /no lines/, null);
+  const good = (change, sc = script) => { const x = plan(); change(x); assert.deepEqual(check(x, sc).errors, []); return prompt(x); };
+  for (const d of ["MAYA sits still", "MAYA leans back", "MAYA HOLDS the pose, standing", "MAYA does one back squat, hips below the knees"]) good((x) => { x.shots[2].action = [{ at: 4.5, do: d }]; });
+  good((x) => { x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; x.shots[0].props.phone = "on the table"; x.shots[2].props.phone = "on the table, screen dark"; });
+  const split = good((x) => { x.shots[1].lines = [{ who: "ETHAN", start: 3.8, end: 4.5, say: "Guy", how: "quiet", mouth: "seen", proof: "his lips move at 3.8" }]; x.shots[2].lines = [{ who: "ETHAN", start: 4.5, end: 5, say: "friend?", how: "quiet", mouth: "off screen", runs_on: true, proof: "his voice, she is on screen" }]; });
+  assert.match(split, /Exactly 2 spoken lines/); assert.match(split, /"Guy" The sentence runs on over the cut/);
+  const street = good((x) => { x.shots[1].follows = "new place"; x.shots[1].place = "A dark street outside"; });
+  assert.match(street, /Same place as the shot before: A dark street outside/);
   const r = review(plan());
   assert.equal(r.lines.length, 2); assert.equal(r.lines[1].voice, "low"); assert.match(r.md, /no phone in the picture/);
-  const two = plan(); two.seconds = [4, 6]; two.shots = [{ ...two.shots[1], start: 0, end: 4, action: [{ at: 0, do: "ETHAN raises one eyebrow" }], follows: "start", lines: [] }, ...plan().shots.map((s) => ({ ...s, clip: 2 }))];
+  const two = plan(); two.seconds = [4, 6]; two.shots = [{ ...two.shots[1], n: 0, start: 0, end: 4, action: [{ at: 0, do: "ETHAN raises one eyebrow" }], follows: "start", lines: [] }, ...plan().shots.map((s, i) => ({ ...s, clip: 2, follows: i ? s.follows : "later" }))];
   assert.deepEqual(check(two, script).errors, []); assert.match(prompt(two, 2), /^SHOTS:\nShot 1 \(0-3s\)/m); assert.match(prompt(two, 1), /No spoken words/);
   console.log("ok");
 }
