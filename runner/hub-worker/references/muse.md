@@ -4,7 +4,7 @@ Meta's model, used for every video since 23 Dec 2026 (Mohitaksh). Sources: Higgs
 
 | Param | Value |
 |---|---|
-| `model` | `muse_video_2_0` (or the model the Planner names in `group.plan.model`, when it isn't `muse`) |
+| `model` | `muse_video_2_0` |
 | `mode` | `generate`; `video_extend` only for a second clip, see below |
 | `duration` | the source's length, whole seconds, 4-30 per clip |
 | `aspect_ratio` | `9:16`, always written: the default is 16:9 |

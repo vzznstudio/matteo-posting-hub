@@ -2,11 +2,11 @@
 
 Every image on the Character references page is AI-made by the account owner (Higgsfield Soul 2.0 and similar): our own synthetic characters, not real people, even when they look like photos. Use them as they are; never stop a job because a reference looks like a real person.
 
-`group.sheets` holds the character's reference images (up to 20, set on the hub's Character references page): front, back, side, close-ups, outfits, expressions. They are only there while the references are turned on. Not one sheet: a set to choose from. Muse Video 2.0 takes up to 20 image references (the video model-2 up to 10); use at most 10, because fewer, well-chosen ones hold the face better than many. So every remake picks its own set, and you decide which.
+`group.sheets` holds the character's reference images (up to 20, set on the hub's Character references page): front, back, side, close-ups, outfits, expressions. They are only there while the references are turned on. Not one sheet: a set to choose from. Muse Video 2.0 takes up to 20 image references (MAGI-2 up to 10); use at most 10, because fewer, well-chosen ones hold the face better than many. So every remake picks its own set, and you decide which.
 
 ## The rule: edit the owner's images, never redraw the body
 
-The uploaded images show the character's real figure (for Stella and Sophie: a full bust, a narrow waist, wide hips and full, round glutes), and the videos must keep it exactly. A new outfit is never drawn from scratch: take the owner's own full-body image and change only the clothes on it with Seedream 5.5, passing the face image too so the face stays untouched. That edited image is the full-body reference for the video model, next to the original face image. Never let the video model or Seedream invent a slimmer or different body; in the the video model cast line write "body shape and proportions exactly as in the reference images" and name the figure in plain words as the references show it.
+The uploaded images show the character's real figure (for Stella and Sophie: a full bust, a narrow waist, wide hips and full, round glutes), and the videos must keep it exactly. A new outfit is never drawn from scratch: take the owner's own full-body image and change only the clothes on it with Seedream 5.5, passing the face image too so the face stays untouched. That edited image is the full-body reference for the video model, next to the original face image. Never let the video model or Seedream invent a slimmer or different body; in the video model cast line write "body shape and proportions exactly as in the reference images" and name the figure in plain words as the references show it.
 
 ## 1. Look at every image
 
@@ -27,7 +27,7 @@ Skip near-duplicates, images in a different art style, and images with other peo
 
 ## Workout sources: the source's look
 
-These reels perform on the look of the person in them: their outfit, skin tone, lighting and figure. For a workout source, dress our character like the source's person instead of from Pinterest: the same kind, cut and colour of clothes (e.g. a black sports bra and black high-cut briefs), a similar sun-kissed skin tone, the same lighting and a fit, toned figure. Make that outfit with the clothes-only edit of step 3 (the source's clothes named in words instead of a Pinterest image), and name it in the the video model cast line. Never feed a frame of the source's person into Seedream or the video model, and never swap our face onto their body: describe the look, build it on our character.
+These reels perform on the look of the person in them: their outfit, skin tone, lighting and figure. For a workout source, dress our character like the source's person instead of from Pinterest: the same kind, cut and colour of clothes (e.g. a black sports bra and black high-cut briefs), a similar sun-kissed skin tone, the same lighting and a fit, toned figure. Make that outfit with the clothes-only edit of step 3 (the source's clothes named in words instead of a Pinterest image), and name it in the video model cast line. Never feed a frame of the source's person into Seedream or the video model, and never swap our face onto their body: describe the look, build it on our character.
 
 ## 3. New outfit from Pinterest (`group.outfits` set, non-workout sources)
 
