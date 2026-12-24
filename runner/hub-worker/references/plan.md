@@ -65,6 +65,5 @@ Look, don't assume: every value comes from the 10 fps sheets, the shot frames an
 5. The same words twice are refused, because the model likes to echo a line. When the source really has them twice, `"again": true` on the second one, each with its own speaker, voice and shot.
 6. More than 6 shots in 15 s or 17 in 30 s, more than 12 spoken lines in one clip, or lines that don't fit their time: two clips, divided at a cut where nobody is speaking. They cost the same as one.
 7. A line that is too fast for its time starts a little earlier or runs into the pause after it. `"fast": true` only when the source really rattles it off and has no pause to use.
-8. Continuing a video whose first clip is already made: the plan covers only the clip that is left, as a one-clip plan with its own `script.txt`, and its first shot shows people, props and place as the first clip ended.
 
 What the check can't see: whether the plan is true. Before you write the prompt, go through the source's 10 fps sheets once more with the plan beside them, shot by shot, and correct what differs.
