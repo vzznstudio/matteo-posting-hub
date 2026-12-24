@@ -18,11 +18,12 @@ const GAP = 0.05;
 const SLOW = 0.5; // fewer than this: the times aren't when the words are heard
 const AROUND = 0.7; // seconds before a line in which someone else's action is still going on
 const MOVES = /\b(walk|run|step|enter|leave|exit|cross|climb|crawl|drive|ride|approach|carr(?:y|ie))(?:s|es|ing|ped)?\b/i;
-const STILL = /\b(still|holds?|holding|listens?|looks?|looking|watches|watching|stares?|staring|waits?)\b/i;
+const STILL = /^(still|holds?|holding|listens?|looks?|looking|watches|watching|stares?|staring|waits?|keeps?|stays?|remains?|sits?|stands?|freezes?)$/;
+const NOT_VERBS = new Set(["his", "eyes", "hands", "arms", "lips", "shoulders", "eyebrows", "always", "this", "as"]);
 const HANDS_OFF = /\b(looks?|stares?|glances?|points?|nods?) (at|to|toward)\b|\b(sees|watches|notices)\b/i;
 const MOUTH_BUSY = /\b(drinks?|sips?|eats?|chews?|bites?|kiss(?:es)?|covers?|covering|turns? (?:away|her back|his back|their back))\b/i;
-const UP_DOWN = /\b(stand(?!ing)|stood|gets? up|rises?|sits?\b|sat\b|jumps? up|kneels?|lies?\b)/i;
-const SPEAKS = /\b(says?|saying|speaks?|speaking|talks?|talking|whispers?|whispering|shouts?|shouting|asks?|answers?|repeats?|mutters?|yells?|tells?|sings?|singing|voices?|vocals?|lyrics|narrat\w+)\b|["“”]/i;
+const UP_DOWN = /\b(stand(?!ing)|stood|gets? (?:up|off|to (?:her|his|their) feet)|rises?|sits?\b|sat\b|jumps? up|kneels?|lies?\b)/i;
+const SPEAKS = /\b(says?|saying|argues?|arguing|chats?|chatting|replies|reply|explains?|explaining|begs?|begging|speaks?|speaking|talks?|talking|whispers?|whispering|shouts?|shouting|asks?|answers?|repeats?|mutters?|yells?|tells?|sings?|singing|voices?|vocals?|lyrics|narrat\w+)\b|["“”]/i;
 const HIDDEN_FACE = /\b(her|his|their|its) back to (the )?camera|from behind|face (hidden|turned away|not visible)|facing away\b/i;
 const WAYS = /\b(left|right|toward|towards|away|into|out of|up|down|behind|forward|backward|closer|through|past|off|onto|over)\b/i;
 const VAGUE = /\b(maybe|perhaps|somehow|something|someone|somebody|etc|and so on|tbd|not visible|unclear)\b|\?\?|\.\.\.$/i;
@@ -38,10 +39,22 @@ const said = (s) => (typeof s === "string" ? s.trim() : "");
 const clipOf = (s) => s.clip ?? 1;
 const bare = (x) => words(x).filter((w) => !["a", "an", "the", "and", "so", "oh", "but", "well"].includes(w)).join(" ");
 const place = (x) => words(x).join(" ");
-const samePlace = (a, b) => place(a).startsWith(place(b)) || place(b).startsWith(place(a));
+const samePlace = (a, b) => `${place(a)} `.startsWith(`${place(b)} `) || `${place(b)} `.startsWith(`${place(a)} `);
 /** Who does it: the first cast member an action names. */
 const actor = (names, doing) => names.map((n) => [n, String(doing ?? "").search(new RegExp(`(^|[^\\p{L}])${n}(?![\\p{L}])`, "u"))]).filter((x) => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
-const posture = (x) => (/\b(seated|sits|sitting)\b/i.test(x) ? "seated" : /\b(standing|stands)\b/i.test(x) ? "standing" : null);
+/** Their own posture, not that of "the seated ETHAN" beside them. */
+const posture = (x) => { const m = said(x).replace(/\b(the|a) (seated|sitting|standing) /gi, "$1 ").match(/\b(seated|sits|sitting)\b|\b(standing|stands)\b/i); return m ? (m[1] ? "seated" : "standing") : null; };
+/** The action without phrases whose verb means something else here. */
+const plain = (x) => said(x).replace(/\bcross(?:es|ing)? (?:her|his|their) (?:arms|legs|fingers)\b/gi, "folds").replace(/\bruns? (?:a|her|his|their) (?:hand|finger)s?\b/gi, "moves a hand").replace(/\banswers? (?:the|her|his|their) (?:\w+ )?(?:phone|call|door)\b/gi, "opens it");
+const clauses = (x) => said(x).split(/,|;|\band\b|\bthen\b|\bwhile\b/i);
+/** Nothing in it moves: every verb is a hold, a look or a wait. */
+const isStill = (x, names) => {
+  const firsts = clauses(x).map((c) => words(c).filter((w) => !names.some((n) => words(n).includes(w)) && !/ly$|^(she|he|they|it)$/.test(w))[0]).filter(Boolean);
+  return firsts.some((w) => STILL.test(w)) && !risesOrSits(x) && !/\bkeeps? \w+ing\b/i.test(x) && !firsts.some((w) => /[^s']s$/.test(w) && !NOT_VERBS.has(w) && !STILL.test(w));
+};
+const risesOrSits = (x) => UP_DOWN.test(said(x).replace(/\b(sits?|stands?|lies?) (still|there|quietly|calmly|silently|motionless|at|beside|next to|facing)\b/gi, "stays"));
+/** "A waiter drops a tray", "The phone slides off": not done by someone from the cast. */
+const byOther = (x) => /^(an?|another|two|three|some|the)\b/i.test(said(x)) && !/^the camera\b/i.test(said(x));
 
 /** Everything the plan leaves open or contradicts. `errors` stop the job; `warnings` are for a second look. */
 export function check(plan, script) {
@@ -93,15 +106,16 @@ export function check(plan, script) {
 
   // Each shot: who, where, what, props, speech, sound, and how it follows the one before.
   const all = []; // every line in order
-  let prev = null, moves = [];
+  let prev = null;
+  const since = {}; // per prop and person: the actions since they were last placed, that shot's own included
   const where = {}, stands = {}; // the last known place of each prop and posture of each person
   for (const s of shots) {
     const w = `shot ${s.n}`, who = s.who ?? {}, seen = Object.keys(who), actions = Array.isArray(s.action) ? s.action : [], lines = Array.isArray(s.lines) ? s.lines : [];
     if (!said(s.camera)) E(w, "no framing and camera position (camera)");
     if (!["start", "continues", "new place", "later"].includes(s.follows)) E(w, '"follows" is "start", "continues", "new place" or "later"');
     if ((s.follows === "start") !== (s === shots[0])) E(w, '"start" is for the first shot of the video, and only for it');
-    if (s.follows !== "continues") { for (const k of Object.keys(where)) delete where[k]; for (const k of Object.keys(stands)) delete stands[k]; moves = []; }
-    moves = [...moves, ...actions];
+    if (s.follows !== "continues") { for (const k of Object.keys(where)) delete where[k]; for (const k of Object.keys(stands)) delete stands[k]; for (const k of Object.keys(since)) delete since[k]; }
+    for (const k of [...names, ...Object.keys(props)]) since[k] = [...(since[k] ?? []), ...actions];
     if (actions.length > Math.max(2, (s.end - s.start) * 1.5 + 1)) E(w, `${actions.length} actions in ${t(s.end - s.start)} s: keep the ones that matter`);
     if (s.follows === "new place" && !said(s.place)) E(w, 'a new place needs its own "place"');
     if (!seen.length && !said(s.shows)) E(w, 'nobody in the picture: say what it shows ("shows")');
@@ -118,14 +132,15 @@ export function check(plan, script) {
       if (words(a.do).length < 2) E(w, "an action is empty");
       const subject = names.some((n) => has(a.do, n)) || Object.keys(props).some((p) => has(a.do, p)) || /\bcamera\b/i.test(a.do) || !seen.length;
       if (!subject) E(w, `action "${a.do}": name who or what does it`);
-      if (SPEAKS.test(a.do) && !/\bwordless/i.test(a.do)) E(w, `action "${a.do}": speech only goes into "lines", with words, speaker and voice`);
-      if (MOVES.test(a.do) && !WAYS.test(a.do)) E(w, `action "${a.do}": give the movement a direction (toward the door, to frame left)`);
+      if (SPEAKS.test(plain(a.do)) && !/\bwordless/i.test(a.do)) E(w, `action "${a.do}": speech only goes into "lines", with words, speaker and voice`);
+      if (MOVES.test(plain(a.do)) && !WAYS.test(a.do)) E(w, `action "${a.do}": give the movement a direction (toward the door, to frame left)`);
+      if (/\b(picks? up|grabs?|takes? out|pulls? out|puts? down|throws?|drops?) (an?|the|her|his|their) (?!(hand|arm|head|shoulder|gaze|eye|chair|seat)s?\b)/i.test(a.do) && !Object.keys(props).some((p) => has(a.do, p))) W(w, `action "${a.do}": what is handled there isn't in "props"`);
     }
     for (const a of actions) { const n = actor(names, a.do); if (n && !who[n]) E(w, `action "${a.do}": ${n} isn't in "who"`); }
     for (const n of seen) {
       const now = posture(who[n]);
-      if (now && stands[n] && now !== stands[n] && !moves.some((a) => actor(names, a.do) === n && UP_DOWN.test(a.do))) E(w, `${n} was ${stands[n]} and is now ${now}, without an action that does it`);
-      if (now) stands[n] = now;
+      if (now && stands[n] && now !== stands[n] && !since[n]?.some((a) => actor(names, a.do) === n && UP_DOWN.test(a.do))) E(w, `${n} was ${stands[n]} and is now ${now}, without an action that does it`);
+      if (now) { stands[n] = now; since[n] = [...actions]; }
     }
 
     // Props: every one of them has a place in every shot, and only an action moves it.
@@ -134,8 +149,9 @@ export function check(plan, script) {
       if (!now) { E(w, `prop ${p}: say where it is, or "not in the picture"`); continue; }
       if (NOT_SHOWN.test(now)) continue;
       if (props[p].count === 1 && /\b(one|another)\b.*\b(one|another)\b/i.test(now)) E(w, `prop ${p}: there is one, so it can't be in two places ("${now}")`);
-      if (where[p] && !samePlace(where[p], now) && !moves.some((a) => has(a.do, p) && !HANDS_OFF.test(a.do))) E(w, `prop ${p} went from "${where[p]}" to "${now}" without an action that moves it`);
+      if (where[p] && !samePlace(where[p], now) && !since[p].some((a) => clauses(a.do).some((c) => has(c, p) && !HANDS_OFF.test(c)))) E(w, `prop ${p} went from "${where[p]}" to "${now}" without an action that moves it`);
       where[p] = now;
+      since[p] = [...actions];
     }
     for (const p of Object.keys(s.props ?? {})) if (!props[p]) E(w, `prop ${p} is not in the plan's props`);
     if (!Array.isArray(s.sound)) E(w, '"sound" is a list; [] when nothing is heard but the music');
@@ -156,9 +172,9 @@ export function check(plan, script) {
       if (l.mouth === "off screen" && who[l.who]) E(lw, `${l.who} is in the picture, so "seen" or "turned away"`);
       if (l.mouth === "seen" && (HIDDEN_FACE.test(who[l.who] ?? "") || (seen.length === 1 && HIDDEN_FACE.test(s.camera ?? "")))) E(lw, `${l.who}'s face can't be seen in this shot`);
       for (const a of actions.filter((x) => x.at < l.end)) {
-        const n = actor(names, a.do), during = a.at > l.start - AROUND;
-        if (n && n !== l.who && during && !a.quiet && !STILL.test(a.do) && !lines.some((x) => x.together && x.who === n)) E(lw, `"${a.do}" happens at the same moment: the model then forgets the speaker. Give it its own moment; when the source really overlaps, "quiet": true on the action makes it the smaller thing`);
-        if (n === l.who && during && !a.while_speaking && (MOVES.test(a.do) || UP_DOWN.test(a.do))) E(lw, `${n} says this during "${a.do}": the model drops the line. Finish the line first; when the source really shows both at once, "while_speaking": true on the action`);
+        const n = byOther(a.do) ? "someone else" : actor(names, a.do), during = a.at > l.start - AROUND;
+        if (n && n !== l.who && during && !a.quiet && !isStill(a.do, names) && !lines.some((x) => x.who === n && (x.together || l.together) && x.start < l.end && x.end > l.start)) E(lw, `"${a.do}" happens at the same moment: the model then forgets the speaker. Give it its own moment; when the source really overlaps, "quiet": true on the action makes it the smaller thing`);
+        if (n === l.who && during && !a.while_speaking && (MOVES.test(plain(a.do)) || risesOrSits(a.do))) E(lw, `${n} says this during "${a.do}": the model drops the line. Finish the line first; when the source really shows both at once, "while_speaking": true on the action`);
         if (n === l.who && a.at >= l.start && l.mouth === "seen" && MOUTH_BUSY.test(a.do)) E(lw, `"${a.do}" hides or stops the speaker's mouth during the line`);
       }
       if (l.runs_on) {
@@ -307,6 +323,9 @@ function selftest() {
   bad((x) => { x.shots[0].lines[0].mouth = "off screen"; }, /is in the picture/);
   bad((x) => { x.shots[0].who.MAYA = "at frame left, her back to the camera"; }, /can't be seen/);
   bad((x) => { x.shots[1].action.push({ at: 3.5, do: "ETHAN starts to stand up" }); }, /during "ETHAN starts to stand up"/);
+  bad((x) => { x.shots[1].props.phone = "on the table"; x.shots[2].props.phone = "in ETHAN's left hand"; }, /without an action that moves it/);
+  bad((x) => { x.shots[0].action.push({ at: 1, do: "ETHAN, still seated, waves both arms" }); }, /forgets the speaker/);
+  bad((x) => { x.shots[0].action.push({ at: 1, do: "A waiter beside MAYA drops a tray" }); }, /forgets the speaker/);
   bad((x) => { x.shots[0].lines[0].proof = ""; }, /shows who speaks/);
   bad((x) => { x.shots[0].props.phone = "one in MAYA's hand and one on the table"; }, /two places/);
   bad((x) => { x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; x.shots[2].props.phone = "in ETHAN's left hand"; }, /without an action that moves it/);
@@ -317,6 +336,8 @@ function selftest() {
   bad((x) => { x.seconds = [6, 27]; }, /gives 2 clip/);
   bad((x) => { for (const y of x.shots) y.lines = []; }, /no lines/, null);
   const good = (change, sc = script) => { const x = plan(); change(x); assert.deepEqual(check(x, sc).errors, []); return prompt(x); };
+  good((x) => { x.shots[2].action[0].do = "MAYA crosses her arms"; });
+  good((x) => { x.shots[0].action.push({ at: 1, do: "MAYA sits still" }, { at: 1.2, do: "ETHAN looks at her, still" }); });
   for (const d of ["MAYA sits still", "MAYA leans back", "MAYA HOLDS the pose, standing", "MAYA does one back squat, hips below the knees"]) good((x) => { x.shots[2].action = [{ at: 4.5, do: d }]; });
   good((x) => { x.shots[0].action = [{ at: 0, do: "MAYA smiles warmly" }]; x.shots[0].props.phone = "on the table"; x.shots[2].props.phone = "on the table, screen dark"; });
   const split = good((x) => { x.shots[1].lines = [{ who: "ETHAN", start: 3.8, end: 4.5, say: "Guy", how: "quiet", mouth: "seen", proof: "his lips move at 3.8" }]; x.shots[2].lines = [{ who: "ETHAN", start: 4.5, end: 5, say: "friend?", how: "quiet", mouth: "off screen", runs_on: true, proof: "his voice, she is on screen" }]; });
