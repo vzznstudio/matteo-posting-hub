@@ -24,6 +24,7 @@ const HANDS_OFF = /\b(looks?|stares?|glances?|points?|nods?) (at|to|toward)\b|\b
 const MOUTH_BUSY = /\b(drinks?|sips?|eats?|chews?|bites?|kiss(?:es)?|covers?|covering|turns? (?:away|her back|his back|their back))\b/i;
 const UP_DOWN = /\b(stand(?!ing)|stood|gets? (?:up|off|to (?:her|his|their) feet)|rises?|sits?\b|sat\b|jumps? up|kneels?|lies?\b)/i;
 const SPEAKS = /\b(says?|saying|argues?|arguing|chats?|chatting|replies|reply|explains?|explaining|begs?|begging|speaks?|speaking|talks?|talking|whispers?|whispering|shouts?|shouting|asks?|answers?|repeats?|mutters?|yells?|tells?|sings?|singing|voices?|vocals?|lyrics|narrat\w+)\b|["“”]/i;
+const NO_FACE = /\b(back of|only (?:her|his|their)|(?:her|his|their) back|from behind|hands? (?:only|in the)|facing away|face (?:hidden|turned away))\b/i; // in the picture, but no mouth to keep closed
 const HIDDEN_FACE = /\b(her|his|their|its) back to (the )?camera|from behind|face (hidden|turned away|not visible)|facing away\b/i;
 const WAYS = /\b(left|right|toward|towards|away|into|out of|up|down|behind|forward|backward|closer|through|past|off|onto|over)\b/i;
 const VAGUE = /\b(maybe|perhaps|somehow|something|someone|somebody|etc|and so on|tbd|not visible|unclear)\b|\?\?|\.\.\.$/i;
@@ -243,19 +244,20 @@ export function prompt(plan, clip = 1) {
     if (s.place) here = s.place;
     if (s.shows) parts.push(dot(s.shows));
     for (const n of seen) parts.push(dot(`${n} is ${said(s.who[n])}`));
-    for (const [p] of props) if (!NOT_SHOWN.test(s.props[p])) parts.push(dot(`${/'s /.test(p) ? "" : "The "}${p} ${plan.props[p]?.count === "many" ? "are" : "is"} ${said(s.props[p])}`));
+    for (const [p] of props) if (!NOT_SHOWN.test(s.props[p])) parts.push(dot(`${/'s /.test(p) ? "" : "The "}${p} ${plan.props[p]?.count !== 1 ? "are" : "is"} ${said(s.props[p])}`));
     // Actions and lines together, in the order they happen; at the same moment the speaker comes first.
     const events = [...(s.lines ?? []).map((l) => ({ at: l.start, k: 0, l })), ...s.action.map((a) => ({ at: a.at, k: 1, a }))].sort((x, y) => x.at - y.at || x.k - y.k);
     const last = events.filter((e) => e.l).at(-1)?.l, next = shots[i + 1]?.lines?.[0]?.runs_on;
     for (const { l, a } of events) {
-      if (a) { parts.push(dot(`${t(a.at)}s: ${a.quiet ? "meanwhile, small and in the background, " : a.while_speaking ? "while still speaking, " : ""}${said(a.do)}`)); continue; }
-      const others = seen.filter((n) => n !== l.who && !(s.lines ?? []).some((x) => x.together && x.who === n));
+      if (a) { parts.push(dot(`${t(a.at)}s: ${a.quiet ? "meanwhile, calmly, " : a.while_speaking && (s.lines ?? []).some((l) => l.start <= a.at && a.at < l.end && actor(Object.keys(plan.cast), a.do) === l.who) ? "while still speaking, " : ""}${said(a.do)}`)); continue; }
+      const others = seen.filter((n) => n !== l.who && !NO_FACE.test(s.who[n]) && !(s.lines ?? []).some((x) => x.together && x.who === n));
       const quiet = others.length ? ` ${list(others)} ${others.length > 1 ? "listen, mouths" : "listens, mouth"} closed.` : "";
       const how = `${l.who}'s own voice (${said(plan.cast[l.who].voice).split(",")[0].trim()}), ${said(l.how)}`, does = l.runs_on ? "goes on with the same sentence" : "speaks";
       parts.push(`${t(l.start)}-${t(l.end)}s: ${l.who} ${l.mouth === "seen" ? `${does} on camera, lips moving, ${how}` : l.mouth === "turned away" ? `${does}, face turned away, ${how}` : `${does} from off screen, ${how}`}: "${said(l.say)}"${quiet}`);
       if (l === last) parts.push(next ? "The sentence runs on over the cut." : "Then nobody speaks until the cut.");
     }
-    if (lines.length && !(s.lines ?? []).length && seen.length) parts.push(`Nobody speaks in this shot; ${seen.length > 1 ? "all mouths stay" : `${seen[0]}'s mouth stays`} closed.`);
+    const mouths = seen.filter((n) => !NO_FACE.test(s.who[n]));
+    if (lines.length && !(s.lines ?? []).length && seen.length) parts.push(`Nobody speaks in this shot${!mouths.length ? "" : mouths.length > 1 ? "; all mouths stay closed" : `; ${mouths[0]}'s mouth stays closed`}.`);
     if (s.sound.length) parts.push(`Sound: ${s.sound.join("; ")}.`);
     return parts.join(" ");
   });
@@ -312,7 +314,8 @@ function selftest() {
   bad((x) => { x.shots[1].action = [{ at: 3, do: "raises one eyebrow" }]; }, /name who/);
   bad((x) => { x.cast.ETHAN.voice = x.cast.MAYA.voice; }, /same voice/);
   bad((x) => { x.shots[0].action.push({ at: 1, do: "ETHAN stands up" }); }, /forgets the speaker/);
-  { const x = plan(); x.shots[0].action.push({ at: 1, do: "ETHAN stands up", quiet: true }); assert.deepEqual(check(x, script).errors, []); assert.match(prompt(x), /meanwhile, small and in the background, ETHAN stands up/); }
+  { const x = plan(); x.shots[0].who.ETHAN = "at frame right in the foreground, seated, his back to the camera"; x.shots[0].action[0].while_speaking = true; assert.doesNotMatch(prompt(x), /ETHAN listens|0s: while still speaking/); }
+  { const x = plan(); x.shots[0].action.push({ at: 1, do: "ETHAN stands up", quiet: true }); assert.deepEqual(check(x, script).errors, []); assert.match(prompt(x), /meanwhile, calmly, ETHAN stands up/); }
   bad((x) => { x.look = "real"; }, /never has animated/);
   bad((x) => { x.shots[0].camera = "Medium shot, a banner behind them"; }, /never go into the picture/);
   bad((x) => { x.seconds = 40; }, /whole number from 4 to 30/);
